@@ -1,34 +1,16 @@
 import DOMPurify from 'dompurify';
 import type { AdminUser } from '../../lib/adminStore';
-import { fechaLocal, fechaValida, incidenciaCompleta, sanearNombre } from './etapas';
+import { incidenciaCompleta, sanearNombre, textoDeHtml } from './etapas';
+import { errorRangoReporte, seleccionarEtapasReporte } from './reporteTym';
 import type { EntregableTym, EtapaTym } from './tipos';
 
-export function errorRangoCorreo(desde: string, hasta: string): string {
-  return !fechaValida(desde) || !fechaValida(hasta) || desde > hasta
-    ? 'Selecciona fechas válidas; la fecha fin no puede ser anterior al inicio.' : '';
-}
+export const errorRangoCorreo = errorRangoReporte;
 
 export function seleccionarCorreoTym(entregables: EntregableTym[], equipo: AdminUser[], personaId: string | null, desde: string, hasta: string) {
-  const error = errorRangoCorreo(desde, hasta);
-  if (error) throw new Error(error);
-  const vigentes = new Set(equipo.filter(u => u.active).map(u => u.id));
-  let sinFecha = 0, porCreacion = 0, revisionesIncompletas = 0;
-  const filtrados = entregables.map(e => ({
-    ...e, activities: e.activities.map(a => ({
-      ...a, etapas: (a.etapas ?? []).filter(et => {
-        if (!et.responsableId || !vigentes.has(et.responsableId) || (personaId && et.responsableId !== personaId)
-          || (et.estado ?? 'backlog') === 'backlog') return false;
-        const referencia = et.estadoDesde ?? et.creada;
-        const dia = referencia && (referencia.length === 10 ? referencia : fechaLocal(new Date(referencia)));
-        if (!dia || !fechaValida(dia)) { sinFecha++; return false; }
-        if (dia < desde || dia > hasta) return false;
-        if (!et.estadoDesde) porCreacion++;
-        if (et.estado === 'review' && !incidenciaCompleta(et)) revisionesIncompletas++;
-        return true;
-      }),
-    })).filter(a => a.etapas.length > 0),
-  })).filter(e => e.activities.length > 0);
-  return { entregables: filtrados, sinFecha, porCreacion, revisionesIncompletas };
+  const seleccion = seleccionarEtapasReporte(entregables, equipo, personaId, desde, hasta, true);
+  const revisionesIncompletas = seleccion.entregables.flatMap(e => e.activities).flatMap(a => a.etapas ?? [])
+    .filter(et => et.estado === 'review' && !incidenciaCompleta(et)).length;
+  return { ...seleccion, revisionesIncompletas };
 }
 
 export type SeleccionCorreoTym = ReturnType<typeof seleccionarCorreoTym>;
@@ -39,8 +21,9 @@ const escapar = (texto: string) => {
   return div.innerHTML;
 };
 const nombre = (et: EtapaTym) => et.nombreHtml === undefined ? escapar(et.label) : sanearNombre(et.nombreHtml);
-const referenciaCreacion = (et: EtapaTym) => !et.estadoDesde && et.creada
-  ? ` <span>(Referencia: creación ${escapar(et.creada.length === 10 ? et.creada : fechaLocal(new Date(et.creada)))})</span>` : '';
+const cierre = (et: EtapaTym) => et.estado === 'done'
+  ? `<div><strong>Justificación de finalización:</strong> ${et.justificacionCierreHtml && textoDeHtml(et.justificacionCierreHtml)
+    ? sanearNombre(et.justificacionCierreHtml) : 'Cierre anterior sin justificación registrada.'}</div>` : '';
 const tipoActivo = (et: EtapaTym, tipo: 'alerta' | 'bloqueante') =>
   et.estado === 'review' && incidenciaCompleta(et) && et.tipoIncidencia === tipo;
 
@@ -75,37 +58,38 @@ export function sanearCorreoTym(html: string): string {
 }
 
 export function generarCorreoTym(seleccion: SeleccionCorreoTym, contexto: { proyecto: string; colaborador: string; desde: string; hasta: string }): string {
-  const { entregables } = seleccion;
-  const consolidado = (tipo: 'alerta' | 'bloqueante') => {
+  const porIntegrante = (render: (entregables: EntregableTym[]) => string) => seleccion.grupos.map(g => {
+    const contenido = render(g.entregables);
+    return contenido ? `${seleccion.panorama ? `<p><strong>Desarrollador: ${escapar(g.persona.name)}</strong></p>` : ''}${contenido}` : '';
+  }).join('');
+  const consolidado = (entregables: EntregableTym[], tipo: 'alerta' | 'bloqueante') => {
     const ramas = entregables.map(e => {
       const actividades = e.activities.map(a => {
-        const etapas = a.etapas.filter(et => tipoActivo(et, tipo));
+        const etapas = (a.etapas ?? []).filter(et => tipoActivo(et, tipo));
         return etapas.length ? `<li><em>${escapar(a.label)}</em><ul>${etapas.map(et =>
           `<li>${nombre(et)}<ul><li>${escapar(et.alerta!)}</li></ul></li>`).join('')}</ul></li>` : '';
       }).join('');
       return actividades ? `<li><strong>${escapar(e.label)}</strong><ul>${actividades}</ul></li>` : '';
     }).join('');
-    return ramas ? `<ul>${ramas}</ul>` : `<p>No se reportan ${tipo === 'alerta' ? 'alertas' : 'bloqueantes'}.</p>`;
+    return ramas ? `<ul>${ramas}</ul>` : '';
   };
-  const ejecutivos = entregables.map(e => {
-    const etapas = e.activities.flatMap(a => a.etapas);
+  const ejecutivos = porIntegrante(entregables => entregables.map(e => {
+    const etapas = e.activities.flatMap(a => a.etapas ?? []);
     const iconos = `${etapas.some(et => tipoActivo(et, 'alerta')) ? ' ⚠️' : ''}${etapas.some(et => tipoActivo(et, 'bloqueante')) ? ' 🔴' : ''}`;
     return `<p><strong>${escapar(e.label)}${iconos}</strong></p><ul>${e.activities.map(a =>
-      `<li><span data-subtarea="true">${escapar(a.label)}</span><ul>${a.etapas.map(et =>
-        `<li>${nombre(et)}${referenciaCreacion(et)}${et.estado === 'review' ? ' <strong>[Detenido]</strong>' : et.estado === 'done' ? ' <strong>[Completado]</strong>' : ''}</li>`
+      `<li><span data-subtarea="true">${escapar(a.label)}</span><ul>${(a.etapas ?? []).map(et =>
+        `<li>${nombre(et)}${et.estado === 'review' ? ' <strong>[Detenido]</strong>' : et.estado === 'done' ? ' <strong>[Completado]</strong>' : ''}${cierre(et)}</li>`
       ).join('')}</ul></li>`).join('')}</ul>`;
-  }).join('');
+  }).join(''));
   return sanearCorreoTym(`
     <p><strong>${escapar(contexto.proyecto)}</strong></p>
     <p>Colaborador: ${escapar(contexto.colaborador)}<br>Período: ${escapar(contexto.desde)} — ${escapar(contexto.hasta)}</p>
-    <p>Estado actual de etapas con fecha de referencia en el período; no reconstruye estados históricos.</p>
-    ${seleccion.porCreacion ? `<p>Fecha de creación utilizada como referencia: ${seleccion.porCreacion} etapas sin fecha de cambio de estado.</p>` : ''}
-    ${seleccion.sinFecha ? `<p>Etapas excluidas por no tener fecha de referencia: ${seleccion.sinFecha}.</p>` : ''}
+    <p>Estado actual de etapas sin fecha fin o con fecha fin dentro del período, incluidos ambos extremos; no reconstruye estados históricos.</p>
     ${seleccion.revisionesIncompletas ? `<p>Revisiones pendientes de completar: ${seleccion.revisionesIncompletas}. No se clasifican como alertas o bloqueantes.</p>` : ''}
     <p><strong>Avances Ejecutivos</strong></p>
     ${ejecutivos || '<p>No hay etapas que cumplan los criterios del reporte.</p>'}
     <hr>
-    <p><strong>⚠️ Alertas</strong></p>${consolidado('alerta')}
-    <p><strong>🔴 Bloqueantes</strong></p>${consolidado('bloqueante')}
+    <p><strong>⚠️ Alertas</strong></p>${porIntegrante(entregables => consolidado(entregables, 'alerta')) || '<p>No se reportan alertas.</p>'}
+    <p><strong>🔴 Bloqueantes</strong></p>${porIntegrante(entregables => consolidado(entregables, 'bloqueante')) || '<p>No se reportan bloqueantes.</p>'}
   `);
 }

@@ -34,7 +34,7 @@ export default function EditorEtapaTym({ value, onChange, disabled = false, labe
   ];
   const boton = 'rounded border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50';
   return <div className="min-w-0 overflow-hidden rounded-lg border border-slate-300">
-    <div role="group" aria-label="Formato del nombre" className="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2">
+    <div role="group" aria-label={`Formato: ${label}`} className="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2">
       {herramientas.map(h => <button key={h.label} type="button" className={boton} disabled={disabled}
         aria-label={h.label} title={h.label} aria-pressed={h.active} onClick={h.run}
         style={h.active ? { background: '#ccfbf1', borderColor: '#0f766e', color: '#115e59' } : undefined}><h.icon size={16} aria-hidden="true"/></button>)}

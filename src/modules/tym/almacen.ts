@@ -10,7 +10,7 @@ import { persistSet } from '../../lib/persist';
 import { adminStore, type AdminProject } from '../../lib/adminStore';
 import { migrarEstado, planVacio, type EstadoTarea, type PlanTym, type TareaTym, type CambioTym, type EstructuraTym, type EntregableTym } from './tipos';
 import { esObjeto, esEstructuraLocal, estructuraValida, leerConfiguraciones, PLAN_CONFIGS_KEY } from '../../lib/planStructure';
-import { errorEtapa, fechaValida, incidenciaCompleta, sanearNombre, textoDeHtml } from './etapas';
+import { datosCierre, ErrorOperacionTym, errorEtapa, fechaValida, incidenciaCompleta, sanearNombre, textoDeHtml } from './etapas';
 
 function esEstructuraTym(value: unknown): value is EstructuraTym {
   if (!estructuraValida(value)) return false;
@@ -19,7 +19,7 @@ function esEstructuraTym(value: unknown): value is EstructuraTym {
   return value.entregables.every(e =>
     textoOpcional(e, 'descripcion') && textoOpcional(e, 'notas')
     && e.activities.every(a => (a.etapas ?? []).every(et => {
-      if (!['alerta', 'creada', 'inicio', 'fin', 'nombreHtml', 'estadoDesde'].every(c => textoOpcional(et, c))) return false;
+      if (!['alerta', 'creada', 'inicio', 'fin', 'nombreHtml', 'estadoDesde', 'justificacionCierreHtml'].every(c => textoOpcional(et, c))) return false;
       const estadoDesde: unknown = Reflect.get(et, 'estadoDesde');
       if (estadoDesde !== undefined && (typeof estadoDesde !== 'string'
         || !Number.isFinite(Date.parse(estadoDesde)) || new Date(estadoDesde).toISOString() !== estadoDesde)) return false;
@@ -77,6 +77,19 @@ export function guardarEstructura(projectId: string, entregables: EntregableTym[
   }
   const antiguas = new Map((esEstructuraTym(anterior) ? anterior.entregables : [])
     .flatMap(e => e.activities).flatMap(a => a.etapas ?? []).map(et => [et.id, et]));
+  const siguientes = new Map(entregables.flatMap(e => e.activities).flatMap(a => a.etapas ?? []).map(et => [et.id, et]));
+  for (const previa of antiguas.values()) {
+    if (previa.estado !== 'done') continue;
+    const siguiente = siguientes.get(previa.id);
+    if (!siguiente || [...new Set([...Object.keys(previa), ...Object.keys(siguiente)])]
+      .some(c => JSON.stringify(Reflect.get(previa, c)) !== JSON.stringify(Reflect.get(siguiente, c)))) {
+      throw new ErrorOperacionTym('Una etapa finalizada es de solo lectura y no se puede modificar ni eliminar.');
+    }
+  }
+  entregables = entregables.map(e => ({ ...e, activities: e.activities.map(a => ({
+    ...a, etapas: a.etapas?.map(et => et.estado === 'done' && antiguas.get(et.id)?.estado !== 'done'
+      ? datosCierre(et, et.justificacionCierreHtml ?? '') : et),
+  })) }));
   for (const etapa of entregables.flatMap(e => e.activities).flatMap(a => a.etapas ?? [])) {
     const previa = antiguas.get(etapa.id);
     // Los registros heredados incompletos siguen siendo legibles; solo se validan etapas modificadas.
@@ -93,6 +106,7 @@ export function guardarEstructura(projectId: string, entregables: EntregableTym[
   const saneada = { ...estructura, entregables: entregables.map(e => ({ ...e, activities: e.activities.map(a => ({
     ...a, etapas: a.etapas?.map(et => {
       const previa = antiguas.get(et.id);
+      if (previa?.estado === 'done') return previa;
       const { estadoDesde: _estadoDesde, ...base } = et;
       const estadoDesde = !previa || (previa.estado ?? 'backlog') !== (et.estado ?? 'backlog')
         ? ahora : previa.estadoDesde;

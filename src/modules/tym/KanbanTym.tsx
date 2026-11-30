@@ -10,6 +10,7 @@ import { ESTADOS, esEstado, type EntregableTym, type EstadoTarea, type PlanTym }
 import { AntiguedadEstado, colorIncidencias, DialogoTym, NombreEtapa, ResumenIncidencias, useAhoraTym } from './PresentacionTym';
 import { CamposIncidencia } from './CamposEtapaTym';
 import { ErrorOperacionTym, etapasConContexto, incidenciaCompleta } from './etapas';
+import CierreEtapaTym, { EvidenciaCierre } from './CierreEtapaTym';
 
 type Incidencia = { alerta: string; tipoIncidencia: 'alerta' | 'bloqueante' };
 const boton = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50';
@@ -24,7 +25,8 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
   const [detalle, setDetalle] = useState<string | null>(null);
   const [revision, setRevision] = useState<{ tarjeta: KanbanTask; alerta: string; tipoIncidencia: string } | null>(null);
   const [error, setError] = useState('');
-  const [pendiente, setPendiente] = useState<{ tarjeta: KanbanTask; incidencia?: Incidencia } | null>(null);
+  const [pendiente, setPendiente] = useState<{ tarjeta: KanbanTask; incidencia?: Incidencia; cierreHtml?: string } | null>(null);
+  const [cierre, setCierre] = useState<KanbanTask | null>(null);
   const [comentario, setComentario] = useState('');
   const [enlace, setEnlace] = useState({ titulo: '', url: '' });
   useEffect(() => { onPendiente(!!pendiente); return () => onPendiente(false); }, [pendiente, onPendiente]);
@@ -35,7 +37,7 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
     const unsubscribe = persist.onChange(actualizar);
     return () => { window.removeEventListener(CAMBIO_TYM, actualizar); window.removeEventListener('storage', actualizar); unsubscribe(); };
   }, []);
-  useEffect(() => { setDetalle(null); setRevision(null); setError(''); }, [personaId]);
+  useEffect(() => { setDetalle(null); setRevision(null); setCierre(null); setError(''); }, [personaId]);
   const ahora = useAhoraTym();
   const nodos = new Map(etapasConContexto(entregables).map(n => [n.etapa.id, n]));
   const visibles = tarjetas.filter(t => t.projectId === plan.projectId && t.tym?.tipo === 'etapa' && nodos.has(t.tym.nodoId));
@@ -44,23 +46,24 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
     && (!personal || t.assigneeIds.includes(usuario.id))
     && (!personaId || t.assigneeIds.includes(personaId));
   const puedeDocumentar = (t: KanbanTask, permiso: 'tasks.comment' | 'tasks.link') =>
-    !bloqueado && !pendiente && canInProject(usuario, permiso, plan.projectId)
+    t.status !== 'done' && !bloqueado && !pendiente && canInProject(usuario, permiso, plan.projectId)
     && (!personal || t.assigneeIds.includes(usuario.id));
 
-  function guardar(tarjeta: KanbanTask, incidencia?: Incidencia) {
+  function guardar(tarjeta: KanbanTask, incidencia?: Incidencia, cierreHtml?: string) {
     try {
-      guardarDesdeTableroTym(usuario, tarjeta, incidencia);
-      setTarjetas(adminStore.getKanbanTasks()); setPendiente(null); setError(''); setRevision(null);
+      guardarDesdeTableroTym(usuario, tarjeta, incidencia, cierreHtml);
+      setTarjetas(adminStore.getKanbanTasks()); setPendiente(null); setError(''); setRevision(null); setCierre(null);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo guardar la tarjeta.');
-      if (!(e instanceof ErrorOperacionTym)) setPendiente({ tarjeta, incidencia });
+      if (!(e instanceof ErrorOperacionTym)) setPendiente({ tarjeta, incidencia, cierreHtml });
       return false;
     }
   }
   function mover(tarjeta: KanbanTask, estado: EstadoTarea) {
     if (!puedeMover(tarjeta) || estado === tarjeta.status) return;
     setError('');
+    if (estado === 'done') { setCierre({ ...tarjeta, status: estado }); return; }
     if (tarjeta.tym?.tipo === 'etapa' && estado === 'review') {
       const etapa = nodos.get(tarjeta.tym.nodoId)?.etapa;
       setRevision({ tarjeta: { ...tarjeta, status: estado }, alerta: etapa?.alerta ?? '', tipoIncidencia: etapa?.tipoIncidencia ?? '' });
@@ -82,7 +85,7 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
     <p className="mb-4 text-xs leading-relaxed text-slate-600">Solo etapas de la vista actual. Arrastra una tarjeta o usa su selector de estado. Entregables y actividades se cierran manualmente desde Tareas Activas.</p>
     {!visibles.length && <p className="mb-4 rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600">No hay etapas en esta vista. Puedes agregarlas desde Tareas Activas.</p>}
     {error && <div role="alert" className="mb-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-      {error} {pendiente && <button className={boton} onClick={() => guardar(pendiente.tarjeta, pendiente.incidencia)}>Reintentar guardado</button>}
+      {error} {pendiente && <button className={boton} onClick={() => guardar(pendiente.tarjeta, pendiente.incidencia, pendiente.cierreHtml)}>Reintentar guardado</button>}
     </div>}
     <DragDropContext onDragEnd={arrastrar}>
       <div className="grid min-w-0 grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -115,7 +118,7 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
         })}
       </div>
     </DragDropContext>
-    {seleccionada && !revision && <DialogoTym titulo={`${TIPOS_TYM[seleccionada.tym!.tipo]} T&M`} onCerrar={() => setDetalle(null)}>
+    {seleccionada && !revision && !cierre && <DialogoTym titulo={`${TIPOS_TYM[seleccionada.tym!.tipo]} T&M`} onCerrar={() => setDetalle(null)}>
       {nodos.get(seleccionada.tym!.nodoId)?.etapa
         ? <NombreEtapa etapa={nodos.get(seleccionada.tym!.nodoId)!.etapa!}/>
         : <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{seleccionada.title}</h3>}
@@ -123,6 +126,7 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
         Entregable: {nodos.get(seleccionada.tym!.nodoId)!.entregable} → Actividad: {nodos.get(seleccionada.tym!.nodoId)!.actividad}
       </p>
       {selector(seleccionada)}
+      <EvidenciaCierre etapa={nodos.get(seleccionada.tym!.nodoId)!.etapa}/>
       <section className="grid min-w-0 gap-2"><h3 className="text-sm font-bold">Comentarios</h3>
         {seleccionada.comments.map(c => <div key={c.id} className="rounded bg-slate-50 p-2 text-xs [overflow-wrap:anywhere]"><strong>{c.userName}</strong> · {c.date}<p>{c.text}</p></div>)}
         {puedeDocumentar(seleccionada, 'tasks.comment') && <form className="grid gap-2" onSubmit={ev => {
@@ -153,10 +157,14 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
         </form>}
       </section>
       {error && <div role="alert" className="text-sm text-red-700">{error}
-        {pendiente && <button type="button" className={boton} onClick={() => guardar(pendiente.tarjeta, pendiente.incidencia)}>Reintentar guardado</button>}
+        {pendiente && <button type="button" className={boton} onClick={() => guardar(pendiente.tarjeta, pendiente.incidencia, pendiente.cierreHtml)}>Reintentar guardado</button>}
       </div>}
       <button type="button" className={boton} onClick={() => setDetalle(null)}>Cerrar</button>
     </DialogoTym>}
+    {cierre && <CierreEtapaTym etapa={nodos.get(cierre.tym!.nodoId)!.etapa} pendiente={!!pendiente}
+      errorExterno={error} onCerrar={() => setCierre(null)}
+      onReintentar={() => { if (pendiente) guardar(pendiente.tarjeta, pendiente.incidencia, pendiente.cierreHtml); }}
+      onConfirmar={html => guardar(cierre, undefined, html)}/>}
     {revision && <DialogoTym titulo="Pasar etapa a Revisión" onCerrar={() => setRevision(null)}>
       <form className="grid gap-4" onSubmit={ev => {
         ev.preventDefault();

@@ -311,8 +311,8 @@ try {
   assert.equal(w.document.activeElement, container.querySelector('#tym-tab-activas'));
   const panel = await report();
   assert.ok(seguimiento(), 'Resumen compartido en Reporte Histórico');
-  assert.equal(panel.querySelectorAll('section[aria-label^="Entregable "]').length, 4);
-  assert.equal(panel.querySelectorAll('section[aria-label^="Actividad "]').length, 4);
+  assert.equal(panel.querySelectorAll('section[aria-label^="Entregable "]').length, 2, 'Un árbol por developer con etapas, sin padres vacíos');
+  assert.equal(panel.querySelectorAll('section[aria-label^="Actividad "]').length, 3);
   assert.equal(snapshot(), afterAssignment);
   assert.ok(panel.textContent?.includes('Peso: 60%'));
   assert.ok(panel.textContent?.includes('no versiones históricas guardadas'));
@@ -528,6 +528,7 @@ try {
   const persisted = snapshot();
   await render(ana);
   assert.equal(snapshot(), persisted);
+  await change(input('Fecha fin del reporte'), '2027-01-01');
   await report();
   assert.ok(container.textContent?.includes('Descripción editada'));
   assert.ok(container.textContent?.includes('Nota local del entregable'));

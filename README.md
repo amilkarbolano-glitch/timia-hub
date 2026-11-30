@@ -39,9 +39,9 @@ actividades y etapas en tres pestañas:
 
 - **Tareas Activas** (inicial): paneles desplegables para crear y editar la estructura.
   Conserva todas las actividades, incluidas las finalizadas.
-- **Reporte Histórico**: la misma estructura actual, completamente desplegada y
-  solo lectura, sin controles de edición ni actualización de avance. Refleja el
-  contenido actual, no versiones históricas almacenadas.
+- **Reporte Histórico**: estructura actual filtrada por persona y fecha fin,
+  desplegada y solo lectura. En Panorama General se separa por developer con
+  registros elegibles. No reconstruye versiones históricas almacenadas.
 - **Kanban T&M**: tablero propio del proyecto, con sus cuatro estados y el mismo
   filtro de persona. Solo muestra etapas, con su Entregable y Actividad.
 
@@ -88,13 +88,26 @@ inicialmente desde el primer día del mes hasta hoy. En Vista global solo se
 incluyen etapas asignadas a developers activos con asignación vigente al proyecto.
 No depende de la pestaña, columnas, búsquedas o filtros visuales de estado.
 
-La fecha de referencia es `estadoDesde`; si falta se usa `creada`, identificado
-en el reporte. Las etapas sin ambas fechas quedan fuera con un aviso de cantidad.
-El reporte muestra **estados actuales**, no reconstruye estados históricos.
+El rango se comparte con **Reporte Histórico** y se aplica a `fin`: incluye
+etapas sin fecha fin y etapas cuya fecha fin esté dentro del rango, incluidos
+ambos extremos. `estadoDesde`, `creada` e `inicio` no afectan este filtro. Cambiar
+fechas actualiza el Histórico y la próxima generación del correo, sin alterar
+Tareas Activas ni Kanban. El reporte muestra **estados actuales**, no reconstruye
+estados históricos. Panorama General separa avances y consolidados por developer
+activo asignado con coincidencias, utilizando el responsable de cada etapa,
+no el de su actividad o entregable.
 Backlog no se incluye; las etapas eliminadas ya no existen en la estructura.
 La jerarquía se conserva como Entregable → Actividad → Etapa: Revisión se presenta
 como **[Detenido]**, Finalizado como **[Completado]**, En Progreso sin etiqueta.
 El estado manual del padre no excluye etapas elegibles.
+
+Solo el **líder técnico efectivo del proyecto** obtiene contexto adicional en
+Reporte Histórico: si una etapa bloqueante activa cumple los filtros de persona
+y fecha, puede consultar todas las etapas de esa actividad, incluidas las de otro
+responsable o fuera de fechas. Se identifican como **Contexto completo de actividad
+bloqueada**, sin sumarlas a indicadores o coincidencias del rango ni crear grupos
+de developers sin registros elegibles. Esta excepción nunca se aplica al correo:
+cada etapa debe cumplir por sí misma sus filtros y exclusiones.
 
 El HTML utiliza Inter/sans-serif, 0.82rem, interlineado 1.5 y texto negro sin
 colores de estado ni fondos. Incluye **Avances Ejecutivos** y, tras una línea,
@@ -109,7 +122,7 @@ Las ediciones del modal son temporales y no modifican datos del proyecto.
 portapapeles se muestran sin simular éxito. Cerrar y abrir genera un reporte
 actualizado; el contenido pegado se sanea y no conserva colores o código activo.
 Este reporte es independiente del generador de correo de proyectos cerrados.
-Comprobación enfocada: `npm run verif:tym-correo`.
+Comprobaciones enfocadas: `npm run verif:tym-correo` y `npm run verif:tym-cierre`.
 
 Los entregables, actividades, nombres y pesos de etapas se guardan automáticamente
 en **localStorage**, bajo `timia_plan_configs`, reutilizando la estructura anidada
@@ -155,8 +168,23 @@ del registro, y permite **Fecha fin** opcional, nunca anterior al inicio. Ambas
 se guardan como `YYYY-MM-DD` (`inicio`, `fin`), sin desplazamientos de zona horaria.
 La antigüedad continúa contando desde el registro original, no desde el inicio
 editable. Para etapas antiguas se usa el día local de `creada` como inicio si
-existe; si no, se muestra **Sin fecha de inicio** y se pide al editar. Finalizar
-una etapa no rellena automáticamente la fecha fin.
+existe; si no, se muestra **Sin fecha de inicio** y se pide al editar.
+
+**Finalizar una etapa es irreversible.** Desde cualquier formulario, selector o
+movimiento de tablero se exige una **justificación de finalización** con TipTap.
+Al confirmar se guardan juntos el estado, el HTML saneado en
+`justificacionCierreHtml` y la fecha local de hoy en `fin`, reemplazando el fin
+previo. El inicio no puede ser posterior al cierre; si no hay inicio ni creación
+utilizable, se solicita registrar el inicio antes de finalizar. Cancelar no cambia
+la etapa. El guardado central también valida estas reglas y protege los cierres
+frente a formularios/tarjetas obsoletos y reintentos.
+
+Una etapa finalizada es de **solo lectura**: no se mueve, edita, reasigna, cambia
+de peso ni elimina; sus comentarios y enlaces vinculados solo se consultan.
+La justificación se muestra en detalle e Histórico y en el correo únicamente si
+la etapa cumple sus filtros. Etapas ya finalizadas sin evidencia se conservan
+bloqueadas con **Cierre anterior sin justificación registrada**, sin inventar
+fechas ni permitir reapertura. El cierre no modifica porcentajes ni estados padre.
 
 Al seleccionar **Revisión** en una etapa aparecen dos campos obligatorios:
 **Tipo de incidencia** (Alerta/Bloqueante, sin preselección) y **Justificación**.

@@ -10,8 +10,11 @@ import { adminStore, makePlanKey, type KanbanTask, type KanbanStatus, type Admin
 import { sincronizarPlanDesdeTablero } from '../lib/planTablero';
 import { persist } from '../lib/persist';
 import { accesoTym, consultaAmpliadaTym } from '../modules/tym/responsables';
-import { TIPOS_TYM, disponibilidadTym, guardarDesdeTableroTym, puedeMoverTym } from '../modules/tym/tablero';
+import { TIPOS_TYM, disponibilidadTym, etapaDeTarjetaTym, guardarDesdeTableroTym, puedeMoverTym } from '../modules/tym/tablero';
 import { esTym } from '../modules/tym/almacen';
+import CierreEtapaTym, { EvidenciaCierre } from '../modules/tym/CierreEtapaTym';
+import { ErrorOperacionTym } from '../modules/tym/etapas';
+import type { EtapaTym } from '../modules/tym/tipos';
 
 // ─── Permisos por rol ─────────────────────────────────────────────────────────
 
@@ -115,8 +118,9 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose, bloqueado
 
   const canEdit   = !t.tym && permIn(user, t.projectId, 'canEdit');
   const problemaTym = t.tym ? disponibilidadTym(t) : '';
-  const soloConsultaTym = !!t.tym && (bloqueado || !!problemaTym);
-  const canMove = t.tym ? !bloqueado && !problemaTym && puedeMoverTym(user, t) : canEdit;
+  const etapaTym = t.tym?.tipo === 'etapa' && !problemaTym ? etapaDeTarjetaTym(t) : undefined;
+  const soloConsultaTym = !!t.tym && (bloqueado || !!problemaTym || etapaTym?.estado === 'done');
+  const canMove = t.tym ? !soloConsultaTym && puedeMoverTym(user, t) : canEdit;
   // Adjuntar enlaces va aparte de editar la tarea: un developer documenta su
   // propio trabajo (PR, evidencia, Confluence) sin poder tocar título ni fechas.
   const canLink   = !soloConsultaTym && permIn(user, t.projectId, 'canLink');
@@ -361,6 +365,7 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose, bloqueado
             ))}
           </div>
 
+          {etapaTym && <EvidenciaCierre etapa={etapaTym}/>}
           {/* Comentarios */}
           <div>
             <p style={{ margin:'0 0 8px', fontSize:10, fontWeight:700, color:'#374151', textTransform:'uppercase', letterSpacing:'.04em' }}>Comentarios</p>
@@ -425,6 +430,8 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
   const [errorCarga, setErrorCarga] = useState('');
   const [errorGuardado, setErrorGuardado] = useState('');
   const [pendienteTym, setPendienteTym] = useState<KanbanTask | null>(null);
+  const [cierreTym, setCierreTym] = useState<{ tarjeta: KanbanTask; etapa: EtapaTym } | null>(null);
+  const [cierrePendienteHtml, setCierrePendienteHtml] = useState<string | undefined>();
   const allUsers = adminStore.getUsers().filter(u => u.active);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -506,23 +513,35 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
     adminStore.saveKanbanTasks(siguientes);
   }
 
-  function saveTask(t: KanbanTask) {
+  function saveTask(t: KanbanTask, cierreHtml?: string) {
     if (t.tym) {
       if (pendienteTym && t !== pendienteTym) {
         setErrorGuardado('Reintenta el guardado pendiente antes de realizar otro cambio T&M.'); return false;
       }
+      if (t.tym.tipo === 'etapa' && t.status === 'done' && cierreHtml === undefined && t !== pendienteTym) {
+        try {
+          const etapa = etapaDeTarjetaTym(t);
+          if (etapa && etapa.estado !== 'done') {
+            setErrorGuardado(''); setCierreTym({ tarjeta: t, etapa }); return false;
+          }
+        } catch (error) {
+          setErrorGuardado(error instanceof Error ? error.message : 'No se pudo consultar la etapa.'); return false;
+        }
+      }
       try {
         if (!user) throw new Error('Inicia sesión para actualizar esta tarjeta.');
-        guardarDesdeTableroTym(user, t);
+        guardarDesdeTableroTym(user, t, undefined, cierreHtml);
         const siguientes = adminStore.getKanbanTasks();
         setTasks(siguientes);
         setDrawer(siguientes.find(x => x.id === t.id) ?? null);
         setPendienteTym(null);
+        setCierrePendienteHtml(undefined);
+        setCierreTym(null);
         setErrorGuardado('');
         return true;
       } catch (error) {
         setErrorGuardado(error instanceof Error ? error.message : 'No se pudo guardar la tarjeta T&M.');
-        setPendienteTym(t);
+        if (!(error instanceof ErrorOperacionTym)) { setPendienteTym(t); setCierrePendienteHtml(cierreHtml); }
         setDrawer(adminStore.getKanbanTasks().find(x => x.id === t.id) ?? null);
         return false;
       }
@@ -670,7 +689,7 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
 
       {(errorCarga || errorGuardado) && <div role="alert" style={{ color:'#b91c1c', background:'#fef2f2', padding:12, marginBottom:14, borderRadius:8 }}>
         {errorCarga} {errorGuardado}
-        {pendienteTym && <button type="button" onClick={() => saveTask(pendienteTym)} style={{ marginLeft:8 }}>Reintentar guardado</button>}
+        {pendienteTym && <button type="button" onClick={() => saveTask(pendienteTym, cierrePendienteHtml)} style={{ marginLeft:8 }}>Reintentar guardado</button>}
       </div>}
       {/* Kanban columns */}
       <DragDropContext onDragEnd={onDragEnd}>
@@ -836,7 +855,11 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
       </AnimatePresence>
 
       {/* Task Drawer */}
-      <TaskDrawer
+      {cierreTym && <CierreEtapaTym etapa={cierreTym.etapa} onCerrar={() => setCierreTym(null)}
+        pendiente={!!pendienteTym} errorExterno={errorGuardado}
+        onReintentar={() => { if (pendienteTym) saveTask(pendienteTym, cierrePendienteHtml); }}
+        onConfirmar={html => saveTask(cierreTym.tarjeta, html)}/>}
+      {!cierreTym && <TaskDrawer
         task={drawer}
         bloqueado={!!pendienteTym}
         allUsers={allUsers}
@@ -844,7 +867,7 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
         onSave={saveTask}
         onDelete={deleteTask}
         onClose={() => setDrawer(null)}
-      />
+      />}
     </div>
   );
 }

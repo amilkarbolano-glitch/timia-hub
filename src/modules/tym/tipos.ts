@@ -20,6 +20,7 @@ export interface EtapaTym extends PlanEtapa {
   fin?: string;
   nombreHtml?: string;
   estadoDesde?: string;
+  justificacionCierreHtml?: string;
 }
 export interface ActividadTym extends PlanActivityStructure {
   responsableId?: string;

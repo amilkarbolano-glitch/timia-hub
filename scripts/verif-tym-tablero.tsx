@@ -94,7 +94,8 @@ assert.equal(snapshot(), antesRevisionInvalida, 'No escribe transiciones sin jus
 for (const id of ['e', 'a0', 's']) {
   for (const estado of ESTADOS) {
     guardarDesdeTableroTym(ana, { ...tarjeta(id), status: estado.id },
-      id === 's' && estado.id === 'review' ? { alerta: 'Pendiente de validación', tipoIncidencia: 'alerta' } : undefined);
+      id === 's' && estado.id === 'review' ? { alerta: 'Pendiente de validación', tipoIncidencia: 'alerta' } : undefined,
+      id === 's' && estado.id === 'done' ? '<p>Validación completada</p>' : undefined);
     assert.equal(tarjeta(id).status, estado.id);
     if (id === 'e') assert.equal(arbol().entregables[0].estado, estado.id);
     if (id === 's') assert.equal(arbol().entregables[0].activities[0].etapas![0].estado, estado.id);
@@ -292,11 +293,18 @@ try {
     'Documentar no reinicia reloj de estado');
   assert.deepEqual(tarjetas().filter(t => t.tym?.tipo === 'entregable' || t.tym?.tipo === 'actividad'), docPadres);
   await click('Cerrar', board());
+  const antesCierre = snapshot();
   await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'done');
+  assert.ok(container.querySelector('[role="dialog"][aria-label="Finalizar etapa"]'));
+  assert.equal(snapshot(), antesCierre, 'Solicitar cierre no escribe antes de justificar');
+  await click('Finalizar etapa', board());
+  assert.ok(board().textContent?.includes('justificación de finalización con contenido'));
+  await click('Cancelar', board());
+  assert.equal(snapshot(), antesCierre, 'Cancelar cierre conserva estado y fechas');
   assert.equal(arbol().entregables.at(-1)!.estado, 'in-progress', 'Finalizar todas las etapas no cierra entregable');
   assert.equal(leerPlan('OPEN').tareas.find(t => t.id === nueva.id)?.estado, 'in-progress', 'Actividad sigue abierta manualmente');
   await click('Tareas Activas', project());
-  assert.equal(select('Estado de la etapa 2.1.1', project()).value, 'done', 'Tablero actualiza proyecto montado');
+  assert.equal(select('Estado de la etapa 2.1.1', project()).value, 'review', 'Cancelar cierre conserva Revisión');
   await change(select('Estado del entregable 2', project()), 'done');
   assert.equal(arbol().entregables.at(-1)!.estado, 'done');
   await render();
@@ -341,7 +349,7 @@ try {
     };
     await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'backlog');
     assert.ok(board().querySelector('[role="alert"]')?.textContent?.includes('Origen lleno'));
-    assert.equal(tarjeta(etapa.id).status, 'done', 'Un error no simula un cambio guardado');
+    assert.equal(tarjeta(etapa.id).status, 'review', 'Un error no simula un cambio guardado');
     assert.equal(select(`Estado de tarjeta T&M ${etapa.id}`, board()).disabled, true, 'Bloquea nuevos cambios mientras hay un pendiente');
   } finally { storagePrototype.setItem = originalSet; }
   await click('Reintentar guardado', board());
@@ -365,6 +373,18 @@ try {
   assert.equal(arbol().entregables.find(e => e.id === nuevo.id)!.activities[0].etapas![0].estadoDesde, instanteParcial,
     'Reintentar una escritura parcial no reinicia reloj');
   assert.equal(tarjeta(etapa.id).status, 'in-progress');
+  await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'done');
+  for (let i = 0; i < 50 && !container.querySelector('[contenteditable="true"]'); i++) await settle();
+  const cierreEditor = container.querySelector<HTMLElement & { editor: import('@tiptap/core').Editor }>('[aria-label="Justificación de finalización"]')!;
+  await act(async () => { cierreEditor.editor.commands.setContent('<p>Pruebas <strong>completadas</strong></p>'); });
+  await click('Finalizar etapa', board());
+  assert.equal(tarjeta(etapa.id).status, 'done');
+  assert.equal(select(`Estado de tarjeta T&M ${etapa.id}`, board()).disabled, true);
+  await click(`Detalle tarjeta T&M ${etapa.id}`, board());
+  assert.ok(board().textContent?.includes('Pruebas completadas'));
+  assert.equal(board().querySelector('[aria-label="Comentario T&M"]'), null, 'No documenta etapas cerradas');
+  await click('Cerrar', board());
+  assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta(etapa.id), status: 'backlog' }), /solo lectura/);
   await act(async () => {
     const p = leerPlan('OPEN');
     guardarPlan({ ...p, tareas: p.tareas.map(t => t.id === nueva.id ? { ...t, estado: 'backlog' } : t) });

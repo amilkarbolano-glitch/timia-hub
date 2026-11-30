@@ -4,7 +4,7 @@ import { esObjeto, leerConfiguraciones } from '../../lib/planStructure';
 import { guardarEstructura, guardarPlan, leerEstructura, leerPlan, nuevaTarea } from './almacen';
 import { accesoTym, consultaAmpliadaTym, developersDelProyecto, estructuraConResponsables, type UsuarioTym } from './responsables';
 import { esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
-import { ErrorOperacionTym, incidenciaCompleta } from './etapas';
+import { ErrorOperacionTym, incidenciaCompleta, sanearNombre } from './etapas';
 
 export const CAMBIO_TYM = 'timia-tym-change';
 export const TIPOS_TYM = { entregable: 'Entregable', actividad: 'Actividad', etapa: 'Etapa' } as const;
@@ -120,7 +120,14 @@ export function disponibilidadTym(tarjeta: KanbanTask): string {
   catch (error) { return error instanceof Error ? error.message : 'No se pudo leer el origen T&M.'; }
 }
 
+export function etapaDeTarjetaTym(tarjeta: KanbanTask) {
+  const { estructura } = origen(tarjeta);
+  return estructura.entregables.flatMap(e => e.activities).flatMap(a => a.etapas ?? [])
+    .find(et => tarjeta.tym?.tipo === 'etapa' && et.id === tarjeta.tym.nodoId);
+}
+
 export function puedeMoverTym(usuario: UsuarioTym | null, tarjeta: KanbanTask): boolean {
+  if (tarjeta.tym?.tipo === 'etapa' && tarjeta.status === 'done') return false;
   if (!usuario || !tarjeta.projectId || !accesoTym(usuario, tarjeta.projectId)
     || !canInProject(usuario, 'tasks.update_status', tarjeta.projectId)) return false;
   const propietario = tarjeta.assigneeIds[0];
@@ -130,7 +137,7 @@ export function puedeMoverTym(usuario: UsuarioTym | null, tarjeta: KanbanTask): 
 
 /** Solo el estado y la documentacion se editan desde una tarjeta vinculada. */
 export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
-  incidencia?: { alerta: string; tipoIncidencia: 'alerta' | 'bloqueante' }) {
+  incidencia?: { alerta: string; tipoIncidencia: 'alerta' | 'bloqueante' }, justificacionCierreHtml?: string) {
   const { plan, estructura, nodo } = origen(tarjeta);
   if (!accesoTym(usuario, plan.projectId)) throw new ErrorOperacionTym('No tienes acceso a este proyecto T&M.');
   const anterior = leerTarjetas().find(t => t.id === tarjeta.id);
@@ -144,6 +151,13 @@ export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
   }
   if (!esEstado(tarjeta.status)) throw new ErrorOperacionTym('Selecciona un estado válido.');
   const cambiaEstado = tarjeta.status !== nodo.estado;
+  const cambiaDocumentacion = JSON.stringify(tarjeta.comments) !== JSON.stringify(anterior.comments)
+    || JSON.stringify(tarjeta.links) !== JSON.stringify(anterior.links);
+  const cambiaCierre = justificacionCierreHtml !== undefined
+    && sanearNombre(justificacionCierreHtml) !== etapaDeTarjetaTym(tarjeta)?.justificacionCierreHtml;
+  if (nodo.tipo === 'etapa' && nodo.estado === 'done' && (cambiaEstado || cambiaDocumentacion || incidencia || cambiaCierre)) {
+    throw new ErrorOperacionTym('Una etapa finalizada es de solo lectura y no se puede modificar.');
+  }
   if ((cambiaEstado || incidencia) && !puedeMoverTym(usuario, actual)) throw new ErrorOperacionTym('No tienes permiso para cambiar este estado T&M.');
   if (JSON.stringify(tarjeta.comments) !== JSON.stringify(anterior.comments)
     && !canInProject(usuario, 'tasks.comment', plan.projectId)) throw new ErrorOperacionTym('No tienes permiso para comentar.');
@@ -165,7 +179,8 @@ export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
         ...e, ...(nodo.tipo === 'entregable' && e.id === nodo.id ? { estado: tarjeta.status } : {}),
         activities: e.activities.map(a => ({
           ...a,           etapas: a.etapas?.map(et => nodo.tipo === 'etapa' && et.id === nodo.id
-            ? { ...et, estado: tarjeta.status, ...(tarjeta.status === 'review' && incidencia ? incidencia : {}) } : et),
+            ? { ...et, estado: tarjeta.status, ...(tarjeta.status === 'review' && incidencia ? incidencia : {}),
+              ...(tarjeta.status === 'done' ? { justificacionCierreHtml } : {}) } : et),
         })),
       })));
     }

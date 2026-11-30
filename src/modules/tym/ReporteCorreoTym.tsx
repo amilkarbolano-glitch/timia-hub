@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { adminStore } from '../../lib/adminStore';
-import { fechaLocal } from './etapas';
 import { DialogoTym } from './PresentacionTym';
 import { accesoTym, consultaAmpliadaTym, developersDelProyecto, type UsuarioTym } from './responsables';
 import { errorRangoCorreo, generarCorreoTym, sanearCorreoTym, seleccionarCorreoTym } from './correoTym';
@@ -8,11 +7,10 @@ import type { EntregableTym } from './tipos';
 
 const boton = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50';
 
-export default function ReporteCorreoTym({ projectId, entregables, personaId, usuario, bloqueado }: {
+export default function ReporteCorreoTym({ projectId, entregables, personaId, usuario, bloqueado, desde, hasta, onDesde, onHasta }: {
   projectId: string; entregables: EntregableTym[]; personaId: string | null; usuario: UsuarioTym; bloqueado: boolean;
+  desde: string; hasta: string; onDesde: (valor: string) => void; onHasta: (valor: string) => void;
 }) {
-  const [desde, setDesde] = useState(() => { const hoy = new Date(); return fechaLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1)); });
-  const [hasta, setHasta] = useState(() => fechaLocal());
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState('');
   const puedeConsultar = accesoTym(usuario, projectId) && (personaId === usuario.id || consultaAmpliadaTym(usuario, projectId));
@@ -36,15 +34,16 @@ export default function ReporteCorreoTym({ projectId, entregables, personaId, us
   return <div className="mb-4 grid min-w-0 gap-2">
     <div className="flex min-w-0 flex-wrap items-end gap-2">
       <label className="grid min-w-0 gap-1 text-xs text-slate-600">Fecha inicio del reporte
-        <input aria-label="Fecha inicio del reporte" type="date" value={desde} onChange={ev => setDesde(ev.target.value)}
+        <input aria-label="Fecha inicio del reporte" type="date" value={desde} onChange={ev => onDesde(ev.target.value)}
           className="min-w-0 rounded-lg border border-slate-300 bg-white p-2" disabled={bloqueado}/>
       </label>
       <label className="grid min-w-0 gap-1 text-xs text-slate-600">Fecha fin del reporte
-        <input aria-label="Fecha fin del reporte" type="date" value={hasta} onChange={ev => setHasta(ev.target.value)}
+        <input aria-label="Fecha fin del reporte" type="date" value={hasta} onChange={ev => onHasta(ev.target.value)}
           className="min-w-0 rounded-lg border border-slate-300 bg-white p-2" disabled={bloqueado}/>
       </label>
       <button type="button" className={boton} disabled={bloqueado || !puedeConsultar} onClick={generar}>📋 VER REPORTE PARA CORREO</button>
     </div>
+    <p className="m-0 text-xs text-slate-600">Rango compartido por Histórico y correo: etapas sin fecha fin o con fecha fin dentro del período.</p>
     {error && <p role="alert" className="m-0 text-sm text-red-700">{error}</p>}
     {html !== null && puedeConsultar && <EditorReporte html={html} onCerrar={() => setHtml(null)}/>}
   </div>;

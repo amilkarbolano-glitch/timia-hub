@@ -30,7 +30,12 @@ const { configuracionSeguimiento, resumenSeguimiento, fechaLocal } = await impor
 const React = (await import('react')).default;
 const { act } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const Reporte = (await import('../src/modules/tym/ReporteCorreoTym')).default;
+const ReporteBase = (await import('../src/modules/tym/ReporteCorreoTym')).default;
+function Reporte(props: Omit<React.ComponentProps<typeof ReporteBase>, 'desde' | 'hasta' | 'onDesde' | 'onHasta'>) {
+  const [inicio, setInicio] = React.useState(() => `${fechaLocal().slice(0, 8)}01`);
+  const [fin, setFin] = React.useState(() => fechaLocal());
+  return <ReporteBase {...props} desde={inicio} hasta={fin} onDesde={setInicio} onHasta={setFin}/>;
+}
 const Seguimiento = (await import('../src/modules/tym/SeguimientoTym')).default;
 const SetupProject = (await import('../src/components/SetupProject')).default;
 const { adminStore } = await import('../src/lib/adminStore');
@@ -49,8 +54,11 @@ const etapas = [
   et('noVigente', { responsableId: 'ausente' }), et('inactivo', { responsableId: 'inactivo' }),
   et('sinFecha', { estadoDesde: undefined }),
   et('porCreacion', { estadoDesde: undefined, creada: '2026-11-01' }),
-  et('finRango', { estadoDesde: new Date(2026, 10, 30, 23, 59, 59).toISOString() }),
-  et('fuera', { estadoDesde: new Date(2026, 11, 1, 0, 0, 0).toISOString() }),
+  et('finRango', { fin: '2026-11-30' }),
+  et('inicioRango', { fin: '2026-11-01' }),
+  et('anterior', { fin: '2026-10-31' }),
+  et('fuera', { fin: '2026-12-01' }),
+  et('cambioFuera', { estadoDesde: '2020-01-01T00:00:00.000Z' }),
   et('revisionIncompleta', { estado: 'review' }),
 ];
 const estructura: EntregableTym[] = [{ id: 'e', label: 'Entrega <segura>', estado: 'backlog', activities: [
@@ -59,15 +67,17 @@ const estructura: EntregableTym[] = [{ id: 'e', label: 'Entrega <segura>', estad
 ] }];
 const desde = '2026-11-01', hasta = '2026-11-30';
 const seleccion = seleccionarCorreoTym(estructura, [ana, bob, inactivo], 'ana', desde, hasta);
-assert.equal(seleccion.sinFecha, 1);
-assert.equal(seleccion.porCreacion, 1);
 assert.equal(seleccion.revisionesIncompletas, 1);
 const ids = seleccion.entregables.flatMap(e => e.activities.flatMap(a => a.etapas.map(x => x.id)));
-for (const id of ['backlog', 'sinEstado', 'otroColaborador', 'noVigente', 'inactivo', 'sinFecha', 'fuera']) assert.ok(!ids.includes(id), id);
+for (const id of ['backlog', 'sinEstado', 'otroColaborador', 'noVigente', 'inactivo', 'fuera', 'anterior']) assert.ok(!ids.includes(id), id);
 assert.ok(ids.includes('finRango'));
+for (const id of ['inicioRango', 'sinFecha', 'porCreacion', 'cambioFuera']) assert.ok(ids.includes(id), id);
 assert.equal(seleccion.entregables[0].activities.length, 2, 'Agrupa por id, no por nombres iguales');
 const global = seleccionarCorreoTym(estructura, [ana, bob, inactivo], null, desde, hasta);
 assert.ok(global.entregables[0].activities[0].etapas.some(x => x.id === 'otroColaborador'));
+assert.deepEqual(global.grupos.map(g => g.persona.id), ['ana', 'bob']);
+const globalHtml = generarCorreoTym(global, { proyecto: 'Global', colaborador: 'Panorama General', desde, hasta });
+assert.ok(globalHtml.includes('Desarrollador: ana</strong>') && globalHtml.includes('Desarrollador: bob</strong>'), 'Separa desarrolladores con coincidencias');
 assert.ok(errorRangoCorreo('2026-02-30', hasta));
 assert.ok(errorRangoCorreo(hasta, desde));
 
@@ -85,8 +95,8 @@ assert.equal(titulo?.textContent?.match(/⚠️/g)?.length, 1);
 assert.equal(titulo?.textContent?.match(/🔴/g)?.length, 1);
 assert.ok(salida.textContent?.includes('[Detenido]'));
 assert.ok(salida.textContent?.includes('[Completado]'));
-assert.ok(salida.textContent?.includes('Fecha de creación utilizada'));
-assert.ok(salida.textContent?.includes('Etapas excluidas'));
+assert.ok(salida.textContent?.includes('sin fecha fin o con fecha fin dentro'));
+assert.ok(!salida.textContent?.includes('Fecha de creación utilizada'));
 assert.ok(salida.textContent?.includes('Revisiones pendientes'));
 assert.equal(salida.querySelector('li p')?.getAttribute('style')?.includes('display: inline'), true);
 assert.ok(!salida.textContent?.includes('📝'));

@@ -52,11 +52,24 @@ export function htmlDeTexto(texto: string): string {
 export const incidenciaCompleta = (et: Pick<EtapaTym, 'alerta' | 'tipoIncidencia'>) =>
   !!et.alerta?.trim() && (et.tipoIncidencia === 'alerta' || et.tipoIncidencia === 'bloqueante');
 
+export function datosCierre(etapa: EtapaTym, html: string, hoy = fechaLocal()): EtapaTym {
+  const justificacionCierreHtml = sanearNombre(html);
+  if (!textoDeHtml(justificacionCierreHtml)) throw new ErrorOperacionTym('Escribe una justificación de finalización con contenido.');
+  const inicio = inicioEtapa(etapa);
+  if (!fechaValida(inicio)) throw new ErrorOperacionTym('Registra una fecha de inicio válida antes de finalizar la etapa.');
+  if (inicio > hoy) throw new ErrorOperacionTym('No se puede finalizar antes de la fecha de inicio de la etapa.');
+  return { ...etapa, inicio, estado: 'done', fin: hoy, justificacionCierreHtml };
+}
+
 export function errorEtapa(et: EtapaTym): string {
   if (!et.label.trim() || (et.nombreHtml !== undefined && !textoDeHtml(et.nombreHtml))) return 'Escribe un nombre con contenido.';
   if (!et.inicio || !fechaValida(et.inicio)) return 'Selecciona una fecha de inicio válida.';
   if (et.fin && (!fechaValida(et.fin) || et.fin < et.inicio)) return 'La fecha fin debe ser válida y no anterior al inicio.';
   if (et.estado === 'review' && !incidenciaCompleta(et)) return 'En Revisión debes seleccionar Alerta o Bloqueante y escribir una justificación.';
+  if (et.estado === 'done') {
+    try { datosCierre(et, et.justificacionCierreHtml ?? ''); }
+    catch (error) { if (error instanceof ErrorOperacionTym) return error.message; throw error; }
+  }
   return '';
 }
 
