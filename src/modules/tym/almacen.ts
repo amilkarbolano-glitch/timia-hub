@@ -10,6 +10,7 @@ import { persistSet } from '../../lib/persist';
 import { adminStore, type AdminProject } from '../../lib/adminStore';
 import { migrarEstado, planVacio, type EstadoTarea, type PlanTym, type TareaTym, type CambioTym, type EstructuraTym, type EntregableTym } from './tipos';
 import { esObjeto, esEstructuraLocal, estructuraValida, leerConfiguraciones, PLAN_CONFIGS_KEY } from '../../lib/planStructure';
+import { errorEtapa, fechaValida, incidenciaCompleta, sanearNombre, textoDeHtml } from './etapas';
 
 function esEstructuraTym(value: unknown): value is EstructuraTym {
   if (!estructuraValida(value)) return false;
@@ -18,7 +19,13 @@ function esEstructuraTym(value: unknown): value is EstructuraTym {
   return value.entregables.every(e =>
     textoOpcional(e, 'descripcion') && textoOpcional(e, 'notas')
     && e.activities.every(a => (a.etapas ?? []).every(et => {
-      if (!textoOpcional(et, 'alerta') || !textoOpcional(et, 'creada')) return false;
+      if (!['alerta', 'creada', 'inicio', 'fin', 'nombreHtml'].every(c => textoOpcional(et, c))) return false;
+      const inicio: unknown = Reflect.get(et, 'inicio');
+      const fin: unknown = Reflect.get(et, 'fin');
+      const tipo: unknown = Reflect.get(et, 'tipoIncidencia');
+      if (tipo !== undefined && tipo !== 'alerta' && tipo !== 'bloqueante') return false;
+      if (inicio !== undefined && (typeof inicio !== 'string' || !fechaValida(inicio))) return false;
+      if (fin !== undefined && (typeof fin !== 'string' || !fechaValida(fin) || typeof inicio !== 'string' || fin < inicio)) return false;
       const creada: unknown = Reflect.get(et, 'creada');
       if (creada === undefined) return true;
       if (typeof creada !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T.*Z)?$/.test(creada)) return false;
@@ -65,7 +72,26 @@ export function guardarEstructura(projectId: string, entregables: EntregableTym[
   if (anterior !== undefined && (!esEstructuraLocal(anterior) || !esEstructuraTym(anterior) || anterior.projectId !== projectId)) {
     throw new Error('No se puede sobrescribir una configuración inválida o un cronograma existente.');
   }
-  localStorage.setItem(PLAN_CONFIGS_KEY, JSON.stringify({ ...all, [projectId]: estructura }));
+  const antiguas = new Map((esEstructuraTym(anterior) ? anterior.entregables : [])
+    .flatMap(e => e.activities).flatMap(a => a.etapas ?? []).map(et => [et.id, et]));
+  for (const etapa of entregables.flatMap(e => e.activities).flatMap(a => a.etapas ?? [])) {
+    const previa = antiguas.get(etapa.id);
+    // Los registros heredados incompletos siguen siendo legibles; solo se validan etapas modificadas.
+    if (!previa || ['label', 'nombreHtml', 'inicio', 'fin'].some(c => Reflect.get(previa, c) !== Reflect.get(etapa, c))) {
+      const error = errorEtapa(etapa);
+      if (error) throw new Error(error);
+    }
+    if (etapa.estado === 'review' && (!previa || previa.estado !== 'review'
+      || previa.alerta !== etapa.alerta || previa.tipoIncidencia !== etapa.tipoIncidencia) && !incidenciaCompleta(etapa)) {
+      throw new Error('En Revisión debes seleccionar Alerta o Bloqueante y escribir una justificación.');
+    }
+  }
+  const saneada = { ...estructura, entregables: entregables.map(e => ({ ...e, activities: e.activities.map(a => ({
+    ...a, etapas: a.etapas?.map(et => et.nombreHtml === undefined ? et : {
+      ...et, nombreHtml: sanearNombre(et.nombreHtml), label: textoDeHtml(et.nombreHtml),
+    }),
+  })) })) };
+  localStorage.setItem(PLAN_CONFIGS_KEY, JSON.stringify({ ...all, [projectId]: saneada }));
 }
 
 const CLAVE = 'timia_tym_planes';

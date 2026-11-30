@@ -7,7 +7,7 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
   url: 'http://localhost/', pretendToBeVisual: true,
 });
 const w = dom.window;
-for (const key of ['window', 'document', 'HTMLElement', 'Node', 'Element', 'localStorage', 'MouseEvent', 'Event', 'navigator']) {
+for (const key of ['window', 'document', 'HTMLElement', 'Node', 'Element', 'localStorage', 'MouseEvent', 'Event', 'navigator', 'MutationObserver', 'DOMParser', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame']) {
   Object.defineProperty(globalThis, key, {
     value: key === 'window' ? w : Reflect.get(w, key), configurable: true, writable: true,
   });
@@ -44,8 +44,8 @@ const original: PlanTym = {
 const inicial: EstructuraTym = { projectId: 'DEMO', entregables: [
   { id: 'e1', label: 'Entrega de Bob', responsableId: 'bob', activities: [
     { id: 'a1', label: 'Trabajo Ana', etapas: [
-      { id: 's1', label: 'Etapa Ana', peso: 40, responsableId: 'ana' },
-      { id: 's2', label: 'Etapa Bob', peso: 60, responsableId: 'bob' },
+      { id: 's1', label: 'Etapa Ana', peso: 40, responsableId: 'ana', estado: 'review', tipoIncidencia: 'alerta', alerta: 'Validación pendiente' },
+      { id: 's2', label: 'Etapa Bob', peso: 60, responsableId: 'bob', estado: 'review', tipoIncidencia: 'bloqueante', alerta: 'Acceso pendiente' },
     ] },
     { id: 'b1', label: 'Trabajo Bob', responsableId: 'bob', etapas: [
       { id: 's3', label: 'Etapa de Ana en actividad ajena', peso: 100, responsableId: 'ana' },
@@ -105,6 +105,7 @@ const { probeApi, persist, loadStateFromApi, persistRefresh } = await import('..
 const { adminStore } = await import('../src/lib/adminStore');
 const { leerEstructura, guardarEstructura, leerPlan } = await import('../src/modules/tym/almacen');
 const { metadatosFecha } = await import('../src/modules/tym/PresentacionTym');
+const { errorEtapa, fechaValida, resumenIncidencias, sanearNombre, textoDeHtml, htmlDeTexto } = await import('../src/modules/tym/etapas');
 const { developersDelProyecto, estructuraConResponsables } = await import('../src/modules/tym/responsables');
 const { currentMatrix, saveMatrix } = await import('../src/lib/permissions');
 const ProyectoTym = (await import('../src/modules/tym/ProyectoTym')).default;
@@ -137,7 +138,7 @@ async function click(label: string, scope: ParentNode = container, crearAutomati
   assert.ok(b, `Falta botón ${label}`);
   await act(async () => { b.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
   if (crearAutomaticamente && label.startsWith('Agregar ')) {
-    const estado = container.querySelector<HTMLSelectElement>('select[aria-label="Estado del nuevo elemento"]');
+    const estado = container.querySelector<HTMLSelectElement>('select[aria-label="Estado del nuevo elemento"],select[aria-label="Estado de la etapa en formulario"]');
     if (estado) {
       assert.equal(estado.value, '', 'El estado no se preselecciona');
       assert.equal(container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')?.disabled, true);
@@ -148,8 +149,19 @@ async function click(label: string, scope: ParentNode = container, crearAutomati
 }
 async function renombrar(tipo: string, numero: string, nombre: string) {
   await click(`Editar ${tipo} ${numero}`);
-  await change(input(`Nombre ${tipo === 'entregable' ? 'del' : 'de la'} ${tipo} ${numero}`), nombre);
+  if (tipo === 'etapa') {
+    await editarHtml(`<p>${nombre}</p>`);
+    if (!input('Fecha de inicio de la etapa').value) await change(input('Fecha de inicio de la etapa'), '2026-01-01');
+  } else await change(input(`Nombre ${tipo === 'entregable' ? 'del' : 'de la'} ${tipo} ${numero}`), nombre);
   await click('Guardar cambios');
+}
+async function editarHtml(html: string) {
+  for (let i = 0; i < 50 && !container.querySelector('[contenteditable]'); i++) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  }
+  const el = container.querySelector<HTMLElement & { editor: import('@tiptap/core').Editor }>('[contenteditable]');
+  assert.ok(el, 'Editor TipTap disponible');
+  await act(async () => { el.editor.commands.setContent(html); });
 }
 const boton = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 const textarea = (label: string) => {
@@ -184,6 +196,22 @@ async function report() {
 }
 
 try {
+  assert.equal(fechaValida('2026-02-30'), false);
+  assert.equal(fechaValida('2028-02-29'), true);
+  assert.equal(textoDeHtml('<p>&nbsp;<br></p>'), '');
+  const saneado = sanearNombre('<p onclick="alert(1)"><strong>Seguro</strong><img src="https://example.test/spy"><a href="javascript:alert(1)">No</a><script>alert(1)</script></p>');
+  assert.equal(/onclick|<img|<script|javascript:/i.test(saneado), false);
+  assert.ok(saneado.includes('<strong>Seguro</strong>'));
+  assert.ok(htmlDeTexto('<b>Texto legado literal</b>').includes('&lt;b&gt;'));
+  const baseEtapa = { id: 'check', label: 'Etapa', peso: 100, inicio: '2026-01-02' };
+  assert.match(errorEtapa({ ...baseEtapa, fin: '2026-01-01' }), /no anterior/);
+  assert.match(errorEtapa({ ...baseEtapa, nombreHtml: '<p><br></p>' }), /contenido/);
+  assert.deepEqual(resumenIncidencias([
+    { ...baseEtapa, estado: 'review', tipoIncidencia: 'bloqueante', alerta: 'Bloqueada' },
+    { ...baseEtapa, estado: 'review', tipoIncidencia: 'alerta', alerta: 'Atención' },
+    { ...baseEtapa, estado: 'done', tipoIncidencia: 'bloqueante', alerta: 'Resuelta' },
+    { ...baseEtapa, estado: 'review' },
+  ]), { alertas: 1, bloqueantes: 1, pendientes: 1 });
   assert.deepEqual(developersDelProyecto('DEMO').map(u => u.id), ['ana', 'bob']);
   const ambiguous = estructuraConResponsables(inicial.entregables, original, [ana, dev('duplicada', 'Ana'), bob]);
   assert.equal(ambiguous[0].activities[0].responsableId, undefined, 'Nombre duplicado no inventa responsable');
@@ -192,6 +220,9 @@ try {
   assert.deepEqual(Array.from(select('Visualizar trabajo de').options).map(o => o.textContent), ['Panorama General', 'Ana', 'Bob']);
   const before = snapshot();
   assert.equal(container.querySelectorAll('input').length, 0, 'Panorama sin edición de nombres/pesos');
+  assert.equal(section('Entregable 1').style.borderLeftColor, 'rgb(220, 38, 38)', 'Bloqueante domina a alerta en panorama');
+  assert.ok(section('Entregable 1').textContent?.includes('Alertas: 1'));
+  assert.ok(section('Entregable 1').textContent?.includes('Bloqueantes: 1'));
   assert.equal(container.querySelector('[aria-label^="Actualizar avance"]'), null);
   await click('Desplegar actividad 1.1');
   assert.equal(container.querySelector('[aria-label^="Eliminar etapa"]'), null, 'Panorama no elimina etapas');
@@ -209,9 +240,9 @@ try {
   const afterAssignment = snapshot();
   const tab = container.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')!;
   await act(async () => { tab.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'End', bubbles: true })); });
-  assert.equal(w.document.activeElement, container.querySelector('#tym-tab-historico'));
+  assert.equal(w.document.activeElement, container.querySelector('#tym-tab-kanban'));
   await act(async () => {
-    container.querySelector('#tym-tab-historico')!.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    container.querySelector('#tym-tab-kanban')!.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
   });
   assert.equal(w.document.activeElement, container.querySelector('#tym-tab-activas'));
   const panel = await report();
@@ -222,6 +253,8 @@ try {
   assert.ok(panel.textContent?.includes('no versiones históricas guardadas'));
   await click('Tareas Activas');
   await change(select('Visualizar trabajo de'), 'ana');
+  assert.equal(section('Entregable 1').style.borderLeftColor, 'rgb(217, 119, 6)', 'Criticidad respeta las etapas visibles');
+  assert.ok(section('Entregable 1').textContent?.includes('Bloqueantes: 0'), 'No filtra al usuario incidencias ajenas');
   assert.ok(boton('Editar entregable 2'));
   assert.equal(boton('Editar entregable 1'), null, 'Contenedor de Bob no editable');
   assert.ok(boton('Editar actividad 1.1'));
@@ -302,20 +335,20 @@ try {
   const editarEntrega = boton('Editar entregable 4')!;
   editarEntrega.focus();
   await click('Editar entregable 4');
-  assert.equal(w.document.activeElement, input('Nombre del entregable 4'), 'Foco inicial en el editor');
+  assert.ok(w.document.activeElement === input('Nombre del entregable 4'), 'Foco inicial en el editor');
   await change(textarea('Descripción del entregable'), 'No guardar');
   const ultimoControl = container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
   ultimoControl.focus();
   await act(async () => { ultimoControl.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Tab', bubbles: true })); });
-  assert.equal(w.document.activeElement, input('Nombre del entregable 4'), 'El foco no sale del diálogo');
+  assert.ok(w.document.activeElement === input('Nombre del entregable 4'), 'El foco no sale del diálogo');
   await act(async () => { w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-  assert.equal(w.document.activeElement, editarEntrega, 'Restauración de foco');
+  assert.ok(w.document.activeElement === editarEntrega, 'Restauración de foco');
   assert.equal(stored().entregables.at(-1)!.descripcion, nuevo.descripcion);
   await click('Editar entregable 4');
   await change(textarea('Descripción del entregable'), '');
   await click('Guardar cambios');
   assert.equal(stored().entregables.at(-1)!.descripcion, '');
-  assert.equal(entregaNueva.querySelector('h3')!.parentElement!.nextElementSibling, null, 'Sin párrafo vacío de subtítulo');
+  assert.equal(entregaNueva.querySelector('h3')!.parentElement!.parentElement!.querySelector('p'), null, 'Sin párrafo vacío de subtítulo');
   await click('Editar entregable 4');
   await change(textarea('Descripción del entregable'), 'Descripción editada');
   await click('Guardar cambios');
@@ -332,22 +365,42 @@ try {
   assert.equal(tracking().tareas.find(t => t.id === actNueva.id)?.pct, 0);
   assert.equal(tracking().tareas.find(t => t.id === actNueva.id)?.responsable, 'Ana');
   await click('Agregar etapa', section('Actividad 4.1'), false);
-  await change(textarea('Alerta de la nueva etapa'), 'Esperando revisión del cliente');
-  await change(select('Estado del nuevo elemento'), 'backlog');
+  assert.ok(input('Fecha de inicio de la etapa').value);
+  assert.equal(container.querySelector('textarea[aria-label="Justificación de Revisión"]'), null, 'Incidencia solo en Revisión');
+  const antesRevision = snapshot();
+  await change(select('Estado de la etapa en formulario'), 'review');
+  assert.equal(select('Tipo de incidencia').value, '', 'No se inventa el tipo de incidencia');
+  await act(async () => { container.querySelector('form')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); });
+  assert.equal(snapshot(), antesRevision, 'Revisión sin campos obligatorios no guarda');
+  await change(textarea('Justificación de Revisión'), 'Esperando revisión del cliente');
+  await act(async () => { container.querySelector('form')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); });
+  assert.equal(snapshot(), antesRevision, 'Justificación sin tipo no guarda');
+  await change(select('Tipo de incidencia'), 'alerta');
   await click('Crear elemento');
   assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].responsableId, 'ana');
   const creada = stored().entregables.at(-1)!.activities[0].etapas![0].creada!;
   assert.ok(Number.isFinite(new Date(creada).getTime()));
   assert.ok(container.querySelector(`time[datetime="${creada}"]`));
   assert.ok(section('Actividad 4.1').textContent?.includes('Alerta: Esperando revisión del cliente'));
+  assert.ok(section('Entregable 4').textContent?.includes('Alertas: 1'));
   assert.equal(stored().entregables[0].activities[0].etapas![0].creada, undefined, 'No fecha retrospectiva');
   assert.deepEqual(metadatosFecha('2026-01-01', new Date(2026, 2, 2, 23)), { fecha: '2026-01-01', dias: 60 });
   assert.equal(metadatosFecha('2026-03-09', new Date(2026, 2, 10)).dias, 1, 'Días naturales incluso con cambios de horario');
   assert.equal(metadatosFecha('2027-01-01', new Date(2026, 2, 2)).dias, 0, 'Sin antigüedad negativa');
   await click('Editar etapa 4.1.1');
-  await change(input('Nombre de la etapa 4.1.1'), 'Revisar [PR](https://example.test/pr) <script>alert(1)</script> [No](javascript:alert(1))');
-  await change(textarea('Alerta de la etapa'), 'Bloqueo actualizado');
+  await editarHtml('<p>Revisar <a href="https://example.test/pr">PR</a><script>alert(1)</script><a href="javascript:alert(1)">No</a></p>');
+  await change(textarea('Justificación de Revisión'), 'Bloqueo actualizado');
+  await change(select('Tipo de incidencia'), 'bloqueante');
+  const antesFechas = snapshot();
+  await change(input('Fecha fin de la etapa'), '2020-01-01');
+  await act(async () => { container.querySelector('form')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); });
+  assert.equal(snapshot(), antesFechas, 'No guarda fecha fin anterior al inicio');
+  await change(input('Fecha fin de la etapa'), '2027-01-01');
   await click('Guardar cambios');
+  assert.ok(section('Entregable 4').textContent?.includes('Bloqueantes: 1'));
+  assert.equal(section('Entregable 4').style.borderLeftColor, 'rgb(220, 38, 38)');
+  assert.ok(section('Actividad 4.1').textContent?.includes('Bloqueante: Bloqueo actualizado'));
+  assert.ok(section('Actividad 4.1').textContent?.includes('2027-01-01'));
   assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].creada, creada);
   const enlace = section('Actividad 4.1').querySelector<HTMLAnchorElement>('a')!;
   assert.equal(enlace.href, 'https://example.test/pr');
@@ -355,9 +408,18 @@ try {
   assert.equal(enlace.rel, 'noopener noreferrer');
   assert.equal(section('Actividad 4.1').querySelectorAll('script, a[href^="javascript:"]').length, 0);
   await click('Editar etapa 4.1.1');
-  await change(textarea('Alerta de la etapa'), '');
+  await change(select('Estado de la etapa en formulario'), 'in-progress');
   await click('Guardar cambios');
   assert.equal(section('Actividad 4.1').querySelector('[role="note"]'), null, 'Alerta vacía no se dibuja');
+  assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].alerta, 'Bloqueo actualizado', 'Salir de Revisión conserva detalle');
+  assert.ok(section('Entregable 4').textContent?.includes('Bloqueantes: 0'));
+  const antesCambioRapido = snapshot();
+  await change(select('Estado de la etapa 4.1.1'), 'review');
+  assert.ok(container.querySelector('[role="dialog"]'));
+  assert.equal(snapshot(), antesCambioRapido, 'El selector no persiste Revisión sin confirmación');
+  assert.equal(textarea('Justificación de Revisión').value, 'Bloqueo actualizado');
+  await click('Cancelar');
+  assert.equal(snapshot(), antesCambioRapido);
   await click('Agregar etapa', section('Actividad 4.1'));
   const etapaExtra = stored().entregables.at(-1)!.activities[0].etapas![1];
   const antesEliminar = snapshot();
@@ -648,8 +710,7 @@ try {
   await act(async () => { root.render(<AuthProvider><KanbanBoard userRole="developer" setUserRole={() => {}}/></AuthProvider>); });
   await waitWrites();
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 700)); });
-  assert.equal(requests.filter(r => r.url.endsWith('timia_kanban_tasks') && r.method === 'PUT').length, 1, 'Rechazo 403 no inicia un bucle de reconciliación/escrituras');
-  assert.equal(persist.lastError?.key, 'timia_kanban_tasks');
+  assert.equal(requests.filter(r => r.url.endsWith('timia_kanban_tasks') && r.method === 'PUT').length, 0, 'El tablero cerrado no reconcilia ni escribe tarjetas T&M');
   assert.equal(persist.pendingWrites, 0);
   for (const r of requests.filter(r => r.url.endsWith('timia_kanban_tasks') && r.method === 'PUT')) {
     const payload = JSON.parse(String(r.body)).value;

@@ -22,20 +22,22 @@ View your app in AI Studio: https://ai.studio/apps/17df0b3a-76d2-449b-b2ca-ce2b6
 ## Detalle de proyectos abiertos (T&M)
 
 Desde Dashboard, al entrar a un proyecto abierto se muestran entregables,
-actividades y etapas en dos pestañas:
+actividades y etapas en tres pestañas:
 
 - **Tareas Activas** (inicial): paneles desplegables para crear y editar la estructura.
   Conserva todas las actividades, incluidas las finalizadas.
 - **Reporte Histórico**: la misma estructura actual, completamente desplegada y
   solo lectura, sin controles de edición ni actualización de avance. Refleja el
   contenido actual, no versiones históricas almacenadas.
+- **Kanban T&M**: tablero propio del proyecto, con sus cuatro estados y el mismo
+  filtro de persona. Conserva comentarios y enlaces de las tarjetas anteriores.
 
 Al alternar pestañas se conservan la estructura y la expansión de Tareas Activas.
 No se muestran las tarjetas globales de avance real ni tareas cerradas.
 Los entregables, actividades, nombres y pesos de etapas se guardan automáticamente
 en **localStorage**, bajo `timia_plan_configs`, reutilizando la estructura anidada
 de proyectos cerrados (`label`, `activities`, `etapas`, `peso`). Se conservan al
-salir, cambiar de proyecto o recargar, sin agregar fechas ni semanas a T&M.
+salir, cambiar de proyecto o recargar, sin agregar semanas ni un cronograma a T&M.
 Los campos adicionales son el `id` opcional de actividad, que conserva el vínculo
 con las tareas existentes al renombrarlas, y `responsableId` opcional
 en cada entregable, actividad y etapa T&M para identificar a su dueño por id.
@@ -53,9 +55,16 @@ genera un subtítulo.
 **Notas** permite consultar las notas locales de un entregable y editarlas si se
 puede editar ese entregable. Son texto independiente del historial de avance y de
 los comentarios del Kanban. En Reporte Histórico se muestran directamente, sin
-controles. Las etapas admiten una **Alerta** opcional, presentada en un aviso
-crema bajo su texto. Los textos admiten enlaces HTTP/HTTPS, tanto directos como
-`[texto](https://ejemplo.com)`, sin interpretar HTML del usuario.
+controles. Las descripciones y notas admiten enlaces HTTP/HTTPS, tanto directos
+como `[texto](https://ejemplo.com)`, sin interpretar HTML del usuario.
+
+El **Nombre** de una etapa utiliza **TipTap** con párrafos, negrita, cursiva,
+subrayado, listas y enlaces HTTP/HTTPS, además de deshacer/rehacer. El formato
+se conserva al editar y consultar, también en Reporte Histórico. No admite
+imágenes, tablas, código HTML arbitrario ni estilos externos. El HTML se sanea
+con DOMPurify al guardar y mostrar; se conserva aparte en `nombreHtml`, mientras
+`label` contiene texto plano para tarjetas y otras referencias. Los nombres
+antiguos se tratan como texto literal, aunque contengan etiquetas.
 
 Las etapas nuevas registran su fecha de creación (`creada`) y muestran fecha
 `YYYY-MM-DD` y antigüedad en días naturales; el contador se refresca mientras la
@@ -63,6 +72,30 @@ vista permanece abierta. Las antiguas sin fecha muestran **Sin fecha registrada*
 sin asignarles una fecha ficticia. Estos metadatos **no son fechas de entrega ni
 añaden cronograma**. `descripcion`, `notas`, `creada` y `alerta` son campos opcionales
 exclusivos de la estructura T&M local.
+
+Cada etapa nueva también exige **Fecha de inicio**, inicialmente el día local
+del registro, y permite **Fecha fin** opcional, nunca anterior al inicio. Ambas
+se guardan como `YYYY-MM-DD` (`inicio`, `fin`), sin desplazamientos de zona horaria.
+La antigüedad continúa contando desde el registro original, no desde el inicio
+editable. Para etapas antiguas se usa el día local de `creada` como inicio si
+existe; si no, se muestra **Sin fecha de inicio** y se pide al editar. Finalizar
+una etapa no rellena automáticamente la fecha fin.
+
+Al seleccionar **Revisión** en una etapa aparecen dos campos obligatorios:
+**Tipo de incidencia** (Alerta/Bloqueante, sin preselección) y **Justificación**.
+El formulario, el selector de la fila y el Kanban T&M aplican la misma regla;
+los cambios rápidos abren una confirmación antes de guardar. Cancelar no cambia
+el estado. Fuera de Revisión se ocultan el aviso y los campos, pero se conserva
+el detalle para una revisión posterior. Una revisión antigua sin ambos datos
+se identifica como **Revisión pendiente de completar**, sin inventar su tipo
+ni bloquear la consulta o los cambios ajenos a esa etapa.
+
+Actividades y entregables muestran contadores de **Alertas** y **Bloqueantes**
+calculados sobre las etapas visibles del filtro actual. El acento es rojo si hay
+un bloqueante, ámbar si solo hay alertas y neutro sin incidencias activas. Solo
+cuentan incidencias completas de etapas en Revisión; los registros pendientes
+se indican aparte. Esta criticidad no sustituye el estado del padre, no cambia
+pesos o avances y no es un semáforo de cronograma.
 
 **Eliminar** una etapa requiere los mismos permisos que editarla y una
 confirmación. Elimina también su tarjeta vinculada del Kanban, incluidos sus
@@ -131,12 +164,20 @@ tiene su propio estado: cambiarlo no actualiza padres, hijos ni hermanos. Estado
 y porcentaje son independientes, incluso al crear una actividad en **Finalizado** con
 avance inicial 0%.
 
-Al abrir un proyecto T&M o el tablero se reconcilian sus tarjetas: una por nodo,
+Al abrir un proyecto T&M se reconcilian sus tarjetas: una por nodo,
 identificadas como **Entregable T&M**, **Actividad T&M** o **Etapa T&M**, con el
 responsable individual y el contexto de la rama. Se reutiliza
 `timia_kanban_tasks`, con un vínculo mínimo `tym: { tipo, nodoId }` y el proyecto
 existente; no se agregan claves, cronogramas ni fechas de entrega ficticias.
 La reconciliación es idempotente y conserva comentarios y enlaces.
+
+La pestaña **Kanban T&M** permite arrastrar tarjetas o utilizar su selector de
+estado, con acceso al detalle para comentarios y enlaces según los permisos
+actuales. Los nombres de etapa en las tarjetas son texto plano; su detalle
+muestra el formato. No crea elementos libres ni cambia la jerarquía.
+El tablero de proyectos cerrados no muestra ni reconcilia tarjetas T&M, pero
+las conserva al guardar cambios en sus propias tarjetas. No se han migrado ni
+borrado las tarjetas existentes ni creado una nueva clave de almacenamiento.
 
 Cambiar un estado en **Tareas Activas** actualiza su tarjeta; moverla de columna
 o usar su selector de estado actualiza el elemento del proyecto, también si ambas

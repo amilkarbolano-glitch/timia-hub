@@ -8,7 +8,7 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
 });
 const w = dom.window;
 for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'HTMLSelectElement', 'Node', 'Element',
-  'localStorage', 'MouseEvent', 'Event', 'navigator', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame']) {
+  'localStorage', 'MouseEvent', 'Event', 'navigator', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MutationObserver', 'DOMParser']) {
   Object.defineProperty(globalThis, key, {
     value: key === 'window' ? w : typeof Reflect.get(w, key) === 'function' && ['getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame'].includes(key)
       ? Reflect.get(w, key).bind(w) : Reflect.get(w, key), configurable: true, writable: true,
@@ -17,7 +17,7 @@ for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'HTM
 Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, configurable: true });
 w.TIMIA_API_URL = 'none';
 const usuario = (id: string, role: AdminUser['role'] = 'developer'): AdminUser => ({
-  id, name: id.toUpperCase(), email: `${id}@example.test`, role, projectIds: ['OPEN'], active: true, initials: id, avatarColor: '#0d9488',
+  id, name: id.toUpperCase(), email: `${id}@example.test`, role, projectIds: ['OPEN', 'CLOSED'], active: true, initials: id, avatarColor: '#0d9488',
 });
 const ana = usuario('ana');
 const bob = usuario('bob');
@@ -26,6 +26,7 @@ const lt = usuario('lt', 'tech_lead');
 w.localStorage.setItem('timia_admin_users', JSON.stringify([ana, bob, pm, lt]));
 w.localStorage.setItem('timia_admin_projects', JSON.stringify([
   { id: 'OPEN', name: 'Proyecto abierto', client: 'Demo', tipo: 'tym', active: true, color: '#0d9488' },
+  { id: 'CLOSED', name: 'Proyecto cerrado', client: 'Demo', tipo: 'cerrado', active: true, color: '#475569' },
 ]));
 const legacy = ['en-curso', 'en-espera', 'finalizada', 'no-se-requiere'];
 w.localStorage.setItem('timia_tym_planes', JSON.stringify({ OPEN: {
@@ -87,9 +88,13 @@ assert.equal(snapshot(), migrated, 'Reconciliar dos veces no vuelve a escribir n
 assert.throws(() => migrarEstado('desconocido'), /no válido/);
 
 const seguimiento = leerPlan('OPEN');
+const antesRevisionInvalida = snapshot();
+assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('s'), status: 'review' }), /justificación/);
+assert.equal(snapshot(), antesRevisionInvalida, 'No escribe transiciones sin justificación y tipo');
 for (const id of ['e', 'a0', 's']) {
   for (const estado of ESTADOS) {
-    guardarDesdeTableroTym(ana, { ...tarjeta(id), status: estado.id });
+    guardarDesdeTableroTym(ana, { ...tarjeta(id), status: estado.id },
+      id === 's' && estado.id === 'review' ? { alerta: 'Pendiente de validación', tipoIncidencia: 'alerta' } : undefined);
     assert.equal(tarjeta(id).status, estado.id);
     if (id === 'e') assert.equal(arbol().entregables[0].estado, estado.id);
     if (id === 's') assert.equal(arbol().entregables[0].activities[0].etapas![0].estado, estado.id);
@@ -175,7 +180,8 @@ function Session({ inicial = false }: { inicial?: boolean }) {
   </>;
 }
 const project = () => container.querySelector('#proyecto')!;
-const board = () => container.querySelector('#tablero')!;
+const board = () => container.querySelector('#tym-panel-kanban')!;
+const closedBoard = () => container.querySelector('#tablero')!;
 async function settle() {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
 }
@@ -191,9 +197,9 @@ async function click(label: string, scope: ParentNode = container) {
   await act(async () => { b.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
   await settle();
 }
-async function change(el: HTMLInputElement | HTMLSelectElement, value: string) {
+async function change(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, value: string) {
   await act(async () => {
-    Object.getOwnPropertyDescriptor(el.tagName === 'SELECT' ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    Object.getOwnPropertyDescriptor(el.tagName === 'SELECT' ? w.HTMLSelectElement.prototype : el.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : w.HTMLInputElement.prototype, 'value')!.set!.call(el, value);
     el.dispatchEvent(new w.Event('input', { bubbles: true }));
     el.dispatchEvent(new w.Event('change', { bubbles: true }));
   });
@@ -207,11 +213,16 @@ const select = (label: string, scope: ParentNode = container) => {
 async function crear(label: string, scope: ParentNode = project()) {
   await click(label, scope);
   const before = snapshot();
-  assert.equal(select('Estado del nuevo elemento').value, '');
+  const estadoLabel = label === 'Agregar etapa' ? 'Estado de la etapa en formulario' : 'Estado del nuevo elemento';
+  assert.equal(select(estadoLabel).value, '');
   assert.equal(container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!.disabled, true);
   await act(async () => { container.querySelector('form')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); });
   assert.equal(snapshot(), before, 'Sin estado no crea un nodo ni una tarjeta');
-  await change(select('Estado del nuevo elemento'), 'review');
+  await change(select(estadoLabel), 'review');
+  if (label === 'Agregar etapa') {
+    await change(select('Tipo de incidencia'), 'alerta');
+    await change(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Justificación de Revisión"]')!, 'Validar con cliente');
+  }
   await act(async () => { container.querySelector('form')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); });
   await settle();
 }
@@ -238,10 +249,34 @@ try {
   await change(select('Estado del entregable 2', project()), 'in-progress');
   assert.equal(tarjeta(nuevo.id).status, 'in-progress');
   assert.equal(tarjeta(nueva.id!).status, 'done', 'Sin cascada');
+  assert.equal(closedBoard().querySelector('[data-rfd-draggable-id^="tym:"]'), null, 'Tablero cerrado no muestra tarjetas T&M');
+  await click('Kanban T&M', project());
   const cardElement = board().querySelector<HTMLElement>(`[data-rfd-draggable-id="${tarjeta(nuevo.id).id}"]`)!;
   assert.ok(cardElement, 'La tarjeta propia aparece en el tablero developer');
-  await act(async () => { cardElement.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
-  await change(select('Estado de la tarjeta', board()), 'done');
+  await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'in-progress');
+  const antesDialogoRevision = snapshot();
+  await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'review');
+  assert.ok(container.querySelector('[role="dialog"]'));
+  assert.equal(snapshot(), antesDialogoRevision, 'Mover a Revisión solicita incidencia antes de escribir');
+  await click('Cancelar', board());
+  assert.equal(snapshot(), antesDialogoRevision);
+  await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'review');
+  await change(select('Tipo de incidencia', board()), 'bloqueante');
+  await change(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Justificación de Revisión"]')!, 'Cliente no ha entregado acceso');
+  await click('Confirmar Revisión', board());
+  assert.equal(tarjeta(etapa.id).status, 'review');
+  assert.equal(arbol().entregables.at(-1)!.activities[0].etapas![0].tipoIncidencia, 'bloqueante');
+  await click(`Detalle tarjeta T&M ${nueva.id}`, board());
+  await change(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comentario T&M"]')!, 'Comentario desde tablero propio');
+  await click('Agregar comentario', board());
+  assert.equal(tarjeta(nueva.id!).comments.at(-1)?.text, 'Comentario desde tablero propio');
+  await change(container.querySelector<HTMLInputElement>('input[aria-label="Título del enlace T&M"]')!, 'Evidencia');
+  await change(container.querySelector<HTMLInputElement>('input[aria-label="URL del enlace T&M"]')!, 'https://example.test/evidencia');
+  await click('Agregar enlace', board());
+  assert.equal(tarjeta(nueva.id!).links.at(-1)?.url, 'https://example.test/evidencia');
+  await click('Cerrar', board());
+  await change(select(`Estado de tarjeta T&M ${nuevo.id}`, board()), 'done');
+  await click('Tareas Activas', project());
   assert.equal(select('Estado del entregable 2', project()).value, 'done', 'Tablero actualiza proyecto montado');
   assert.equal(arbol().entregables.at(-1)!.estado, 'done');
   await render();
@@ -278,17 +313,16 @@ try {
   await click('Reintentar guardado', project());
   assert.equal(tarjeta(nuevo.id).status, 'backlog');
   assert.equal(new Set(tarjetas().map(t => t.id)).size, tarjetas().length);
-  const cardRetry = board().querySelector<HTMLElement>(`[data-rfd-draggable-id="${tarjeta(nuevo.id).id}"]`)!;
-  await act(async () => { cardRetry.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
+  await click('Kanban T&M', project());
   try {
     storagePrototype.setItem = function(key, value) {
       if (key === 'timia_plan_configs') throw new w.DOMException('Origen lleno', 'QuotaExceededError');
       originalSet.call(this, key, value);
     };
-    await change(select('Estado de la tarjeta', board()), 'done');
+    await change(select(`Estado de tarjeta T&M ${nuevo.id}`, board()), 'done');
     assert.ok(board().querySelector('[role="alert"]')?.textContent?.includes('Origen lleno'));
     assert.equal(tarjeta(nuevo.id).status, 'backlog', 'Un error no simula un cambio guardado');
-    assert.equal(board().querySelector('select[aria-label="Estado de la tarjeta"]'), null, 'Bloquea nuevos cambios mientras hay un pendiente');
+    assert.equal(select(`Estado de tarjeta T&M ${nuevo.id}`, board()).disabled, true, 'Bloquea nuevos cambios mientras hay un pendiente');
   } finally { storagePrototype.setItem = originalSet; }
   await click('Reintentar guardado', board());
   assert.equal(tarjeta(nuevo.id).status, 'done');
@@ -303,6 +337,23 @@ try {
   await settle();
   assert.equal(tarjeta(nueva.id!).status, 'backlog');
   assert.equal(leerPlan('OPEN').tareas.find(t => t.id === nueva.id)?.pct, 0);
+  await render(pm);
+  await click('Nueva tarea', closedBoard());
+  const tituloCerrado = closedBoard().querySelector<HTMLInputElement>('input[placeholder="Título de la tarea"]')!;
+  await change(tituloCerrado, 'Tarea exclusiva del cerrado');
+  const proyectoCerrado = Array.from(tituloCerrado.parentElement!.parentElement!.querySelectorAll<HTMLSelectElement>('select'))
+    .find(el => Array.from(el.options).some(op => op.value === 'CLOSED'))!;
+  await change(proyectoCerrado, 'CLOSED');
+  const actualizadas = tarjetas().map(t => t.tym?.nodoId === 's' ? { ...t, comments: [...t.comments, {
+    id: 'reciente', userId: 'ana', userName: 'ANA', userInitials: 'AN', userColor: '#0d9488',
+    date: '2026-02-01', text: 'Comentario posterior al montaje del tablero cerrado',
+  }] } : t);
+  w.localStorage.setItem('timia_kanban_tasks', JSON.stringify(actualizadas));
+  const tymRecientes = actualizadas.filter(t => t.tym || t.projectId === 'OPEN');
+  await click('Crear tarea', closedBoard());
+  assert.equal(tarjetas().find(t => t.title === 'Tarea exclusiva del cerrado')?.projectId, 'CLOSED');
+  assert.deepEqual(tarjetas().filter(t => t.tym || t.projectId === 'OPEN'), tymRecientes,
+    'Guardar desde el tablero cerrado conserva todas las tarjetas T&M, incluidos comentarios posteriores a su montaje');
   assert.equal(errors.length, 0, 'Sin errores React');
   console.log('OK: altas requeridas/cancelación, sincronización UI bidireccional, recarga, reporte y reintento');
 } finally {

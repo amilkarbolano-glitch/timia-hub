@@ -38,6 +38,11 @@
     "verif:tym-tablero": "tsx scripts/verif-tym-tablero.tsx"
   },
   "dependencies": {
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "dompurify": "^3.5.0",
     "@google/genai": "^1.29.0",
     "@hello-pangea/dnd": "^18.0.1",
     "@tailwindcss/vite": "^4.1.14",

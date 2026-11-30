@@ -9,8 +9,9 @@ import { useAuth, PROJECTS, canAccess, canInProject, effectiveRole, ROLE_LABEL }
 import { adminStore, makePlanKey, type KanbanTask, type KanbanStatus, type AdminUser, type Priority } from '../lib/adminStore';
 import { sincronizarPlanDesdeTablero } from '../lib/planTablero';
 import { persist } from '../lib/persist';
-import { accesoTym, consultaAmpliadaTym, useCambiosTym } from '../modules/tym/responsables';
-import { CAMBIO_TYM, TIPOS_TYM, disponibilidadTym, guardarDesdeTableroTym, puedeMoverTym, reconciliarProyectoTym } from '../modules/tym/tablero';
+import { accesoTym, consultaAmpliadaTym } from '../modules/tym/responsables';
+import { TIPOS_TYM, disponibilidadTym, guardarDesdeTableroTym, puedeMoverTym } from '../modules/tym/tablero';
+import { esTym } from '../modules/tym/almacen';
 
 // ─── Permisos por rol ─────────────────────────────────────────────────────────
 
@@ -417,7 +418,6 @@ interface KanbanBoardProps {
 
 export default function KanbanBoard({ userRole }: KanbanBoardProps) {
   const { user } = useAuth();
-  useCambiosTym();
   const role = user?.role ?? userRole ?? 'developer';
 
   // Cargar tareas y usuarios desde adminStore
@@ -428,26 +428,16 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
   const allUsers = adminStore.getUsers().filter(u => u.active);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
-    function actualizar(reconciliar: boolean) {
-      const errores: string[] = [];
-      if (reconciliar) {
-        for (const p of adminStore.getProjects().filter(p => accesoTym(user, p.id))) {
-          try { reconciliarProyectoTym(p.id); }
-          catch (error) { errores.push(`${p.name}: ${error instanceof Error ? error.message : 'No se pudo sincronizar T&M.'}`); }
-        }
-        setErrorCarga(errores.join(' '));
-      }
+    function actualizar() {
       setTasks(adminStore.getKanbanTasks());
     }
-    function programar() { clearTimeout(timer); timer = setTimeout(() => actualizar(true), 0); }
-    function recargar() { clearTimeout(timer); timer = setTimeout(() => actualizar(false), 0); }
-    actualizar(true);
-    window.addEventListener(CAMBIO_TYM, programar);
+    function programar() { clearTimeout(timer); timer = setTimeout(actualizar, 0); }
+    function recargar() { clearTimeout(timer); timer = setTimeout(actualizar, 0); }
+    actualizar();
     window.addEventListener('storage', programar);
     const unsubscribe = persist.onChange(recargar);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener(CAMBIO_TYM, programar);
       window.removeEventListener('storage', programar);
       unsubscribe();
     };
@@ -455,9 +445,9 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
 
   // ── Ámbito de proyectos por rol ──────────────────────────────────────────────
   // pm ve todo; el resto, solo sus proyectos asignados
-  const userProjectIds: string[] = canAccess(role as any, 'projects.view_all')
+  const userProjectIds: string[] = (canAccess(role as any, 'projects.view_all')
     ? PROJECTS.map(p => p.id)
-    : (user?.projectIds ?? []);
+    : (user?.projectIds ?? [])).filter(id => !esTym(id));
 
   // ── Filtro de proyecto (dropdown) ────────────────────────────────────────────
   // Con un solo proyecto se selecciona directo; con varios arranca en "todos".
@@ -479,6 +469,7 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
 
   // Paso 2: donde soy developer (en ese proyecto) solo veo mis tareas asignadas
   const visibleTasks = projectFiltered.filter(t => {
+    if (t.tym || (t.projectId && esTym(t.projectId))) return false;
     if (t.tym && (!t.projectId || !accesoTym(user, t.projectId))) return false;
     if (t.tym && !consultaAmpliadaTym(user, t.projectId!)) return t.assigneeIds.includes(user?.id ?? '');
     return !isDevIn(t.projectId) || t.assigneeIds.includes(user?.id ?? '');
@@ -501,16 +492,18 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
   const [newDate, setNewDate]     = useState('');
   const [newJira, setNewJira]     = useState('');
   // Proyectos visibles para el usuario y en cuáles puede crear tareas (rol en cada proyecto)
-  const userProjects = canAccess(role as any, 'projects.view_all')
+  const userProjects = (canAccess(role as any, 'projects.view_all')
     ? PROJECTS
-    : PROJECTS.filter(p => (user?.projectIds ?? []).includes(p.id));
+    : PROJECTS.filter(p => (user?.projectIds ?? []).includes(p.id))).filter(p => !esTym(p.id));
   const manageableProjects = userProjects.filter(p => permIn(user, p.id, 'canCreate'));
   const [newProject, setNewProject] = useState(() => manageableProjects[0]?.id ?? userProjects[0]?.id ?? '');
   const canCreateHere = projectFilter === 'all' ? manageableProjects.length > 0 : permIn(user, projectFilter, 'canCreate');
 
   function save(updated: KanbanTask[]) {
-    setTasks(updated);
-    adminStore.saveKanbanTasks(updated);
+    const conservadas = adminStore.getKanbanTasks().filter(t => t.tym || (t.projectId && esTym(t.projectId)));
+    const siguientes = [...updated.filter(t => !t.tym && (!t.projectId || !esTym(t.projectId))), ...conservadas];
+    setTasks(siguientes);
+    adminStore.saveKanbanTasks(siguientes);
   }
 
   function saveTask(t: KanbanTask) {
@@ -588,7 +581,7 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
   // Proyectos disponibles para el filtro
   const filterProjects = userProjectIds.length > 0
     ? PROJECTS.filter(p => userProjectIds.includes(p.id))
-    : PROJECTS;
+    : PROJECTS.filter(p => !esTym(p.id));
 
   return (
     <div style={{ padding:'24px 28px' }}>
@@ -737,7 +730,7 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
                                       {proj && <span style={{ fontSize:8, fontWeight:700, padding:'1px 5px', borderRadius:4, background:proj.color+'18', color:proj.color }}>{proj.id}</span>}
                                       {task.jiraId && <span style={{ fontSize:8, fontWeight:600, padding:'1px 5px', borderRadius:4, background:'#dbeafe', color:'#1d4ed8' }}>{task.jiraId}</span>}
                                     </div>
-                                    {task.fromPlan && <Lock size={10} color="#94a3b8" title="Del Plan de Trabajo"/>}
+                                    {task.fromPlan && <span title="Del Plan de Trabajo"><Lock size={10} color="#94a3b8"/></span>}
                                     {task.tym && <span style={{ fontSize:9, color:'#0f766e' }}>{TIPOS_TYM[task.tym.tipo]} T&M</span>}
                                   </div>
 

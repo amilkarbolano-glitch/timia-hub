@@ -15,6 +15,10 @@ export interface EtapaTym extends PlanEtapa {
   estado?: KanbanStatus;
   creada?: string;
   alerta?: string;
+  tipoIncidencia?: 'alerta' | 'bloqueante';
+  inicio?: string;
+  fin?: string;
+  nombreHtml?: string;
 }
 export interface ActividadTym extends PlanActivityStructure {
   responsableId?: string;

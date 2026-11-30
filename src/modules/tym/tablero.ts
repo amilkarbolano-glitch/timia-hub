@@ -4,6 +4,7 @@ import { esObjeto, leerConfiguraciones } from '../../lib/planStructure';
 import { guardarEstructura, guardarPlan, leerEstructura, leerPlan, nuevaTarea } from './almacen';
 import { accesoTym, consultaAmpliadaTym, developersDelProyecto, estructuraConResponsables, type UsuarioTym } from './responsables';
 import { esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
+import { ErrorOperacionTym, incidenciaCompleta } from './etapas';
 
 export const CAMBIO_TYM = 'timia-tym-change';
 export const TIPOS_TYM = { entregable: 'Entregable', actividad: 'Actividad', etapa: 'Etapa' } as const;
@@ -128,26 +129,30 @@ export function puedeMoverTym(usuario: UsuarioTym | null, tarjeta: KanbanTask): 
 }
 
 /** Solo el estado y la documentacion se editan desde una tarjeta vinculada. */
-export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask) {
+export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
+  incidencia?: { alerta: string; tipoIncidencia: 'alerta' | 'bloqueante' }) {
   const { plan, estructura, nodo } = origen(tarjeta);
-  if (!accesoTym(usuario, plan.projectId)) throw new Error('No tienes acceso a este proyecto T&M.');
+  if (!accesoTym(usuario, plan.projectId)) throw new ErrorOperacionTym('No tienes acceso a este proyecto T&M.');
   const anterior = leerTarjetas().find(t => t.id === tarjeta.id);
-  if (!anterior) throw new Error('La tarjeta ya no existe. Actualiza el tablero.');
+  if (!anterior) throw new ErrorOperacionTym('La tarjeta ya no existe. Actualiza el tablero.');
   const actual = { ...anterior, assigneeIds: nodo.responsableId ? [nodo.responsableId] : [] };
   if (effectiveRole(usuario, plan.projectId) === 'developer' && nodo.responsableId !== usuario.id) {
-    throw new Error('Solo puedes actualizar tus propios elementos T&M.');
+    throw new ErrorOperacionTym('Solo puedes actualizar tus propios elementos T&M.');
   }
   if (!consultaAmpliadaTym(usuario, plan.projectId) && nodo.responsableId !== usuario.id) {
-    throw new Error('Solo puedes consultar tu propio trabajo T&M.');
+    throw new ErrorOperacionTym('Solo puedes consultar tu propio trabajo T&M.');
   }
-  if (!esEstado(tarjeta.status)) throw new Error('Selecciona un estado válido.');
+  if (!esEstado(tarjeta.status)) throw new ErrorOperacionTym('Selecciona un estado válido.');
   const cambiaEstado = tarjeta.status !== nodo.estado;
-  if (cambiaEstado && !puedeMoverTym(usuario, actual)) throw new Error('No tienes permiso para cambiar este estado T&M.');
+  if ((cambiaEstado || incidencia) && !puedeMoverTym(usuario, actual)) throw new ErrorOperacionTym('No tienes permiso para cambiar este estado T&M.');
   if (JSON.stringify(tarjeta.comments) !== JSON.stringify(anterior.comments)
-    && !canInProject(usuario, 'tasks.comment', plan.projectId)) throw new Error('No tienes permiso para comentar.');
+    && !canInProject(usuario, 'tasks.comment', plan.projectId)) throw new ErrorOperacionTym('No tienes permiso para comentar.');
   if (JSON.stringify(tarjeta.links) !== JSON.stringify(anterior.links)
-    && !canInProject(usuario, 'tasks.link', plan.projectId)) throw new Error('No tienes permiso para adjuntar enlaces.');
-  if (cambiaEstado) {
+    && !canInProject(usuario, 'tasks.link', plan.projectId)) throw new ErrorOperacionTym('No tienes permiso para adjuntar enlaces.');
+  if (nodo.tipo === 'etapa' && tarjeta.status === 'review' && (cambiaEstado || incidencia)) {
+    if (!incidencia || !incidenciaCompleta(incidencia)) throw new ErrorOperacionTym('En Revisión debes seleccionar Alerta o Bloqueante y escribir una justificación.');
+  }
+  if (cambiaEstado || (nodo.tipo === 'etapa' && incidencia)) {
     if (nodo.tipo === 'actividad') {
       const existe = plan.tareas.some(t => t.id === nodo.id);
       const ent = estructura.entregables.find(e => e.activities.some(a => a.id === nodo.id))!;
@@ -159,7 +164,8 @@ export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask)
       guardarEstructura(plan.projectId, estructura.entregables.map(e => ({
         ...e, ...(nodo.tipo === 'entregable' && e.id === nodo.id ? { estado: tarjeta.status } : {}),
         activities: e.activities.map(a => ({
-          ...a, etapas: a.etapas?.map(et => nodo.tipo === 'etapa' && et.id === nodo.id ? { ...et, estado: tarjeta.status } : et),
+          ...a,           etapas: a.etapas?.map(et => nodo.tipo === 'etapa' && et.id === nodo.id
+            ? { ...et, estado: tarjeta.status, ...(tarjeta.status === 'review' && incidencia ? incidencia : {}) } : et),
         })),
       })));
     }

@@ -1,6 +1,37 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Calendar, Clock } from 'lucide-react';
 import { urlSegura } from '../../lib/markdownMini';
+import { inicioEtapa, resumenIncidencias, sanearNombre } from './etapas';
+import type { EtapaTym } from './tipos';
+
+export function NombreEtapa({ etapa }: { etapa: EtapaTym }) {
+  return etapa.nombreHtml !== undefined
+    ? <div className="tym-rich min-w-0 text-sm text-slate-800" dangerouslySetInnerHTML={{ __html: sanearNombre(etapa.nombreHtml) }}/>
+    : <TextoTym>{etapa.label || 'Sin nombre'}</TextoTym>;
+}
+
+export function ResumenIncidencias({ etapas }: { etapas: EtapaTym[] }) {
+  const { alertas, bloqueantes, pendientes } = resumenIncidencias(etapas);
+  return <div aria-label="Incidencias de etapas visibles" className="flex flex-wrap gap-2 text-xs">
+    <span className={`rounded-full border px-2 py-1 ${alertas ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-500'}`}>Alertas: {alertas}</span>
+    <span className={`rounded-full border px-2 py-1 ${bloqueantes ? 'border-red-200 bg-red-50 text-red-800' : 'border-slate-200 text-slate-500'}`}>Bloqueantes: {bloqueantes}</span>
+    {pendientes > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-600">{pendientes} revisiones pendientes de completar</span>}
+  </div>;
+}
+
+export function colorIncidencias(etapas: EtapaTym[]): string {
+  const { alertas, bloqueantes } = resumenIncidencias(etapas);
+  return bloqueantes ? '#dc2626' : alertas ? '#d97706' : '#e2e8f0';
+}
+
+export function FechasEtapa({ etapa }: { etapa: EtapaTym }) {
+  const inicio = inicioEtapa(etapa);
+  return <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+    <span>Inicio: {inicio ? <time dateTime={inicio}>{inicio}</time> : 'Sin fecha de inicio'}</span>
+    <span>Fin: {etapa.fin ? <time dateTime={etapa.fin}>{etapa.fin}</time> : 'Sin fecha fin'}</span>
+    <span aria-label="Antigüedad desde el registro"><FechaEtapa creada={etapa.creada}/></span>
+  </div>;
+}
 
 export function TextoTym({ children }: { children: string }) {
   const partes: React.ReactNode[] = [];
@@ -61,7 +92,7 @@ export function DialogoTym({ titulo, onCerrar, children }: {
     const seccion = invocador?.closest('section');
     const contenedor = panel.current!;
     const controles = () => Array.from(contenedor.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
+      'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [contenteditable="true"], [tabindex="0"]',
     ));
     (controles()[0] ?? contenedor).focus();
     const teclado = (ev: KeyboardEvent) => {
@@ -91,7 +122,7 @@ export function DialogoTym({ titulo, onCerrar, children }: {
   }, []);
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/45 p-4">
     <div ref={panel} role="dialog" aria-modal="true" aria-label={titulo} tabIndex={-1}
-      className="grid max-h-[90vh] w-full max-w-lg gap-4 overflow-y-auto rounded-xl bg-white p-6 text-slate-800 shadow-xl">
+      className="grid max-h-[90vh] w-full max-w-2xl gap-4 overflow-y-auto rounded-xl bg-white p-6 text-slate-800 shadow-xl">
       <h2 className="m-0 text-lg font-bold">{titulo}</h2>
       {children}
     </div>

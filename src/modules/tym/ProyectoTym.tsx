@@ -90,7 +90,7 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
         <div style={{ padding: '14px 18px', borderRadius: 12, marginBottom: 22, border: '1px dashed #cbd5e1', display: 'flex', gap: 11, alignItems: 'flex-start' }}>
           <Info size={17} color="#64748b" style={{ flex: '0 0 auto', marginTop: 2 }} aria-hidden="true"/>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: '#475569' }}>
-            Este proyecto abierto no compromete fechas: no tiene cronograma, avance esperado, diferencia ni semáforo.
+            Este proyecto abierto no tiene cronograma ni avance esperado. Las fechas de etapas son operativas y los colores indican alertas o bloqueantes, no desviaciones de planificación.
           </p>
         </div>
 

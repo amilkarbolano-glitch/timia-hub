@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckSquare, ChevronDown, ChevronRight, Folder, Info, LayoutList, MessageSquare, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
 import { guardarEstructura, leerEstructura, nuevoId, nuevaTarea, conAvance } from './almacen';
-import { ESTADOS, esEstado, estadoDe, type PlanTym, type EntregableTym, type ActividadTym, type EstadoTarea } from './tipos';
+import { ESTADOS, esEstado, estadoDe, type PlanTym, type EntregableTym, type ActividadTym, type EstadoTarea, type EtapaTym } from './tipos';
 import type { AdminUser } from '../../lib/adminStore';
 import { estructuraConResponsables, filtrarEntregables, esLiderTym, type UsuarioTym } from './responsables';
 import PanelAvance from './PanelAvance';
 import { avisarCambioTym, CAMBIO_TYM, sincronizarTableroTym } from './tablero';
-import { DialogoTym, FechaEtapa, TextoTym } from './PresentacionTym';
+import { colorIncidencias, DialogoTym, FechasEtapa, NombreEtapa, ResumenIncidencias, TextoTym } from './PresentacionTym';
+import CamposEtapaTym, { CamposIncidencia, type BorradorEtapa } from './CamposEtapaTym';
+import { errorEtapa, fechaLocal, htmlDeTexto, incidenciaCompleta, inicioEtapa, sanearNombre, textoDeHtml } from './etapas';
+import KanbanTym from './KanbanTym';
 
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'No se pudo acceder al almacenamiento de este navegador.';
 
@@ -32,6 +35,7 @@ const texto: React.CSSProperties = { minWidth: 0, flex: '1 1 180px', overflowWra
 const PESTANAS = [
   { id: 'activas', nombre: 'Tareas Activas' },
   { id: 'historico', nombre: 'Reporte Histórico' },
+  { id: 'kanban', nombre: 'Kanban T&M' },
 ] as const;
 
 interface Props {
@@ -57,11 +61,16 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   const [errorGuardado, setErrorGuardado] = useState(inicial.error);
   const [guardado, setGuardado] = useState(false);
   const [pendiente, setPendiente] = useState<PlanTym | null>(null);
+  const [pendienteKanban, setPendienteKanban] = useState(false);
   const [abierta, setAbierta] = useState<string | null>(null);
   const [creacion, setCreacion] = useState<{
     tipo: 'entregable' | 'actividad' | 'etapa'; entId?: string; actId?: string;
     nombre: string; estado: string; responsableId: string; peso: number; descripcion?: string; alerta?: string;
   } | null>(null);
+  const vacioEtapa = (): BorradorEtapa => ({ nombreHtml: htmlDeTexto('Nueva etapa'), inicio: fechaLocal(), fin: '', estado: '', alerta: '', tipoIncidencia: '' });
+  const [camposEtapa, setCamposEtapa] = useState<BorradorEtapa>(vacioEtapa);
+  const [revision, setRevision] = useState<{ entId: string; actId: string; etapa: EtapaTym; alerta: string; tipoIncidencia: string } | null>(null);
+  const [errorRevision, setErrorRevision] = useState('');
   const [edicion, setEdicion] = useState<{
     tipo: 'entregable' | 'actividad' | 'etapa' | 'notas' | 'eliminar';
     entId: string; actId?: string; etapaId?: string; etiqueta: string;
@@ -70,8 +79,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   const [errorEdicion, setErrorEdicion] = useState('');
   const [errorCreacion, setErrorCreacion] = useState('');
   const planActual = pendiente ?? plan;
-  useEffect(() => { onPendiente(!!errorGuardado && !inicial.error); }, [errorGuardado, inicial.error, onPendiente]);
-  useEffect(() => { setAbierta(null); setCreacion(null); setEdicion(null); }, [personaId, pestana, bloqueado]);
+  useEffect(() => { onPendiente((!!errorGuardado && !inicial.error) || pendienteKanban); }, [errorGuardado, inicial.error, onPendiente, pendienteKanban]);
+  useEffect(() => { setAbierta(null); setCreacion(null); setEdicion(null); setRevision(null); }, [personaId, pestana, bloqueado]);
   useEffect(() => {
     function actualizar() {
       if (pendiente || errorGuardado) return;
@@ -170,6 +179,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     if (!puedeCrear || pendiente || !visibles.some(e => e.id === entId && e.activities.some(a => a.id === actId))) return;
     const act = entregables.find(e => e.id === entId)!.activities.find(a => a.id === actId)!;
     setErrorCreacion('');
+    setCamposEtapa(vacioEtapa());
     setCreacion({ tipo: 'etapa', entId, actId, nombre: 'Nueva etapa', estado: '', responsableId: personaId!,
       peso: Math.max(0, 100 - (act.etapas ?? []).reduce((s, et) => s + et.peso, 0)) });
   }
@@ -178,7 +188,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     ev.preventDefault();
     if (!creacion || !puedeCrear || pendiente) return;
     const asignado = equipo.find(u => u.id === creacion.responsableId && (!personal || u.id === usuario.id));
-    if (!creacion.nombre.trim() || !esEstado(creacion.estado) || !asignado
+    const estadoCreacion = creacion.tipo === 'etapa' ? camposEtapa.estado : creacion.estado;
+    if (!creacion.nombre.trim() || !esEstado(estadoCreacion) || !asignado
       || !Number.isInteger(creacion.peso) || creacion.peso < 0 || creacion.peso > 100) {
       setErrorCreacion('Selecciona nombre, estado, responsable y peso válidos.');
       return;
@@ -187,7 +198,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     const comun = { id, label: creacion.nombre.trim(), responsableId: asignado.id };
     let exito: boolean;
     if (creacion.tipo === 'entregable') {
-      exito = aplicar([...entregables, { ...comun, estado: creacion.estado, activities: [],
+      exito = aplicar([...entregables, { ...comun, estado: estadoCreacion, activities: [],
         ...(creacion.descripcion?.trim() ? { descripcion: creacion.descripcion.trim() } : {}) }]);
       abrir(id);
     } else {
@@ -196,7 +207,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         setErrorCreacion('El entregable ya no está disponible en esta vista.'); return;
       }
       if (creacion.tipo === 'actividad') {
-        const tarea = { ...nuevaTarea(comun.label, ent.label, asignado.name, creacion.estado), id };
+        const tarea = { ...nuevaTarea(comun.label, ent.label, asignado.name, estadoCreacion), id };
         exito = aplicar(entregables.map(e => e.id === ent.id ? { ...e, activities: [...e.activities, { ...comun, etapas: [] }] } : e),
           { ...planActual, tareas: [...planActual.tareas, tarea] });
         setAbiertos(actual => new Set([...actual, ent.id, id]));
@@ -204,8 +215,9 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         if (!visibles.some(e => e.activities.some(a => a.id === creacion.actId))) {
           setErrorCreacion('La actividad ya no está disponible en esta vista.'); return;
         }
-        const etapa = { ...comun, estado: creacion.estado, peso: creacion.peso, creada: new Date().toISOString(),
-          ...(creacion.alerta?.trim() ? { alerta: creacion.alerta.trim() } : {}) };
+        const etapa = etapaConCampos({ ...comun, estado: estadoCreacion, peso: creacion.peso, creada: new Date().toISOString() });
+        const error = errorEtapa(etapa);
+        if (error) { setErrorCreacion(error); return; }
         exito = cambiarActividad(ent.id, creacion.actId!, a => ({ ...a, etapas: [...(a.etapas ?? []), etapa] }));
         abrir(creacion.actId!);
       }
@@ -220,6 +232,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     const nodo = etapaId ? etapa : actId ? act : ent;
     if (!ent || !nodo || (tipo !== 'notas' && !editable(nodo))) return;
     setErrorEdicion('');
+    if (etapa) setCamposEtapa({ nombreHtml: etapa.nombreHtml ?? htmlDeTexto(etapa.label), inicio: inicioEtapa(etapa),
+      fin: etapa.fin ?? '', estado: etapa.estado ?? 'backlog', alerta: etapa.alerta ?? '', tipoIncidencia: etapa.tipoIncidencia ?? '' });
     setEdicion({ tipo, entId, actId, etapaId, etiqueta, nombre: nodo.label,
       descripcion: ent.descripcion ?? '', notas: ent.notas ?? '', alerta: etapa?.alerta ?? '', peso: etapa?.peso ?? 0 });
   }
@@ -233,6 +247,10 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     const nodo = edicion.etapaId ? etapa : edicion.actId ? act : ent;
     if (!ent || !nodo || !editable(nodo)) {
       setErrorEdicion('El elemento ya no está disponible para editar en esta vista.'); return;
+    }
+    if (edicion.tipo === 'etapa' && etapa) {
+      const error = errorEtapa(etapaConCampos({ ...etapa, peso: edicion.peso }));
+      if (error) { setErrorEdicion(error); return; }
     }
     if (!['notas', 'eliminar'].includes(edicion.tipo) && (!edicion.nombre.trim()
       || (edicion.tipo === 'etapa' && (!Number.isInteger(edicion.peso) || edicion.peso < 0 || edicion.peso > 100)))) {
@@ -248,14 +266,32 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         return { ...a, etapas: edicion.tipo === 'eliminar'
           ? (a.etapas ?? []).filter(et => et.id !== edicion.etapaId)
           : (a.etapas ?? []).map(et => et.id === edicion.etapaId
-            ? { ...et, label: edicion.nombre.trim(), peso: edicion.peso, alerta: edicion.alerta.trim() } : et) };
+            ? etapaConCampos({ ...et, peso: edicion.peso }) : et) };
       }) };
     });
     if (aplicar(siguientes)) setEdicion(null);
   }
 
   function reintentar() {
-    if (aplicar(entregables)) { setCreacion(null); setEdicion(null); }
+    if (aplicar(entregables)) { setCreacion(null); setEdicion(null); setRevision(null); }
+  }
+
+  function etapaConCampos(etapa: EtapaTym): EtapaTym {
+    const { fin: _fin, tipoIncidencia: _tipo, ...base } = etapa;
+    return { ...base, nombreHtml: sanearNombre(camposEtapa.nombreHtml), label: textoDeHtml(camposEtapa.nombreHtml),
+      inicio: camposEtapa.inicio, ...(camposEtapa.fin ? { fin: camposEtapa.fin } : {}),
+      estado: esEstado(camposEtapa.estado) ? camposEtapa.estado : etapa.estado,
+      alerta: camposEtapa.alerta.trim(),
+      ...(camposEtapa.tipoIncidencia === 'alerta' || camposEtapa.tipoIncidencia === 'bloqueante' ? { tipoIncidencia: camposEtapa.tipoIncidencia } : {}) };
+  }
+
+  function cambiarEstadoEtapa(entId: string, actId: string, etapa: EtapaTym, estado: EstadoTarea) {
+    if (!editable(etapa) || pendiente) return;
+    if (estado === 'review') {
+      setErrorRevision('');
+      setRevision({ entId, actId, etapa, alerta: etapa.alerta ?? '', tipoIncidencia: etapa.tipoIncidencia ?? '' }); return;
+    }
+    cambiarActividad(entId, actId, a => ({ ...a, etapas: a.etapas?.map(et => et.id === etapa.id ? { ...et, estado } : et) }));
   }
 
   function selectorEstado(nodo: { responsableId?: string }, valor: EstadoTarea, label: string, guardar: (estado: EstadoTarea) => void) {
@@ -316,9 +352,10 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
 
   return (
     <section aria-label="Detalle del proyecto">
-      <div role="tablist" aria-label="Vistas del proyecto" style={{ display: 'flex', gap: 6, marginBottom: 18, borderBottom: '1px solid #e2e8f0', paddingBottom: 8 }}>
+      <div role="tablist" aria-label="Vistas del proyecto" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 18, borderBottom: '1px solid #e2e8f0', paddingBottom: 8 }}>
         {PESTANAS.map((tab, i) => (
           <button key={tab.id} type="button" role="tab" id={`tym-tab-${tab.id}`}
+            disabled={!!pendiente || pendienteKanban}
             aria-controls={`tym-panel-${tab.id}`} aria-selected={pestana === tab.id} tabIndex={pestana === tab.id ? 0 : -1}
             onClick={() => setPestana(tab.id)}
             onKeyDown={ev => {
@@ -341,6 +378,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         <div key={tab.id} role="tabpanel" id={`tym-panel-${tab.id}`} aria-labelledby={`tym-tab-${tab.id}`} hidden/>
       ))}
       <div role="tabpanel" id={`tym-panel-${pestana}`} aria-labelledby={`tym-tab-${pestana}`} tabIndex={0}>
+      {pestana === 'kanban' ? <KanbanTym plan={planActual} entregables={visibles} usuario={usuario}
+        bloqueado={!!pendiente || bloqueado} personaId={personaId} personal={personal} onPendiente={setPendienteKanban}/> : <>
       <div role="note" style={{
         display: 'flex', alignItems: 'flex-start', gap: 10, padding: '13px 16px', marginBottom: 18,
         border: '1px solid #fde68a', borderRadius: 10, background: '#fffbeb', color: '#92400e',
@@ -396,7 +435,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         </p>
       )}
       {visibles.map((ent, ei) => (
-        <section key={ent.id} aria-label={`Entregable ${ei + 1}`} className="mb-4 min-w-0 rounded-xl border border-slate-200 bg-white">
+        <section key={ent.id} aria-label={`Entregable ${ei + 1}`} className="mb-4 min-w-0 rounded-xl border border-slate-200 border-l-4 bg-white"
+          style={{ borderLeftColor: colorIncidencias(ent.activities.flatMap(a => a.etapas ?? [])) }}>
           <div className="flex flex-wrap items-start gap-3 p-4 sm:p-5">
             {!soloLectura && <button type="button" aria-label={`Desplegar entregable ${ei + 1}`} aria-expanded={abiertos.has(ent.id)} aria-controls={`contenido-${ent.id}`} onClick={() => alternar(ent.id)} style={{ ...desplegar, color: '#475569' }}>
               {abiertos.has(ent.id) ? <ChevronDown size={16} aria-hidden="true"/> : <ChevronRight size={16} aria-hidden="true"/>}
@@ -409,6 +449,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                 </span>
               </div>
               {ent.descripcion && <p className="mt-1 mb-0 text-sm leading-relaxed text-slate-600"><TextoTym>{ent.descripcion}</TextoTym></p>}
+              <div className="mt-2"><ResumenIncidencias etapas={ent.activities.flatMap(a => a.etapas ?? [])}/></div>
             </div>
             <div className="ml-auto flex max-w-full flex-wrap gap-2">
               {editable(ent) && <button type="button" aria-label={`Editar entregable ${ei + 1}`} disabled={!!pendiente}
@@ -440,13 +481,15 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                 const correcto = total === 100;
                 return (
                   <section key={act.id} aria-label={`Actividad ${ei + 1}.${ai + 1}`}
-                    className="mb-4 ml-1 min-w-0 rounded-r-lg border-l-2 border-amber-300 pl-2 sm:ml-4 sm:pl-4">
+                    className="mb-4 ml-1 min-w-0 rounded-r-lg border-l-2 pl-2 sm:ml-4 sm:pl-4"
+                    style={{ borderLeftColor: colorIncidencias(etapasActividad) }}>
                     <div className="flex flex-wrap items-center gap-2 py-3">
                       {!soloLectura && <button type="button" aria-label={`Desplegar actividad ${ei + 1}.${ai + 1}`} aria-expanded={abiertos.has(act.id)} aria-controls={`contenido-${act.id}`} onClick={() => alternar(act.id)} style={{ ...desplegar, color: '#0d9488' }}>
                         {abiertos.has(act.id) ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}
                       </button>}
                       <Folder size={17} className="shrink-0 text-amber-800" aria-hidden="true"/>
                       <h4 style={{ ...texto, margin: 0, fontSize: 14, fontWeight: 600 }}><TextoTym>{act.label || 'Sin nombre'}</TextoTym></h4>
+                      <ResumenIncidencias etapas={etapasActividad}/>
                       {responsable(act, `de la actividad ${ei + 1}.${ai + 1}`, id =>
                         cambiarActividad(ent.id, act.id!, a => ({ ...a, responsableId: id })))}
                       {selectorEstado(act, tarea?.estado ?? 'backlog', `de la actividad ${ei + 1}.${ai + 1}`, estado => {
@@ -481,11 +524,12 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                             <div className="flex min-w-0 flex-wrap items-start gap-3">
                               <span className="pt-0.5 text-xs text-slate-500">{eti + 1}.</span>
                               <div className="min-w-0 flex-[1_1_200px]">
-                                <p className="m-0 text-sm leading-relaxed text-slate-800"><TextoTym>{et.label || 'Sin nombre'}</TextoTym></p>
-                                <div className="mt-2"><FechaEtapa creada={et.creada}/></div>
-                                {et.alerta && <div role="note" className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+                                <NombreEtapa etapa={et}/>
+                                <div className="mt-2"><FechasEtapa etapa={et}/></div>
+                                {et.estado === 'review' && !incidenciaCompleta(et) && <p role="note" className="mt-2 text-xs text-slate-600">Revisión pendiente de completar</p>}
+                                {et.estado === 'review' && incidenciaCompleta(et) && <div role="note" className={`mt-3 flex items-start gap-2 rounded-lg border p-3 text-xs leading-relaxed ${et.tipoIncidencia === 'bloqueante' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
                                   <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true"/>
-                                  <p className="m-0 min-w-0"><strong>Alerta: </strong><TextoTym>{et.alerta}</TextoTym></p>
+                                  <p className="m-0 min-w-0"><strong>{et.tipoIncidencia === 'bloqueante' ? 'Bloqueante' : 'Alerta'}: </strong><TextoTym>{et.alerta!}</TextoTym></p>
                                 </div>}
                               </div>
                               {editable(et) && <div className="ml-auto flex max-w-full flex-wrap gap-2">
@@ -499,7 +543,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                             {responsable(et, `de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`, id =>
                               cambiarActividad(ent.id, act.id!, a => ({ ...a, etapas: (a.etapas ?? []).map(e => e.id === et.id ? { ...e, responsableId: id } : e) })))}
                             {selectorEstado(et, et.estado ?? 'backlog', `de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`, estado =>
-                              cambiarActividad(ent.id, act.id!, a => ({ ...a, etapas: (a.etapas ?? []).map(e => e.id === et.id ? { ...e, estado } : e) })))}
+                              cambiarEstadoEtapa(ent.id, act.id!, et, estado))}
                             {!editable(et) ? <span style={{ fontSize: 12, color: '#64748b' }}>Peso: {et.peso}%</span> : <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11, color: '#64748b' }}>
                               Peso
                               <input aria-label={`Peso de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`} type="number" min={0} max={100} step={1} value={et.peso} disabled={!!pendiente}
@@ -524,13 +568,16 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
           )}
         </section>
       ))}
+      </>}
       </div>
       {creacion && puedeCrear && <DialogoTym titulo={`Crear ${creacion.tipo}`} onCerrar={() => setCreacion(null)}>
         <form onSubmit={crearElemento} className="grid min-w-0 gap-4">
-          <label>Nombre
+          {creacion.tipo !== 'etapa' && <label>Nombre
             <input aria-label="Nombre del nuevo elemento" required value={creacion.nombre} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, nombre: ev.target.value })} style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
-          </label>
+          </label>}
+          {creacion.tipo === 'etapa' && <CamposEtapaTym value={camposEtapa} onChange={c => setCamposEtapa({ ...camposEtapa, ...c })}
+            disabled={!!pendiente} nombreLabel="Nombre de la nueva etapa"/>}
           {creacion.tipo === 'entregable' && <label>Descripción <span className="text-xs text-slate-500">(opcional)</span>
             <textarea aria-label="Descripción del entregable" rows={3} value={creacion.descripcion ?? ''} disabled={!!pendiente}
               placeholder="Describe el alcance o propósito del entregable"
@@ -538,13 +585,13 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
               style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
             <span className="text-xs text-slate-500">Se mostrará como subtítulo bajo el nombre.</span>
           </label>}
-          <label>Estado
+          {creacion.tipo !== 'etapa' && <label>Estado
             <select aria-label="Estado del nuevo elemento" required value={creacion.estado} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, estado: ev.target.value })} style={{ ...campo, width: '100%', marginTop: 6 }}>
               <option value="">Selecciona un estado</option>
               {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
             </select>
-          </label>
+          </label>}
           <label>Responsable
             <select aria-label="Responsable del nuevo elemento" required value={creacion.responsableId} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, responsableId: ev.target.value })} style={{ ...campo, width: '100%', marginTop: 6 }}>
@@ -554,18 +601,13 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
           {creacion.tipo === 'etapa' && <><label>Peso (%)
             <input aria-label="Peso de la nueva etapa" type="number" min={0} max={100} step={1} required value={creacion.peso} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, peso: Number(ev.target.value) })} style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
-          </label>
-          <label>Alerta <span className="text-xs text-slate-500">(opcional)</span>
-            <textarea aria-label="Alerta de la nueva etapa" rows={2} value={creacion.alerta ?? ''} disabled={!!pendiente}
-              onChange={ev => setCreacion({ ...creacion, alerta: ev.target.value })}
-              style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
           </label></>}
           {errorCreacion && <p role="alert" style={{ color: '#b91c1c' }}>{errorCreacion}</p>}
           {errorGuardado && <p role="alert" className="m-0 text-sm text-red-700">{errorGuardado} Los cambios visibles están pendientes de guardado.</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => setCreacion(null)} style={accion}>Cancelar</button>
             {pendiente && errorGuardado && <button type="button" onClick={reintentar} style={accion}>Reintentar guardado</button>}
-            <button type="submit" disabled={!creacion.nombre.trim() || !esEstado(creacion.estado) || !!pendiente} style={accion}>Crear elemento</button>
+            <button type="submit" disabled={!creacion.nombre.trim() || !esEstado(creacion.tipo === 'etapa' ? camposEtapa.estado : creacion.estado) || !!pendiente} style={accion}>Crear elemento</button>
           </div>
         </form>
       </DialogoTym>}
@@ -582,12 +624,14 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
               <span className="text-xs text-slate-500">Solo en este navegador. No modifica los comentarios del Kanban.</span>
             </label> : <div role="note" className="text-sm leading-relaxed text-slate-600"><TextoTym>{edicion.notas || 'Sin notas.'}</TextoTym></div>
           ) : <>
-            <label>Nombre
-              <input aria-label={`Nombre ${edicion.tipo === 'actividad' || edicion.tipo === 'etapa' ? 'de la' : 'del'} ${edicion.etiqueta}`}
+            {edicion.tipo !== 'etapa' && <label>Nombre
+              <input aria-label={`Nombre ${edicion.tipo === 'actividad' ? 'de la' : 'del'} ${edicion.etiqueta}`}
                 required value={edicion.nombre} disabled={!!pendiente}
                 onChange={ev => setEdicion({ ...edicion, nombre: ev.target.value })}
                 style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
-            </label>
+            </label>}
+            {edicion.tipo === 'etapa' && <CamposEtapaTym value={camposEtapa} onChange={c => setCamposEtapa({ ...camposEtapa, ...c })}
+              disabled={!!pendiente} nombreLabel={`Nombre de la ${edicion.etiqueta}`}/>}
             {edicion.tipo === 'entregable' && <label>Descripción (opcional)
               <textarea aria-label="Descripción del entregable" rows={3} value={edicion.descripcion} disabled={!!pendiente}
                 onChange={ev => setEdicion({ ...edicion, descripcion: ev.target.value })}
@@ -598,11 +642,6 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                 <input aria-label="Peso de la etapa" type="number" min={0} max={100} step={1} required value={edicion.peso} disabled={!!pendiente}
                   onChange={ev => setEdicion({ ...edicion, peso: Number(ev.target.value) })}
                   style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
-              </label>
-              <label>Alerta (opcional)
-                <textarea aria-label="Alerta de la etapa" rows={3} value={edicion.alerta} disabled={!!pendiente}
-                  onChange={ev => setEdicion({ ...edicion, alerta: ev.target.value })}
-                  style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
               </label>
             </>}
           </>}
@@ -616,6 +655,26 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                 ...(edicion.tipo === 'eliminar' ? { background: '#b91c1c', borderColor: '#b91c1c', color: '#fff' } : {}) }}>
                 {edicion.tipo === 'eliminar' ? 'Eliminar etapa' : 'Guardar cambios'}
               </button>}
+          </div>
+        </form>
+      </DialogoTym>}
+      {revision && <DialogoTym titulo="Pasar etapa a Revisión" onCerrar={() => setRevision(null)}>
+        <form className="grid gap-4" onSubmit={ev => {
+          ev.preventDefault();
+          const etapa = { ...revision.etapa, estado: 'review' as const, alerta: revision.alerta.trim(),
+            tipoIncidencia: revision.tipoIncidencia === 'alerta' ? 'alerta' as const : revision.tipoIncidencia === 'bloqueante' ? 'bloqueante' as const : undefined };
+          if (!incidenciaCompleta(etapa)) { setErrorRevision('Selecciona el tipo y escribe una justificación.'); return; }
+          if (!editable(etapa)) { setErrorRevision('Ya no puedes editar esta etapa.'); return; }
+          if (cambiarActividad(revision.entId, revision.actId, a => ({ ...a, etapas: a.etapas?.map(et => et.id === etapa.id
+            ? { ...et, estado: 'review', alerta: etapa.alerta, tipoIncidencia: etapa.tipoIncidencia } : et) }))) setRevision(null);
+        }}>
+          <CamposIncidencia alerta={revision.alerta} tipoIncidencia={revision.tipoIncidencia} disabled={!!pendiente}
+            onChange={c => setRevision({ ...revision, ...c })}/>
+          {(errorRevision || errorGuardado) && <p role="alert" className="text-sm text-red-700">{errorRevision || errorGuardado}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" style={accion} onClick={() => setRevision(null)}>Cancelar</button>
+            {pendiente && <button type="button" style={accion} onClick={reintentar}>Reintentar guardado</button>}
+            <button type="submit" style={accion} disabled={!!pendiente}>Confirmar Revisión</button>
           </div>
         </form>
       </DialogoTym>}
