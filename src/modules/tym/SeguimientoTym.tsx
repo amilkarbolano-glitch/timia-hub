@@ -1,0 +1,60 @@
+import { AlertTriangle, CheckSquare, Clock, ShieldAlert } from 'lucide-react';
+import type { AdminUser } from '../../lib/adminStore';
+import { resumenSeguimiento } from './etapas';
+import { AntiguedadEstado, NombreEtapa, TextoTym, useAhoraTym } from './PresentacionTym';
+import { estadoDe, type EntregableTym } from './tipos';
+
+export default function SeguimientoTym({ entregables, equipo }: { entregables: EntregableTym[]; equipo: AdminUser[] }) {
+  const ahora = useAhoraTym();
+  const resumen = resumenSeguimiento(entregables, ahora);
+  const indicadores = [
+    { nombre: 'Entregables activos', cantidad: resumen.activos, icono: CheckSquare, color: 'bg-teal-50 text-teal-900' },
+    { nombre: 'Etapas bloqueadas', cantidad: resumen.bloqueantes.length, icono: ShieldAlert, color: 'bg-red-50 text-red-900' },
+    { nombre: 'Alertas', cantidad: resumen.alertas.length, icono: AlertTriangle, color: 'bg-amber-50 text-amber-900' },
+    { nombre: 'Etapas sin cambio >7 días', cantidad: resumen.estancadas.length, icono: Clock, color: 'bg-orange-50 text-orange-900' },
+  ];
+  const grupos = [
+    { nombre: 'Bloqueantes', filas: resumen.bloqueantes, color: 'border-red-200 bg-red-50 text-red-900', icono: ShieldAlert },
+    { nombre: 'Alertas', filas: resumen.alertas, color: 'border-amber-200 bg-amber-50 text-amber-900', icono: AlertTriangle },
+    { nombre: 'Sin cambio >7 días', filas: resumen.estancadas, color: 'border-orange-200 bg-orange-50 text-orange-900', icono: Clock },
+  ];
+  return <section aria-label="Seguimiento operativo T&M" className="mb-5 min-w-0">
+    <div className="grid min-w-0 grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-4">
+      {indicadores.map(i => <div key={i.nombre} className={`flex min-w-0 items-center gap-3 rounded-xl border border-transparent p-4 ${i.color}`}>
+        <i.icono size={20} className="shrink-0" aria-hidden="true"/>
+        <div className="min-w-0"><strong className="block text-2xl">{i.cantidad}</strong><span className="text-xs">{i.nombre}</span></div>
+      </div>)}
+    </div>
+    <p className="my-2 text-xs leading-relaxed text-slate-600">Vista actual: respeta el filtro de persona e incluye sus contenedores de contexto. Activos = no finalizados. El tiempo sin cambio de estado no implica falta de avance.</p>
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
+      <h2 className="m-0 text-sm font-bold text-slate-900">Foco de seguimiento</h2>
+      <p className="mb-3 mt-1 text-xs text-slate-600">Prioriza bloqueantes, después alertas y etapas estancadas. Una etapa puede aparecer en más de un grupo.</p>
+      <div className="grid min-w-0 gap-3">
+        {grupos.map(g => <section key={g.nombre} aria-label={`Seguimiento: ${g.nombre}`} className="min-w-0">
+          <h3 className={`m-0 flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold [overflow-wrap:anywhere] ${g.color}`}>
+            <g.icono size={15} className="shrink-0" aria-hidden="true"/>{g.nombre} · {g.filas.length}
+          </h3>
+          {!g.filas.length ? <p className="mb-0 mt-2 px-3 text-xs text-slate-500">Sin etapas en este grupo.</p> :
+            <ul className="m-0 list-none divide-y divide-slate-100 p-0">
+              {g.filas.map(({ etapa, entregable, actividad }) => <li key={etapa.id} className="grid min-w-0 gap-2 px-3 py-3">
+                <p className="m-0 text-xs text-slate-600 [overflow-wrap:anywhere]">Entregable: {entregable} → Actividad: {actividad}</p>
+                <NombreEtapa etapa={etapa}/>
+                <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+                  <span>Responsable: {equipo.find(u => u.id === etapa.responsableId)?.name ?? 'Sin asignar'}</span>
+                  <span>Estado: {estadoDe(etapa.estado ?? 'backlog').label}</span>
+                </div>
+                {etapa.estado === 'review' && etapa.alerta?.trim() && <p className="m-0 text-sm text-slate-700 [overflow-wrap:anywhere]">
+                  <strong>Justificación: </strong><TextoTym>{etapa.alerta}</TextoTym>
+                </p>}
+                <AntiguedadEstado etapa={etapa} ahora={ahora}/>
+              </li>)}
+            </ul>}
+        </section>)}
+      </div>
+      {(resumen.pendientes > 0 || resumen.sinHistorial > 0) && <div className="mt-4 border-t border-slate-200 pt-3 text-xs leading-relaxed text-slate-600">
+        {resumen.pendientes > 0 && <p className="m-0">Revisiones pendientes de completar: {resumen.pendientes}. No se clasifican como Alerta o Bloqueante hasta completar sus datos.</p>}
+        {resumen.sinHistorial > 0 && <p className="mb-0 mt-1">Sin historial de estado: {resumen.sinHistorial} {resumen.sinHistorial === 1 ? 'etapa no finalizada' : 'etapas no finalizadas'}. La medición comienza con su próximo cambio de estado.</p>}
+      </div>}
+    </div>
+  </section>;
+}

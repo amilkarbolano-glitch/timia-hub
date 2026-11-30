@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Calendar, Clock } from 'lucide-react';
 import { urlSegura } from '../../lib/markdownMini';
-import { inicioEtapa, resumenIncidencias, sanearNombre } from './etapas';
+import { inicioEtapa, resumenIncidencias, sanearNombre, tiempoEnEstado, UMBRAL_ESTANCAMIENTO } from './etapas';
 import type { EtapaTym } from './tipos';
 
 export function NombreEtapa({ etapa }: { etapa: EtapaTym }) {
@@ -60,15 +60,34 @@ export function metadatosFecha(creada: string, hoy: Date) {
   };
 }
 
-export function FechaEtapa({ creada }: { creada?: string }) {
-  const [hoy, setHoy] = useState(() => new Date());
+export function useAhoraTym() {
+  const [, actualizar] = useState(0);
   useEffect(() => {
-    if (!creada) return;
-    const refrescar = () => setHoy(new Date());
+    const refrescar = () => actualizar(valor => valor + 1);
     const timer = window.setInterval(refrescar, 60000);
     window.addEventListener('focus', refrescar);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refrescar); };
-  }, [creada]);
+  }, []);
+  return new Date();
+}
+
+export function AntiguedadEstado({ etapa, ahora }: { etapa: EtapaTym; ahora: Date }) {
+  const tiempo = tiempoEnEstado(etapa, ahora);
+  if (tiempo === null) return <span className="text-xs text-slate-500">Sin historial de estado</span>;
+  const dias = Math.floor(tiempo / 86400000);
+  const horas = Math.floor(tiempo / 3600000) % 24;
+  const estancada = etapa.estado !== 'done' && tiempo > UMBRAL_ESTANCAMIENTO;
+  return <span className={`inline-flex flex-wrap items-center gap-1 text-xs ${estancada ? 'font-medium text-amber-900' : 'text-slate-600'}`}>
+    <Clock size={13} aria-hidden="true"/>
+    {estancada ? 'Más de 7 días sin cambio' : 'En este estado'} · {dias}d {horas}h
+    {etapa.estadoDesde && <time dateTime={etapa.estadoDesde} className="basis-full font-normal text-slate-500">
+      Desde {new Date(etapa.estadoDesde).toLocaleString('es-CO')}
+    </time>}
+  </span>;
+}
+
+export function FechaEtapa({ creada }: { creada?: string }) {
+  const hoy = useAhoraTym();
   if (!creada) return <span className="text-xs text-slate-500">Sin fecha registrada</span>;
   const { fecha, dias } = metadatosFecha(creada, hoy);
   return <span className="inline-flex flex-wrap items-center gap-2 text-xs text-slate-600">

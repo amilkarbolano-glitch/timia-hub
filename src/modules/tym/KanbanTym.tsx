@@ -6,10 +6,10 @@ import { persist } from '../../lib/persist';
 import { urlSegura } from '../../lib/markdownMini';
 import { CAMBIO_TYM, guardarDesdeTableroTym, puedeMoverTym, TIPOS_TYM } from './tablero';
 import { type UsuarioTym } from './responsables';
-import { ESTADOS, esEstado, type EntregableTym, type EtapaTym, type EstadoTarea, type PlanTym } from './tipos';
-import { colorIncidencias, DialogoTym, NombreEtapa, ResumenIncidencias } from './PresentacionTym';
+import { ESTADOS, esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
+import { AntiguedadEstado, colorIncidencias, DialogoTym, NombreEtapa, ResumenIncidencias, useAhoraTym } from './PresentacionTym';
 import { CamposIncidencia } from './CamposEtapaTym';
-import { ErrorOperacionTym, incidenciaCompleta } from './etapas';
+import { ErrorOperacionTym, etapasConContexto, incidenciaCompleta } from './etapas';
 
 type Incidencia = { alerta: string; tipoIncidencia: 'alerta' | 'bloqueante' };
 const boton = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50';
@@ -35,15 +35,9 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
     return () => { window.removeEventListener(CAMBIO_TYM, actualizar); window.removeEventListener('storage', actualizar); unsubscribe(); };
   }, []);
   useEffect(() => { setDetalle(null); setRevision(null); setError(''); }, [personaId]);
-  const nodos = new Map<string, { etapas: EtapaTym[]; etapa?: EtapaTym; responsableId?: string }>();
-  for (const e of entregables) {
-    nodos.set(e.id, { etapas: e.activities.flatMap(a => a.etapas ?? []), responsableId: e.responsableId });
-    for (const a of e.activities) {
-      nodos.set(a.id!, { etapas: a.etapas ?? [], responsableId: a.responsableId });
-      for (const et of a.etapas ?? []) nodos.set(et.id, { etapas: [et], etapa: et, responsableId: et.responsableId });
-    }
-  }
-  const visibles = tarjetas.filter(t => t.projectId === plan.projectId && t.tym && nodos.has(t.tym.nodoId));
+  const ahora = useAhoraTym();
+  const nodos = new Map(etapasConContexto(entregables).map(n => [n.etapa.id, n]));
+  const visibles = tarjetas.filter(t => t.projectId === plan.projectId && t.tym?.tipo === 'etapa' && nodos.has(t.tym.nodoId));
   const seleccionada = visibles.find(t => t.id === detalle);
   const puedeMover = (t: KanbanTask) => !bloqueado && !pendiente && puedeMoverTym(usuario, t)
     && (!personal || t.assigneeIds.includes(usuario.id))
@@ -84,7 +78,8 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
   </label>;
   return <section aria-label="Kanban T&M" className="min-w-0">
     <h2 className="text-lg font-bold">Kanban T&M</h2>
-    <p className="mb-4 text-xs leading-relaxed text-slate-600">Solo este proyecto y las ramas de la vista actual. Arrastra una tarjeta o usa su selector de estado. La estructura se conserva en este navegador.</p>
+    <p className="mb-4 text-xs leading-relaxed text-slate-600">Solo etapas de la vista actual. Arrastra una tarjeta o usa su selector de estado. Entregables y actividades se cierran manualmente desde Tareas Activas.</p>
+    {!visibles.length && <p className="mb-4 rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600">No hay etapas en esta vista. Puedes agregarlas desde Tareas Activas.</p>}
     {error && <div role="alert" className="mb-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
       {error} {pendiente && <button className={boton} onClick={() => guardar(pendiente.tarjeta, pendiente.incidencia)}>Reintentar guardado</button>}
     </div>}
@@ -98,11 +93,15 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
               {columna.map((t, i) => <Draggable key={t.id} draggableId={t.id} index={i} isDragDisabled={!puedeMover(t)}>
                 {drag => <article ref={drag.innerRef} {...drag.draggableProps} {...drag.dragHandleProps}
                   className="mb-2 min-w-0 rounded-lg border border-slate-200 border-l-4 bg-white p-3"
-                  style={{ ...drag.draggableProps.style, borderLeftColor: colorIncidencias(nodos.get(t.tym!.nodoId)!.etapas) }}>
+                  style={{ ...drag.draggableProps.style, borderLeftColor: colorIncidencias([nodos.get(t.tym!.nodoId)!.etapa]) }}>
                   <span className="text-xs font-semibold text-slate-500">{TIPOS_TYM[t.tym!.tipo]} T&M</span>
                   <h4 className="my-2 text-sm font-semibold text-slate-800 [overflow-wrap:anywhere]">{t.title}</h4>
-                  <p className="mb-2 text-xs text-slate-500 [overflow-wrap:anywhere]">{t.description}</p>
-                  <ResumenIncidencias etapas={nodos.get(t.tym!.nodoId)!.etapas}/>
+                  <div className="mb-2 space-y-1 text-xs text-slate-600 [overflow-wrap:anywhere]">
+                    <p><strong>Entregable:</strong> {nodos.get(t.tym!.nodoId)!.entregable}</p>
+                    <p><strong>Actividad:</strong> {nodos.get(t.tym!.nodoId)!.actividad}</p>
+                  </div>
+                  <ResumenIncidencias etapas={[nodos.get(t.tym!.nodoId)!.etapa]}/>
+                  <div className="mt-2"><AntiguedadEstado etapa={nodos.get(t.tym!.nodoId)!.etapa} ahora={ahora}/></div>
                   <div className="mt-3">{selector(t)}</div>
                   <button type="button" className={`${boton} mt-2`} aria-label={`Detalle tarjeta T&M ${t.tym!.nodoId}`}
                     onClick={() => { setDetalle(t.id); setComentario(''); setEnlace({ titulo: '', url: '' }); setError(''); }}>Ver detalle</button>
@@ -119,6 +118,9 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
       {nodos.get(seleccionada.tym!.nodoId)?.etapa
         ? <NombreEtapa etapa={nodos.get(seleccionada.tym!.nodoId)!.etapa!}/>
         : <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{seleccionada.title}</h3>}
+      <p className="m-0 text-xs text-slate-600 [overflow-wrap:anywhere]">
+        Entregable: {nodos.get(seleccionada.tym!.nodoId)!.entregable} → Actividad: {nodos.get(seleccionada.tym!.nodoId)!.actividad}
+      </p>
       {selector(seleccionada)}
       <section className="grid min-w-0 gap-2"><h3 className="text-sm font-bold">Comentarios</h3>
         {seleccionada.comments.map(c => <div key={c.id} className="rounded bg-slate-50 p-2 text-xs [overflow-wrap:anywhere]"><strong>{c.userName}</strong> · {c.date}<p>{c.text}</p></div>)}

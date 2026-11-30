@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import type { EtapaTym } from './tipos';
+import type { EntregableTym, EtapaTym } from './tipos';
 
 export class ErrorOperacionTym extends Error {}
 
@@ -69,4 +69,33 @@ export function resumenIncidencias(etapas: EtapaTym[]) {
     else alertas++;
   }
   return { alertas, bloqueantes, pendientes };
+}
+
+export function etapasConContexto(entregables: EntregableTym[]) {
+  return entregables.flatMap(entregable => entregable.activities.flatMap(actividad =>
+    (actividad.etapas ?? []).map(etapa => ({ etapa, entregable: entregable.label, actividad: actividad.label }))));
+}
+
+export function tiempoEnEstado(etapa: EtapaTym, ahora: Date): number | null {
+  if (!etapa.estadoDesde) return null;
+  const tiempo = ahora.getTime() - Date.parse(etapa.estadoDesde);
+  return Number.isFinite(tiempo) && tiempo >= 0 ? tiempo : null;
+}
+
+export const UMBRAL_ESTANCAMIENTO = 7 * 24 * 60 * 60 * 1000;
+
+export function resumenSeguimiento(entregables: EntregableTym[], ahora: Date) {
+  const etapas = etapasConContexto(entregables);
+  const incidencias = etapas.filter(({ etapa }) => etapa.estado === 'review' && incidenciaCompleta(etapa));
+  const abiertas = etapas.filter(({ etapa }) => etapa.estado !== 'done');
+  const estancadas = abiertas.filter(({ etapa }) => (tiempoEnEstado(etapa, ahora) ?? 0) > UMBRAL_ESTANCAMIENTO)
+    .sort((a, b) => tiempoEnEstado(b.etapa, ahora)! - tiempoEnEstado(a.etapa, ahora)!);
+  return {
+    activos: entregables.filter(e => e.estado !== 'done').length,
+    bloqueantes: incidencias.filter(({ etapa }) => etapa.tipoIncidencia === 'bloqueante'),
+    alertas: incidencias.filter(({ etapa }) => etapa.tipoIncidencia === 'alerta'),
+    estancadas,
+    pendientes: etapas.filter(({ etapa }) => etapa.estado === 'review' && !incidenciaCompleta(etapa)).length,
+    sinHistorial: abiertas.filter(({ etapa }) => tiempoEnEstado(etapa, ahora) === null).length,
+  };
 }

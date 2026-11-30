@@ -249,11 +249,23 @@ try {
   await change(select('Estado del entregable 2', project()), 'in-progress');
   assert.equal(tarjeta(nuevo.id).status, 'in-progress');
   assert.equal(tarjeta(nueva.id!).status, 'done', 'Sin cascada');
+  await change(select('Estado de la actividad 2.1', project()), 'in-progress');
   assert.equal(closedBoard().querySelector('[data-rfd-draggable-id^="tym:"]'), null, 'Tablero cerrado no muestra tarjetas T&M');
   await click('Kanban T&M', project());
-  const cardElement = board().querySelector<HTMLElement>(`[data-rfd-draggable-id="${tarjeta(nuevo.id).id}"]`)!;
-  assert.ok(cardElement, 'La tarjeta propia aparece en el tablero developer');
+  const cardElement = board().querySelector<HTMLElement>(`[data-rfd-draggable-id="${tarjeta(etapa.id).id}"]`)!;
+  assert.ok(cardElement, 'La etapa propia aparece en el tablero developer');
+  assert.equal(board().querySelectorAll('[data-rfd-draggable-id*=":entregable:"],[data-rfd-draggable-id*=":actividad:"]').length, 0,
+    'No hay post-its de entregables ni actividades');
+  assert.ok(cardElement.textContent?.includes(`Entregable: ${nuevo.label}`));
+  assert.ok(cardElement.textContent?.includes(`Actividad: ${nueva.label}`));
+  assert.ok(project().querySelector('[aria-label="Seguimiento operativo T&M"]'), 'Resumen también en Kanban');
+  const originalEstadoDesde = arbol().entregables.at(-1)!.activities[0].etapas![0].estadoDesde!;
+  assert.ok(originalEstadoDesde);
   await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'in-progress');
+  const estadoDesdeProgreso = arbol().entregables.at(-1)!.activities[0].etapas![0].estadoDesde!;
+  assert.notEqual(estadoDesdeProgreso, originalEstadoDesde);
+  assert.ok(board().querySelector(`[data-rfd-draggable-id="${tarjeta(etapa.id).id}"]`)?.textContent?.includes('En este estado'),
+    'Una transición reciente muestra su reloj sin esperar al siguiente minuto');
   const antesDialogoRevision = snapshot();
   await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'review');
   assert.ok(container.querySelector('[role="dialog"]'));
@@ -266,18 +278,26 @@ try {
   await click('Confirmar Revisión', board());
   assert.equal(tarjeta(etapa.id).status, 'review');
   assert.equal(arbol().entregables.at(-1)!.activities[0].etapas![0].tipoIncidencia, 'bloqueante');
-  await click(`Detalle tarjeta T&M ${nueva.id}`, board());
+  const estadoDesdeRevision = arbol().entregables.at(-1)!.activities[0].etapas![0].estadoDesde;
+  const docPadres = tarjetas().filter(t => t.tym?.tipo === 'entregable' || t.tym?.tipo === 'actividad');
+  await click(`Detalle tarjeta T&M ${etapa.id}`, board());
   await change(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comentario T&M"]')!, 'Comentario desde tablero propio');
   await click('Agregar comentario', board());
-  assert.equal(tarjeta(nueva.id!).comments.at(-1)?.text, 'Comentario desde tablero propio');
+  assert.equal(tarjeta(etapa.id).comments.at(-1)?.text, 'Comentario desde tablero propio');
   await change(container.querySelector<HTMLInputElement>('input[aria-label="Título del enlace T&M"]')!, 'Evidencia');
   await change(container.querySelector<HTMLInputElement>('input[aria-label="URL del enlace T&M"]')!, 'https://example.test/evidencia');
   await click('Agregar enlace', board());
-  assert.equal(tarjeta(nueva.id!).links.at(-1)?.url, 'https://example.test/evidencia');
+  assert.equal(tarjeta(etapa.id).links.at(-1)?.url, 'https://example.test/evidencia');
+  assert.equal(arbol().entregables.at(-1)!.activities[0].etapas![0].estadoDesde, estadoDesdeRevision,
+    'Documentar no reinicia reloj de estado');
+  assert.deepEqual(tarjetas().filter(t => t.tym?.tipo === 'entregable' || t.tym?.tipo === 'actividad'), docPadres);
   await click('Cerrar', board());
-  await change(select(`Estado de tarjeta T&M ${nuevo.id}`, board()), 'done');
+  await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'done');
+  assert.equal(arbol().entregables.at(-1)!.estado, 'in-progress', 'Finalizar todas las etapas no cierra entregable');
+  assert.equal(leerPlan('OPEN').tareas.find(t => t.id === nueva.id)?.estado, 'in-progress', 'Actividad sigue abierta manualmente');
   await click('Tareas Activas', project());
-  assert.equal(select('Estado del entregable 2', project()).value, 'done', 'Tablero actualiza proyecto montado');
+  assert.equal(select('Estado de la etapa 2.1.1', project()).value, 'done', 'Tablero actualiza proyecto montado');
+  await change(select('Estado del entregable 2', project()), 'done');
   assert.equal(arbol().entregables.at(-1)!.estado, 'done');
   await render();
   assert.equal(select('Estado del entregable 2', project()).value, 'done', 'Persiste tras recargar');
@@ -319,15 +339,32 @@ try {
       if (key === 'timia_plan_configs') throw new w.DOMException('Origen lleno', 'QuotaExceededError');
       originalSet.call(this, key, value);
     };
-    await change(select(`Estado de tarjeta T&M ${nuevo.id}`, board()), 'done');
+    await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'backlog');
     assert.ok(board().querySelector('[role="alert"]')?.textContent?.includes('Origen lleno'));
-    assert.equal(tarjeta(nuevo.id).status, 'backlog', 'Un error no simula un cambio guardado');
-    assert.equal(select(`Estado de tarjeta T&M ${nuevo.id}`, board()).disabled, true, 'Bloquea nuevos cambios mientras hay un pendiente');
+    assert.equal(tarjeta(etapa.id).status, 'done', 'Un error no simula un cambio guardado');
+    assert.equal(select(`Estado de tarjeta T&M ${etapa.id}`, board()).disabled, true, 'Bloquea nuevos cambios mientras hay un pendiente');
   } finally { storagePrototype.setItem = originalSet; }
   await click('Reintentar guardado', board());
-  assert.equal(tarjeta(nuevo.id).status, 'done');
-  assert.equal(arbol().entregables.find(e => e.id === nuevo.id)?.estado, 'done');
+  assert.equal(tarjeta(etapa.id).status, 'backlog');
+  assert.equal(arbol().entregables.find(e => e.id === nuevo.id)!.activities[0].etapas![0].estado, 'backlog');
   assert.equal(board().querySelector('[role="alert"]'), null);
+  let instanteParcial: string | undefined;
+  try {
+    storagePrototype.setItem = function(key, value) {
+      if (key === 'timia_kanban_tasks') throw new w.DOMException('Tarjetas llenas', 'QuotaExceededError');
+      originalSet.call(this, key, value);
+    };
+    await change(select(`Estado de tarjeta T&M ${etapa.id}`, board()), 'in-progress');
+    const etapaParcial = arbol().entregables.find(e => e.id === nuevo.id)!.activities[0].etapas![0];
+    assert.equal(etapaParcial.estado, 'in-progress', 'Origen persistido antes del fallo de tarjetas');
+    instanteParcial = etapaParcial.estadoDesde;
+    assert.ok(instanteParcial);
+    assert.equal(tarjeta(etapa.id).status, 'backlog');
+  } finally { storagePrototype.setItem = originalSet; }
+  await click('Reintentar guardado', board());
+  assert.equal(arbol().entregables.find(e => e.id === nuevo.id)!.activities[0].etapas![0].estadoDesde, instanteParcial,
+    'Reintentar una escritura parcial no reinicia reloj');
+  assert.equal(tarjeta(etapa.id).status, 'in-progress');
   await act(async () => {
     const p = leerPlan('OPEN');
     guardarPlan({ ...p, tareas: p.tareas.map(t => t.id === nueva.id ? { ...t, estado: 'backlog' } : t) });

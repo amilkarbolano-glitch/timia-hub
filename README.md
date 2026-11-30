@@ -43,10 +43,34 @@ actividades y etapas en tres pestañas:
   solo lectura, sin controles de edición ni actualización de avance. Refleja el
   contenido actual, no versiones históricas almacenadas.
 - **Kanban T&M**: tablero propio del proyecto, con sus cuatro estados y el mismo
-  filtro de persona. Conserva comentarios y enlaces de las tarjetas anteriores.
+  filtro de persona. Solo muestra etapas, con su Entregable y Actividad.
 
 Al alternar pestañas se conservan la estructura y la expansión de Tareas Activas.
 No se muestran las tarjetas globales de avance real ni tareas cerradas.
+Las tres pestañas comparten un **Seguimiento operativo** con cuatro indicadores:
+**Entregables activos** (no Finalizados), **Etapas bloqueadas**, **Alertas** y
+**Etapas sin cambio >7 días**. Las incidencias cuentan etapas en Revisión con
+tipo y justificación completos. Los cálculos respetan el filtro de persona,
+incluidos sus contenedores de contexto, sin sumar etapas ocultas de terceros.
+
+Debajo, **Foco de seguimiento** presenta bloqueantes, alertas y etapas estancadas,
+en ese orden, con responsable, estado, justificación y ruta Entregable / Actividad.
+Una etapa puede aparecer en incidencia y estancamiento; las cifras no se suman
+como etapas únicas. Las revisiones incompletas se indican aparte. El panel es
+de consulta, también en Reporte Histórico.
+
+El campo opcional `estadoDesde` registra el instante ISO del estado inicial de
+las etapas nuevas y de cada transición real posterior, desde cualquier vía.
+Editar nombre, responsable, peso, fechas, justificación, comentarios o enlaces
+no reinicia el reloj, tampoco recargar, sincronizar o reintentar un guardado ya
+persistido. Las etapas antiguas conservan **Sin historial de estado** hasta su
+próxima transición: no se deduce el dato de la fecha de creación ni del avance.
+Solo las etapas no Finalizadas con más de **7 × 24 horas** transcurridas entran
+en el aviso de seguimiento; exactamente siete días no cuenta. Los tiempos se
+actualizan mientras la vista permanece abierta y al recuperar foco.
+Este aviso no cambia el estado ni crea una incidencia de Revisión, y no envía
+notificaciones externas. Tiempo sin cambio de estado no equivale a falta de avance.
+
 Los entregables, actividades, nombres y pesos de etapas se guardan automáticamente
 en **localStorage**, bajo `timia_plan_configs`, reutilizando la estructura anidada
 de proyectos cerrados (`label`, `activities`, `etapas`, `peso`). Se conservan al
@@ -184,10 +208,15 @@ responsable individual y el contexto de la rama. Se reutiliza
 existente; no se agregan claves, cronogramas ni fechas de entrega ficticias.
 La reconciliación es idempotente y conserva comentarios y enlaces.
 
-La pestaña **Kanban T&M** permite arrastrar tarjetas o utilizar su selector de
-estado, con acceso al detalle para comentarios y enlaces según los permisos
-actuales. Los nombres de etapa en las tarjetas son texto plano; su detalle
-muestra el formato. No crea elementos libres ni cambia la jerarquía.
+La pestaña **Kanban T&M** muestra únicamente tarjetas de etapas y sus contadores
+por columna. Cada tarjeta identifica su **Entregable** y **Actividad**, incidencias
+y tiempo en el estado. Permite arrastrar o utilizar el selector de estado, con
+acceso al detalle para comentarios y enlaces según los permisos actuales.
+Los nombres en las tarjetas son texto plano; su detalle muestra el formato.
+Los entregables y actividades se cierran **manualmente en Tareas Activas**:
+finalizar sus etapas nunca cierra padres ni modifica porcentajes. Sus tarjetas
+anteriores, incluidos comentarios y enlaces, se conservan almacenadas aunque
+no se representen como post-its. No crea elementos libres ni cambia la jerarquía.
 El tablero de proyectos cerrados no muestra ni reconcilia tarjetas T&M, pero
 las conserva al guardar cambios en sus propias tarjetas. No se han migrado ni
 borrado las tarjetas existentes ni creado una nueva clave de almacenamiento.

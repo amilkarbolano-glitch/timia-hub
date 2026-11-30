@@ -19,7 +19,10 @@ function esEstructuraTym(value: unknown): value is EstructuraTym {
   return value.entregables.every(e =>
     textoOpcional(e, 'descripcion') && textoOpcional(e, 'notas')
     && e.activities.every(a => (a.etapas ?? []).every(et => {
-      if (!['alerta', 'creada', 'inicio', 'fin', 'nombreHtml'].every(c => textoOpcional(et, c))) return false;
+      if (!['alerta', 'creada', 'inicio', 'fin', 'nombreHtml', 'estadoDesde'].every(c => textoOpcional(et, c))) return false;
+      const estadoDesde: unknown = Reflect.get(et, 'estadoDesde');
+      if (estadoDesde !== undefined && (typeof estadoDesde !== 'string'
+        || !Number.isFinite(Date.parse(estadoDesde)) || new Date(estadoDesde).toISOString() !== estadoDesde)) return false;
       const inicio: unknown = Reflect.get(et, 'inicio');
       const fin: unknown = Reflect.get(et, 'fin');
       const tipo: unknown = Reflect.get(et, 'tipoIncidencia');
@@ -64,7 +67,7 @@ export function leerEstructura(plan: PlanTym): EstructuraTym {
   return estructura;
 }
 
-export function guardarEstructura(projectId: string, entregables: EntregableTym[]): void {
+export function guardarEstructura(projectId: string, entregables: EntregableTym[]): EntregableTym[] {
   const estructura: EstructuraTym = { projectId, entregables };
   if (!esEstructuraTym(estructura)) throw new Error('La estructura contiene identificadores, textos, fechas o pesos de etapas no válidos.');
   const all = leerConfiguraciones();
@@ -86,12 +89,21 @@ export function guardarEstructura(projectId: string, entregables: EntregableTym[
       throw new Error('En Revisión debes seleccionar Alerta o Bloqueante y escribir una justificación.');
     }
   }
+  const ahora = new Date().toISOString();
   const saneada = { ...estructura, entregables: entregables.map(e => ({ ...e, activities: e.activities.map(a => ({
-    ...a, etapas: a.etapas?.map(et => et.nombreHtml === undefined ? et : {
-      ...et, nombreHtml: sanearNombre(et.nombreHtml), label: textoDeHtml(et.nombreHtml),
+    ...a, etapas: a.etapas?.map(et => {
+      const previa = antiguas.get(et.id);
+      const { estadoDesde: _estadoDesde, ...base } = et;
+      const estadoDesde = !previa || (previa.estado ?? 'backlog') !== (et.estado ?? 'backlog')
+        ? ahora : previa.estadoDesde;
+      return {
+        ...base, ...(estadoDesde ? { estadoDesde } : {}),
+        ...(et.nombreHtml === undefined ? {} : { nombreHtml: sanearNombre(et.nombreHtml), label: textoDeHtml(et.nombreHtml) }),
+      };
     }),
   })) })) };
   localStorage.setItem(PLAN_CONFIGS_KEY, JSON.stringify({ ...all, [projectId]: saneada }));
+  return saneada.entregables;
 }
 
 const CLAVE = 'timia_tym_planes';

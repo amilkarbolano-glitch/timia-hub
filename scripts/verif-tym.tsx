@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import type { AdminUser } from '../src/lib/adminStore';
-import type { EstructuraTym, PlanTym } from '../src/modules/tym/tipos';
+import type { EstructuraTym, EtapaTym, PlanTym } from '../src/modules/tym/tipos';
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
   url: 'http://localhost/', pretendToBeVisual: true,
@@ -105,7 +105,7 @@ const { probeApi, persist, loadStateFromApi, persistRefresh } = await import('..
 const { adminStore } = await import('../src/lib/adminStore');
 const { leerEstructura, guardarEstructura, leerPlan } = await import('../src/modules/tym/almacen');
 const { metadatosFecha } = await import('../src/modules/tym/PresentacionTym');
-const { errorEtapa, fechaValida, resumenIncidencias, sanearNombre, textoDeHtml, htmlDeTexto } = await import('../src/modules/tym/etapas');
+const { errorEtapa, fechaValida, resumenIncidencias, resumenSeguimiento, tiempoEnEstado, UMBRAL_ESTANCAMIENTO, sanearNombre, textoDeHtml, htmlDeTexto } = await import('../src/modules/tym/etapas');
 const { developersDelProyecto, estructuraConResponsables } = await import('../src/modules/tym/responsables');
 const { currentMatrix, saveMatrix } = await import('../src/lib/permissions');
 const ProyectoTym = (await import('../src/modules/tym/ProyectoTym')).default;
@@ -212,10 +212,74 @@ try {
     { ...baseEtapa, estado: 'done', tipoIncidencia: 'bloqueante', alerta: 'Resuelta' },
     { ...baseEtapa, estado: 'review' },
   ]), { alertas: 1, bloqueantes: 1, pendientes: 1 });
+  const reloj = new Date('2026-11-30T12:00:00.000Z');
+  const timestamp = (desfase: number) => new Date(reloj.getTime() - desfase).toISOString();
+  const lista: EtapaTym[] = [
+    { ...baseEtapa, id: 'antes', estadoDesde: timestamp(UMBRAL_ESTANCAMIENTO - 1) },
+    { ...baseEtapa, id: 'exacto', estadoDesde: timestamp(UMBRAL_ESTANCAMIENTO) },
+    { ...baseEtapa, id: 'despues', estadoDesde: timestamp(UMBRAL_ESTANCAMIENTO + 1) },
+    { ...baseEtapa, id: 'antigua', estadoDesde: timestamp(10 * 86400000), estado: 'review', tipoIncidencia: 'bloqueante', alerta: 'Bloqueo' },
+    { ...baseEtapa, id: 'fin', estadoDesde: timestamp(20 * 86400000), estado: 'done' },
+    { ...baseEtapa, id: 'futura', estadoDesde: timestamp(-86400000) },
+    { ...baseEtapa, id: 'legado', creada: '2020-01-01', inicio: '2020-01-01' },
+    { ...baseEtapa, id: 'alerta', estado: 'review', tipoIncidencia: 'alerta', alerta: 'Validar' },
+    { ...baseEtapa, id: 'pendiente', estado: 'review' },
+  ];
+  const resumen = resumenSeguimiento([
+    { id: 'activo', label: 'Entrega', activities: [{ id: 'act', label: 'Actividad', etapas: lista }] },
+    { id: 'cerrado', label: 'Cerrado', estado: 'done', activities: [] },
+  ], reloj);
+  assert.equal(resumen.activos, 1);
+  assert.deepEqual(resumen.estancadas.map(x => x.etapa.id), ['antigua', 'despues'], 'Umbral estricto y orden por mayor tiempo');
+  assert.equal(resumen.alertas.length, 1);
+  assert.equal(resumen.bloqueantes.length, 1);
+  assert.equal(resumen.pendientes, 1);
+  assert.equal(resumen.sinHistorial, 4);
+  assert.equal(tiempoEnEstado(lista[5], reloj), null, 'Fecha futura no genera tiempo negativo');
+  assert.equal(resumen.estancadas[0].entregable, 'Entrega');
+  assert.equal(resumen.estancadas[0].actividad, 'Actividad');
+
+  const configuracionesAntes = snapshot()!;
+  try {
+    const seed: EstructuraTym = { projectId: 'CLOCK', entregables: [
+      { id: 'e', label: 'Entrega', activities: [{ id: 'a', label: 'Actividad', etapas: [
+        { ...baseEtapa, id: 'conFecha', estado: 'backlog', estadoDesde: timestamp(10 * 86400000) },
+        { ...baseEtapa, id: 'sinFecha' },
+      ] }] },
+    ] };
+    w.localStorage.setItem('timia_plan_configs', JSON.stringify({ ...JSON.parse(configuracionesAntes), CLOCK: seed }));
+    let guardadas = guardarEstructura('CLOCK', seed.entregables);
+    assert.equal(guardadas[0].activities[0].etapas![1].estadoDesde, undefined, 'Guardar legado no inventa fecha');
+    let etapaReloj = guardadas[0].activities[0].etapas![0];
+    etapaReloj.label = 'Editada'; etapaReloj.fin = '2027-01-01'; etapaReloj.peso = 50;
+    etapaReloj.estadoDesde = reloj.toISOString();
+    guardadas = guardarEstructura('CLOCK', guardadas);
+    assert.equal(guardadas[0].activities[0].etapas![0].estadoDesde, timestamp(10 * 86400000), 'Texto, fecha, peso o timestamp de borrador no reinician reloj');
+    guardadas[0].activities[0].etapas![1].estado = 'backlog';
+    guardadas = guardarEstructura('CLOCK', guardadas);
+    assert.equal(guardadas[0].activities[0].etapas![1].estadoDesde, undefined, 'Normalizar Backlog no es transicion');
+    guardadas[0].activities[0].etapas![1].estado = 'in-progress';
+    const antesTransicion = Date.now();
+    guardadas = guardarEstructura('CLOCK', guardadas);
+    const transicion = guardadas[0].activities[0].etapas![1].estadoDesde;
+    assert.ok(transicion && Date.parse(transicion) >= antesTransicion && Date.parse(transicion) <= Date.now());
+    const reintento = guardarEstructura('CLOCK', guardadas);
+    assert.equal(reintento[0].activities[0].etapas![1].estadoDesde, transicion, 'Reintento preserva instante persistido');
+    guardadas[0].activities[0].etapas!.push({ ...baseEtapa, id: 'nueva' });
+    guardadas = guardarEstructura('CLOCK', guardadas);
+    assert.ok(guardadas[0].activities[0].etapas![2].estadoDesde, 'Nueva etapa registra estado inicial');
+    const invalida = structuredClone(guardadas);
+    invalida[0].activities[0].etapas![0].estadoDesde = '2026-02-30T00:00:00.000Z';
+    assert.throws(() => guardarEstructura('CLOCK', invalida), /fechas/);
+  } finally { w.localStorage.setItem('timia_plan_configs', configuracionesAntes); }
   assert.deepEqual(developersDelProyecto('DEMO').map(u => u.id), ['ana', 'bob']);
   const ambiguous = estructuraConResponsables(inicial.entregables, original, [ana, dev('duplicada', 'Ana'), bob]);
   assert.equal(ambiguous[0].activities[0].responsableId, undefined, 'Nombre duplicado no inventa responsable');
   await render();
+  const seguimiento = () => container.querySelector<HTMLElement>('[aria-label="Seguimiento operativo T&M"]')!;
+  assert.ok(seguimiento().textContent?.includes('Entregables activos'));
+  assert.equal(container.textContent?.includes('Almacenamiento local.'), false);
+  assert.ok(seguimiento().querySelector('[aria-label="Seguimiento: Bloqueantes"]')?.textContent?.includes('Etapa Bob'));
   assert.equal(select('Visualizar trabajo de').value, '');
   assert.deepEqual(Array.from(select('Visualizar trabajo de').options).map(o => o.textContent), ['Panorama General', 'Ana', 'Bob']);
   const before = snapshot();
@@ -246,6 +310,7 @@ try {
   });
   assert.equal(w.document.activeElement, container.querySelector('#tym-tab-activas'));
   const panel = await report();
+  assert.ok(seguimiento(), 'Resumen compartido en Reporte Histórico');
   assert.equal(panel.querySelectorAll('section[aria-label^="Entregable "]').length, 4);
   assert.equal(panel.querySelectorAll('section[aria-label^="Actividad "]').length, 4);
   assert.equal(snapshot(), afterAssignment);
@@ -253,6 +318,7 @@ try {
   assert.ok(panel.textContent?.includes('no versiones históricas guardadas'));
   await click('Tareas Activas');
   await change(select('Visualizar trabajo de'), 'ana');
+  assert.equal(seguimiento().textContent?.includes('Etapa Bob'), false, 'Seguimiento no revela etapas de terceros');
   assert.equal(section('Entregable 1').style.borderLeftColor, 'rgb(217, 119, 6)', 'Criticidad respeta las etapas visibles');
   assert.ok(section('Entregable 1').textContent?.includes('Bloqueantes: 0'), 'No filtra al usuario incidencias ajenas');
   assert.ok(boton('Editar entregable 2'));
@@ -379,6 +445,8 @@ try {
   await click('Crear elemento');
   assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].responsableId, 'ana');
   const creada = stored().entregables.at(-1)!.activities[0].etapas![0].creada!;
+  const estadoInicial = stored().entregables.at(-1)!.activities[0].etapas![0].estadoDesde;
+  assert.ok(estadoInicial);
   assert.ok(Number.isFinite(new Date(creada).getTime()));
   assert.ok(container.querySelector(`time[datetime="${creada}"]`));
   assert.ok(section('Actividad 4.1').textContent?.includes('Alerta: Esperando revisión del cliente'));
@@ -402,6 +470,8 @@ try {
   assert.ok(section('Actividad 4.1').textContent?.includes('Bloqueante: Bloqueo actualizado'));
   assert.ok(section('Actividad 4.1').textContent?.includes('2027-01-01'));
   assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].creada, creada);
+  assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].estadoDesde, estadoInicial,
+    'Editar nombre, fechas y tipo dentro de Revisión conserva reloj');
   const enlace = section('Actividad 4.1').querySelector<HTMLAnchorElement>('a')!;
   assert.equal(enlace.href, 'https://example.test/pr');
   assert.equal(enlace.textContent, 'PR');

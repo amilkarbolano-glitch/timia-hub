@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckSquare, ChevronDown, ChevronRight, Folder, Info, LayoutList, MessageSquare, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Folder, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
 import { guardarEstructura, leerEstructura, nuevoId, nuevaTarea, conAvance } from './almacen';
 import { ESTADOS, esEstado, estadoDe, type PlanTym, type EntregableTym, type ActividadTym, type EstadoTarea, type EtapaTym } from './tipos';
 import type { AdminUser } from '../../lib/adminStore';
@@ -10,6 +10,7 @@ import { colorIncidencias, DialogoTym, FechasEtapa, NombreEtapa, ResumenIncidenc
 import CamposEtapaTym, { CamposIncidencia, type BorradorEtapa } from './CamposEtapaTym';
 import { errorEtapa, fechaLocal, htmlDeTexto, incidenciaCompleta, inicioEtapa, sanearNombre, textoDeHtml } from './etapas';
 import KanbanTym from './KanbanTym';
+import SeguimientoTym from './SeguimientoTym';
 
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'No se pudo acceder al almacenamiento de este navegador.';
 
@@ -98,8 +99,6 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   }, [plan, equipo, pendiente, errorGuardado]);
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set(entregables.slice(0, 1).map(e => e.id)));
   const visibles = filtrarEntregables(entregables, personaId);
-  const actividades = visibles.flatMap(e => e.activities);
-  const etapas = actividades.flatMap(a => a.etapas ?? []);
   const persona = equipo.find(u => u.id === personaId);
   const lider = esLiderTym(usuario, plan.projectId);
   const editable = (nodo: { responsableId?: string }) =>
@@ -130,9 +129,10 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     setEntregables(siguiente);
     setPendiente(nuevoPlan);
     try {
-      guardarEstructura(plan.projectId, siguiente);
+      const guardadas = guardarEstructura(plan.projectId, siguiente);
+      setEntregables(guardadas);
       if (JSON.stringify(nuevoPlan) !== JSON.stringify(plan)) onGuardarPlan(nuevoPlan);
-      sincronizarTableroTym(nuevoPlan, siguiente);
+      sincronizarTableroTym(nuevoPlan, guardadas);
       setPendiente(null);
       setErrorGuardado('');
       setGuardado(true);
@@ -378,47 +378,18 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         <div key={tab.id} role="tabpanel" id={`tym-panel-${tab.id}`} aria-labelledby={`tym-tab-${tab.id}`} hidden/>
       ))}
       <div role="tabpanel" id={`tym-panel-${pestana}`} aria-labelledby={`tym-tab-${pestana}`} tabIndex={0}>
-      {pestana === 'kanban' ? <KanbanTym plan={planActual} entregables={visibles} usuario={usuario}
-        bloqueado={!!pendiente || bloqueado} personaId={personaId} personal={personal} onPendiente={setPendienteKanban}/> : <>
-      <div role="note" style={{
-        display: 'flex', alignItems: 'flex-start', gap: 10, padding: '13px 16px', marginBottom: 18,
-        border: '1px solid #fde68a', borderRadius: 10, background: '#fffbeb', color: '#92400e',
-      }}>
-        <Info size={17} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"/>
-        <p style={{ margin: 0, fontSize: 12, lineHeight: 1.6 }}>
-          <strong>Almacenamiento local.</strong> Los entregables, nombres, actividades y etapas se guardan automáticamente
-          en este navegador. La integración con el backend está pendiente; no se comparten entre dispositivos.
-          {' '}<strong>Guardar avance</strong> de una tarea existente desde Tareas Activas sí conserva sus cambios e historial.
-          Los pesos de etapas no modifican el avance real.
-          {panorama && (lider
-            ? ' Panorama General es de consulta. Como líder técnico puedes cambiar responsables en Tareas Activas.'
-            : personal ? ' Panorama General es de consulta; solo puedes editar tu trabajo desde Mi trabajo.'
-            : ' Panorama General es de consulta; solo puedes asignar los elementos que figuran Sin asignar.')}
-          {soloLectura && ' Este reporte refleja la estructura actual, no versiones históricas guardadas.'}
-        </p>
-      </div>
       {errorGuardado && <div role="alert" style={{ padding: 14, marginBottom: 16, border: '1px solid #fca5a5', borderRadius: 8, color: '#b91c1c', background: '#fef2f2' }}>
         No se pudieron guardar o cargar los cambios: {errorGuardado} Los cambios visibles sin guardar se perderán al salir.
         {!inicial.error && !soloLectura && <button type="button" onClick={reintentar} style={{ ...accion, marginLeft: 10 }}>Reintentar guardado</button>}
       </div>}
       {!errorGuardado && guardado && <p role="status" style={{ fontSize: 12, color: '#15803d' }}>Cambios guardados en este navegador.</p>}
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginBottom: 18 }}>
-        {[
-          { nombre: 'Entregables', cantidad: visibles.length, icono: <CheckSquare size={17}/>, fondo: '#f5f3ff', color: '#7c3aed' },
-          { nombre: 'Actividades', cantidad: actividades.length, icono: <LayoutList size={17}/>, fondo: '#eff6ff', color: '#0369a1' },
-          { nombre: 'Etapas', cantidad: etapas.length, icono: <Settings2 size={17}/>, fondo: '#f0fdfa', color: '#0d9488' },
-        ].map(s => (
-          <div key={s.nombre} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 16px', borderRadius: 10, background: s.fondo, color: s.color }}>
-            {s.icono}
-            <div>
-              <strong style={{ display: 'block', fontSize: 22 }}>{s.cantidad}</strong>
-              <span style={{ fontSize: 11 }}>{s.nombre} · visibles{!panorama ? ' (incluye contexto)' : ''}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-
+      {!inicial.error && <SeguimientoTym entregables={visibles} equipo={equipo}/>}
+      {pestana === 'kanban' ? <KanbanTym plan={planActual} entregables={visibles} usuario={usuario}
+        bloqueado={!!pendiente || bloqueado} personaId={personaId} personal={personal} onPendiente={setPendienteKanban}/> : <>
+      {panorama && <p className="mb-3 text-xs text-slate-600">Panorama General es de consulta.
+        {lider ? ' Puedes cambiar responsables en Tareas Activas.' : personal ? ' Edita tu trabajo desde Mi trabajo.' : ' Puedes asignar los elementos Sin asignar.'}
+      </p>}
+      {soloLectura && <p className="mb-3 text-xs text-slate-600">Este reporte refleja la estructura actual, no versiones históricas guardadas.</p>}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 15, color: '#334155' }}>{soloLectura ? 'Reporte Histórico' : 'Detalle del proyecto'}</h2>
