@@ -2,8 +2,7 @@
 // Deliberadamente no hay avance esperado, diferencia ni semáforo: el contrato
 // no compromete fechas, así que no hay contra qué comparar y un semáforo aquí
 // mentiría.
-import React, { useEffect, useMemo, useState } from 'react';
-import { Info } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { adminStore } from '../../lib/adminStore';
 import { ChipTym } from './PasosTym';
@@ -13,6 +12,7 @@ import { planVacio, type PlanTym } from './tipos';
 import { effectiveRole } from '../../lib/permissions';
 import { accesoTym, developersDelProyecto, consultaAmpliadaTym, useCambiosTym } from './responsables';
 import { CAMBIO_TYM, reconciliarProyectoTym } from './tablero';
+import { configuracionSeguimiento } from './etapas';
 
 export default function ProyectoTym({ projectId }: { projectId: string }) {
   const { user, isLoading } = useAuth();
@@ -24,7 +24,8 @@ export default function ProyectoTym({ projectId }: { projectId: string }) {
 
 function ProyectoTymContenido({ projectId }: { projectId: string }) {
   const { user } = useAuth();
-  const proyecto = useMemo(() => adminStore.getProjects().find(p => p.id === projectId), [projectId]);
+  const proyecto = adminStore.getProjects().find(p => p.id === projectId);
+  const umbral = configuracionSeguimiento(proyecto?.diasSinCambioTym);
   const [carga] = useState(() => {
     try { return { plan: leerPlan(projectId), error: '' }; }
     catch (error) { return { plan: planVacio(projectId), error: error instanceof Error ? error.message : 'No se pudo leer el proyecto.' }; }
@@ -87,12 +88,7 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
           {proyecto?.client ?? '—'}
         </p>
 
-        <div style={{ padding: '14px 18px', borderRadius: 12, marginBottom: 22, border: '1px dashed #cbd5e1', display: 'flex', gap: 11, alignItems: 'flex-start' }}>
-          <Info size={17} color="#64748b" style={{ flex: '0 0 auto', marginTop: 2 }} aria-hidden="true"/>
-          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: '#475569' }}>
-            Este proyecto abierto no tiene cronograma ni avance esperado. Las fechas de etapas son operativas y los colores indican alertas o bloqueantes, no desviaciones de planificación.
-          </p>
-        </div>
+        {umbral.invalida && <p role="alert" className="mb-4 text-sm text-amber-900">La configuración de días sin cambio no es válida. Se utiliza el valor predeterminado de 7 días.</p>}
 
         {consultaAmpliada ? <label style={{ display: 'block', marginBottom: 20, fontSize: 13, color: '#334155' }}>
           Visualizar trabajo de
@@ -114,7 +110,7 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
           <button type="button" onClick={sincronizar}>Reintentar sincronización</button>
         </p>}
         {cargado && <React.Fragment key={version}><DetalleTym plan={plan} onGuardarPlan={aplicar} equipo={equipo} personaId={personaId}
-          personal={personal} usuario={user!} onPendiente={setBloqueado} bloqueado={!!errorSincronizacion}/></React.Fragment>
+          personal={personal} usuario={user!} onPendiente={setBloqueado} bloqueado={!!errorSincronizacion} umbralDias={umbral.dias}/></React.Fragment>
         }
       </div>
 

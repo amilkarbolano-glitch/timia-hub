@@ -84,11 +84,18 @@ export function tiempoEnEstado(etapa: EtapaTym, ahora: Date): number | null {
 
 export const UMBRAL_ESTANCAMIENTO = 7 * 24 * 60 * 60 * 1000;
 
-export function resumenSeguimiento(entregables: EntregableTym[], ahora: Date) {
+export const diasSinCambioValidos = (valor: unknown): valor is number =>
+  typeof valor === 'number' && Number.isSafeInteger(valor) && valor > 0;
+
+export function configuracionSeguimiento(valor: unknown) {
+  return { dias: diasSinCambioValidos(valor) ? valor : 7, invalida: valor !== undefined && !diasSinCambioValidos(valor) };
+}
+
+export function resumenSeguimiento(entregables: EntregableTym[], ahora: Date, dias = 7) {
   const etapas = etapasConContexto(entregables);
   const incidencias = etapas.filter(({ etapa }) => etapa.estado === 'review' && incidenciaCompleta(etapa));
   const abiertas = etapas.filter(({ etapa }) => etapa.estado !== 'done');
-  const estancadas = abiertas.filter(({ etapa }) => (tiempoEnEstado(etapa, ahora) ?? 0) > UMBRAL_ESTANCAMIENTO)
+  const estancadas = abiertas.filter(({ etapa }) => (tiempoEnEstado(etapa, ahora) ?? 0) / 86400000 > dias)
     .sort((a, b) => tiempoEnEstado(b.etapa, ahora)! - tiempoEnEstado(a.etapa, ahora)!);
   return {
     activos: entregables.filter(e => e.estado !== 'done').length,

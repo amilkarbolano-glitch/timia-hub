@@ -49,7 +49,7 @@ Al alternar pestañas se conservan la estructura y la expansión de Tareas Activ
 No se muestran las tarjetas globales de avance real ni tareas cerradas.
 Las tres pestañas comparten un **Seguimiento operativo** con cuatro indicadores:
 **Entregables activos** (no Finalizados), **Etapas bloqueadas**, **Alertas** y
-**Etapas sin cambio >7 días**. Las incidencias cuentan etapas en Revisión con
+**Etapas sin cambio >N días** (7 por defecto). Las incidencias cuentan etapas en Revisión con
 tipo y justificación completos. Los cálculos respetan el filtro de persona,
 incluidos sus contenedores de contexto, sin sumar etapas ocultas de terceros.
 
@@ -65,11 +65,51 @@ Editar nombre, responsable, peso, fechas, justificación, comentarios o enlaces
 no reinicia el reloj, tampoco recargar, sincronizar o reintentar un guardado ya
 persistido. Las etapas antiguas conservan **Sin historial de estado** hasta su
 próxima transición: no se deduce el dato de la fecha de creación ni del avance.
-Solo las etapas no Finalizadas con más de **7 × 24 horas** transcurridas entran
-en el aviso de seguimiento; exactamente siete días no cuenta. Los tiempos se
+Solo las etapas no Finalizadas con más de **N × 24 horas** transcurridas entran
+en el aviso de seguimiento; exactamente N días no cuenta. Los tiempos se
 actualizan mientras la vista permanece abierta y al recuperar foco.
 Este aviso no cambia el estado ni crea una incidencia de Revisión, y no envía
 notificaciones externas. Tiempo sin cambio de estado no equivale a falta de avance.
+
+Al crear un proyecto T&M se configura **Días sin cambio de estado**, un entero
+positivo inicialmente en **7**. Los proyectos anteriores sin el campo
+`diasSinCambioTym` usan 7; el umbral se aplica tanto a indicadores como al Kanban.
+No se incorpora edición de este parámetro para proyectos existentes. Si una
+configuración guardada es inválida, se avisa y se utiliza 7. El aviso siempre
+requiere superar N días completos, no solo alcanzarlos. En **Foco de seguimiento**
+se ocultan los grupos vacíos; si los tres lo están, aparece **Sin alertamientos**.
+Los avisos de revisiones incompletas o falta de historial se conservan aparte.
+
+### Reporte editable para correo T&M
+
+**📋 VER REPORTE PARA CORREO** abre un modal editable usando el proyecto actual,
+el colaborador seleccionado y el rango inclusivo **Fecha inicio / Fecha fin**,
+inicialmente desde el primer día del mes hasta hoy. En Vista global solo se
+incluyen etapas asignadas a developers activos con asignación vigente al proyecto.
+No depende de la pestaña, columnas, búsquedas o filtros visuales de estado.
+
+La fecha de referencia es `estadoDesde`; si falta se usa `creada`, identificado
+en el reporte. Las etapas sin ambas fechas quedan fuera con un aviso de cantidad.
+El reporte muestra **estados actuales**, no reconstruye estados históricos.
+Backlog no se incluye; las etapas eliminadas ya no existen en la estructura.
+La jerarquía se conserva como Entregable → Actividad → Etapa: Revisión se presenta
+como **[Detenido]**, Finalizado como **[Completado]**, En Progreso sin etiqueta.
+El estado manual del padre no excluye etapas elegibles.
+
+El HTML utiliza Inter/sans-serif, 0.82rem, interlineado 1.5 y texto negro sin
+colores de estado ni fondos. Incluye **Avances Ejecutivos** y, tras una línea,
+el **Consolidado de Novedades** con árboles de alertas y bloqueantes. Cada título
+de entregable muestra como máximo un icono por tipo de incidencia. No se crean
+campos de Interno ni novedades generales: las notas de entregables no se
+confunden con Notas Generales.
+
+Las ediciones del modal son temporales y no modifican datos del proyecto.
+**📋 COPIAR TODO** copia el HTML editado con listas y énfasis, muestra
+**✅ COPIADO** durante dos segundos y limpia la selección. Los fallos de
+portapapeles se muestran sin simular éxito. Cerrar y abrir genera un reporte
+actualizado; el contenido pegado se sanea y no conserva colores o código activo.
+Este reporte es independiente del generador de correo de proyectos cerrados.
+Comprobación enfocada: `npm run verif:tym-correo`.
 
 Los entregables, actividades, nombres y pesos de etapas se guardan automáticamente
 en **localStorage**, bajo `timia_plan_configs`, reutilizando la estructura anidada

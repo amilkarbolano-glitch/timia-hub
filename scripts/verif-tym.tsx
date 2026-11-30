@@ -283,7 +283,7 @@ try {
   assert.equal(select('Visualizar trabajo de').value, '');
   assert.deepEqual(Array.from(select('Visualizar trabajo de').options).map(o => o.textContent), ['Panorama General', 'Ana', 'Bob']);
   const before = snapshot();
-  assert.equal(container.querySelectorAll('input').length, 0, 'Panorama sin edición de nombres/pesos');
+  assert.equal(container.querySelectorAll('#tym-panel-activas input').length, 0, 'Panorama sin edición de nombres/pesos');
   assert.equal(section('Entregable 1').style.borderLeftColor, 'rgb(220, 38, 38)', 'Bloqueante domina a alerta en panorama');
   assert.ok(section('Entregable 1').textContent?.includes('Alertas: 1'));
   assert.ok(section('Entregable 1').textContent?.includes('Bloqueantes: 1'));
@@ -725,7 +725,7 @@ try {
   assert.equal(stored().entregables[0].activities[0].etapas![0].responsableId, 'bob');
   assert.equal(stored().entregables[0].activities[0].etapas![1].responsableId, ultima.etapas![1].responsableId, 'Reasignacion no propaga a hermanos');
   assert.equal(tracking().tareas.find(t => t.id === 'a1')?.responsable, 'Bob');
-  assert.equal(container.querySelectorAll('input').length, 0, 'LT en panorama no edita nombres o pesos');
+  assert.equal(container.querySelectorAll('#tym-panel-activas input').length, 0, 'LT en panorama no edita nombres o pesos');
   assert.equal(container.querySelector('[aria-label^="Actualizar avance"]'), null);
   await report();
   await click('Tareas Activas');
@@ -737,11 +737,11 @@ try {
   await act(async () => { saveMatrix(conConsulta); });
   assert.ok(select('Visualizar trabajo de'));
   await change(select('Visualizar trabajo de'), 'bob');
-  assert.equal(container.querySelectorAll('input').length, 0, 'Developer no edita trabajo ajeno aunque pueda consultarlo');
+  assert.equal(container.querySelectorAll('#tym-panel-activas input').length, 0, 'Developer no edita trabajo ajeno aunque pueda consultarlo');
   assert.equal(container.querySelector('select[aria-label^="Responsable"]'), null);
   assert.equal(Array.from(container.querySelectorAll('button')).some(b => b.textContent?.includes('Agregar')), false);
   await change(select('Visualizar trabajo de'), '__todos');
-  assert.equal(container.querySelectorAll('input, select[aria-label^="Responsable"]').length, 0);
+  assert.equal(container.querySelectorAll('#tym-panel-activas input, select[aria-label^="Responsable"]').length, 0);
   await report();
   await click('Tareas Activas');
   await change(select('Visualizar trabajo de'), '');

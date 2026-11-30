@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Calendar, Clock } from 'lucide-react';
 import { urlSegura } from '../../lib/markdownMini';
-import { inicioEtapa, resumenIncidencias, sanearNombre, tiempoEnEstado, UMBRAL_ESTANCAMIENTO } from './etapas';
+import { inicioEtapa, resumenIncidencias, sanearNombre, tiempoEnEstado } from './etapas';
 import type { EtapaTym } from './tipos';
 
 export function NombreEtapa({ etapa }: { etapa: EtapaTym }) {
@@ -71,15 +71,15 @@ export function useAhoraTym() {
   return new Date();
 }
 
-export function AntiguedadEstado({ etapa, ahora }: { etapa: EtapaTym; ahora: Date }) {
+export function AntiguedadEstado({ etapa, ahora, umbralDias = 7 }: { etapa: EtapaTym; ahora: Date; umbralDias?: number }) {
   const tiempo = tiempoEnEstado(etapa, ahora);
   if (tiempo === null) return <span className="text-xs text-slate-500">Sin historial de estado</span>;
   const dias = Math.floor(tiempo / 86400000);
   const horas = Math.floor(tiempo / 3600000) % 24;
-  const estancada = etapa.estado !== 'done' && tiempo > UMBRAL_ESTANCAMIENTO;
+  const estancada = etapa.estado !== 'done' && tiempo / 86400000 > umbralDias;
   return <span className={`inline-flex flex-wrap items-center gap-1 text-xs ${estancada ? 'font-medium text-amber-900' : 'text-slate-600'}`}>
     <Clock size={13} aria-hidden="true"/>
-    {estancada ? 'Más de 7 días sin cambio' : 'En este estado'} · {dias}d {horas}h
+    {estancada ? `Más de ${umbralDias} días sin cambio` : 'En este estado'} · {dias}d {horas}h
     {etapa.estadoDesde && <time dateTime={etapa.estadoDesde} className="basis-full font-normal text-slate-500">
       Desde {new Date(etapa.estadoDesde).toLocaleString('es-CO')}
     </time>}

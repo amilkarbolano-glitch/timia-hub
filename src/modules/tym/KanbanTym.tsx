@@ -15,9 +15,10 @@ type Incidencia = { alerta: string; tipoIncidencia: 'alerta' | 'bloqueante' };
 const boton = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50';
 const campo = 'w-full min-w-0 rounded-lg border border-slate-300 bg-white p-2 text-sm';
 
-export default function KanbanTym({ plan, entregables, usuario, bloqueado, personaId, personal, onPendiente }: {
+export default function KanbanTym({ plan, entregables, usuario, bloqueado, personaId, personal, onPendiente, umbralDias = 7 }: {
   plan: PlanTym; entregables: EntregableTym[]; usuario: UsuarioTym; bloqueado: boolean; personaId: string | null; personal: boolean;
   onPendiente: (pendiente: boolean) => void;
+  umbralDias?: number;
 }) {
   const [tarjetas, setTarjetas] = useState(() => adminStore.getKanbanTasks());
   const [detalle, setDetalle] = useState<string | null>(null);
@@ -101,7 +102,7 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
                     <p><strong>Actividad:</strong> {nodos.get(t.tym!.nodoId)!.actividad}</p>
                   </div>
                   <ResumenIncidencias etapas={[nodos.get(t.tym!.nodoId)!.etapa]}/>
-                  <div className="mt-2"><AntiguedadEstado etapa={nodos.get(t.tym!.nodoId)!.etapa} ahora={ahora}/></div>
+                  <div className="mt-2"><AntiguedadEstado etapa={nodos.get(t.tym!.nodoId)!.etapa} ahora={ahora} umbralDias={umbralDias}/></div>
                   <div className="mt-3">{selector(t)}</div>
                   <button type="button" className={`${boton} mt-2`} aria-label={`Detalle tarjeta T&M ${t.tym!.nodoId}`}
                     onClick={() => { setDetalle(t.id); setComentario(''); setEnlace({ titulo: '', url: '' }); setError(''); }}>Ver detalle</button>

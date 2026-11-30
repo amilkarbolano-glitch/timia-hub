@@ -56,6 +56,7 @@ export interface AdminProject {
    *  Sin valor es cerrado, que es como estaban todos. Se fija al crear y no
    *  cambia: pasar un abierto a cerrado obligaría a inventarle un cronograma. */
   tipo?: 'cerrado' | 'tym';
+  diasSinCambioTym?: number;
 }
 
 export interface AdminUser {

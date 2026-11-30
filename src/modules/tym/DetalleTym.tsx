@@ -11,6 +11,7 @@ import CamposEtapaTym, { CamposIncidencia, type BorradorEtapa } from './CamposEt
 import { errorEtapa, fechaLocal, htmlDeTexto, incidenciaCompleta, inicioEtapa, sanearNombre, textoDeHtml } from './etapas';
 import KanbanTym from './KanbanTym';
 import SeguimientoTym from './SeguimientoTym';
+import ReporteCorreoTym from './ReporteCorreoTym';
 
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'No se pudo acceder al almacenamiento de este navegador.';
 
@@ -48,9 +49,10 @@ interface Props {
   usuario: UsuarioTym;
   onPendiente: (pendiente: boolean) => void;
   bloqueado?: boolean;
+  umbralDias?: number;
 }
 
-export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, personal, usuario, onPendiente, bloqueado = false }: Props) {
+export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, personal, usuario, onPendiente, bloqueado = false, umbralDias = 7 }: Props) {
   const [pestana, setPestana] = useState<typeof PESTANAS[number]['id']>('activas');
   const soloLectura = pestana === 'historico';
   const panorama = personaId === null;
@@ -352,6 +354,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
 
   return (
     <section aria-label="Detalle del proyecto">
+      {!inicial.error && <ReporteCorreoTym projectId={plan.projectId} entregables={entregables} personaId={personaId}
+        usuario={usuario} bloqueado={!!pendiente || pendienteKanban || bloqueado}/>}
       <div role="tablist" aria-label="Vistas del proyecto" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 18, borderBottom: '1px solid #e2e8f0', paddingBottom: 8 }}>
         {PESTANAS.map((tab, i) => (
           <button key={tab.id} type="button" role="tab" id={`tym-tab-${tab.id}`}
@@ -383,9 +387,9 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         {!inicial.error && !soloLectura && <button type="button" onClick={reintentar} style={{ ...accion, marginLeft: 10 }}>Reintentar guardado</button>}
       </div>}
       {!errorGuardado && guardado && <p role="status" style={{ fontSize: 12, color: '#15803d' }}>Cambios guardados en este navegador.</p>}
-      {!inicial.error && <SeguimientoTym entregables={visibles} equipo={equipo}/>}
+      {!inicial.error && <SeguimientoTym entregables={visibles} equipo={equipo} umbralDias={umbralDias}/>}
       {pestana === 'kanban' ? <KanbanTym plan={planActual} entregables={visibles} usuario={usuario}
-        bloqueado={!!pendiente || bloqueado} personaId={personaId} personal={personal} onPendiente={setPendienteKanban}/> : <>
+        bloqueado={!!pendiente || bloqueado} personaId={personaId} personal={personal} onPendiente={setPendienteKanban} umbralDias={umbralDias}/> : <>
       {panorama && <p className="mb-3 text-xs text-slate-600">Panorama General es de consulta.
         {lider ? ' Puedes cambiar responsables en Tareas Activas.' : personal ? ' Edita tu trabajo desde Mi trabajo.' : ' Puedes asignar los elementos Sin asignar.'}
       </p>}
