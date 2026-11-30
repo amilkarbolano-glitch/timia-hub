@@ -1,0 +1,72 @@
+import DOMPurify from 'dompurify';
+import type { EtapaTym } from './tipos';
+
+export class ErrorOperacionTym extends Error {}
+
+export function fechaLocal(fecha = new Date()): string {
+  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+}
+
+export function fechaValida(fecha: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(fecha) && Number.isFinite(Date.parse(fecha))
+    && new Date(fecha).toISOString().slice(0, 10) === fecha;
+}
+
+export function inicioEtapa(etapa: EtapaTym): string {
+  return etapa.inicio ?? (etapa.creada ? etapa.creada.length === 10 ? etapa.creada : fechaLocal(new Date(etapa.creada)) : '');
+}
+
+export function sanearNombre(html: string): string {
+  const limpio = DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'a'],
+    ALLOWED_ATTR: ['href'],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  });
+  const plantilla = document.createElement('template');
+  plantilla.innerHTML = limpio;
+  plantilla.content.querySelectorAll('a').forEach(enlace => {
+    if (!/^https?:\/\/[^\s<>"]+$/i.test(enlace.getAttribute('href') ?? '')) {
+      enlace.replaceWith(...Array.from(enlace.childNodes));
+    } else {
+      enlace.setAttribute('target', '_blank');
+      enlace.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+  return plantilla.innerHTML;
+}
+
+export function textoDeHtml(html: string): string {
+  const plantilla = document.createElement('template');
+  plantilla.innerHTML = sanearNombre(html);
+  plantilla.content.querySelectorAll('p,li,br').forEach(nodo => nodo.append(document.createTextNode('\n')));
+  return (plantilla.content.textContent ?? '').replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function htmlDeTexto(texto: string): string {
+  const p = document.createElement('p');
+  p.textContent = texto;
+  return p.outerHTML;
+}
+
+export const incidenciaCompleta = (et: Pick<EtapaTym, 'alerta' | 'tipoIncidencia'>) =>
+  !!et.alerta?.trim() && (et.tipoIncidencia === 'alerta' || et.tipoIncidencia === 'bloqueante');
+
+export function errorEtapa(et: EtapaTym): string {
+  if (!et.label.trim() || (et.nombreHtml !== undefined && !textoDeHtml(et.nombreHtml))) return 'Escribe un nombre con contenido.';
+  if (!et.inicio || !fechaValida(et.inicio)) return 'Selecciona una fecha de inicio válida.';
+  if (et.fin && (!fechaValida(et.fin) || et.fin < et.inicio)) return 'La fecha fin debe ser válida y no anterior al inicio.';
+  if (et.estado === 'review' && !incidenciaCompleta(et)) return 'En Revisión debes seleccionar Alerta o Bloqueante y escribir una justificación.';
+  return '';
+}
+
+export function resumenIncidencias(etapas: EtapaTym[]) {
+  let alertas = 0, bloqueantes = 0, pendientes = 0;
+  for (const etapa of etapas) {
+    if (etapa.estado !== 'review') continue;
+    if (!incidenciaCompleta(etapa)) pendientes++;
+    else if (etapa.tipoIncidencia === 'bloqueante') bloqueantes++;
+    else alertas++;
+  }
+  return { alertas, bloqueantes, pendientes };
+}
