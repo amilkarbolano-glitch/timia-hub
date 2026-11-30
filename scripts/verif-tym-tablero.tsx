@@ -93,6 +93,10 @@ assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('s'), status: 'revi
 assert.equal(snapshot(), antesRevisionInvalida, 'No escribe transiciones sin justificación y tipo');
 for (const id of ['e', 'a0', 's']) {
   for (const estado of ESTADOS) {
+    if (id !== 's' && estado.id === 'done') {
+      assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta(id), status: 'done' }), /pendiente/);
+      continue;
+    }
     guardarDesdeTableroTym(ana, { ...tarjeta(id), status: estado.id },
       id === 's' && estado.id === 'review' ? { alerta: 'Pendiente de validación', tipoIncidencia: 'alerta' } : undefined,
       id === 's' && estado.id === 'done' ? '<p>Validación completada</p>' : undefined);
@@ -106,7 +110,7 @@ for (const id of ['e', 'a0', 's']) {
 }
 assert.equal(tarjeta('foreign').status, 'backlog', 'No propaga estado a hermanos');
 assert.equal(tarjeta('a1').status, 'backlog', 'No propaga estado a actividades');
-assert.equal(tarjeta('e').status, 'done');
+assert.equal(tarjeta('e').status, 'review');
 assert.equal(tarjeta('s').status, 'done');
 assert.equal(arbol().entregables[0].descripcion, estructura.entregables[0].descripcion);
 assert.equal(arbol().entregables[0].notas, estructura.entregables[0].notas);
@@ -137,7 +141,7 @@ assert.deepEqual(tarjeta('a0').assigneeIds, ['bob']);
 assert.equal(tarjeta('a0').title, 'Renombrada');
 assert.deepEqual(tarjeta('a0').comments, documentada.comments);
 assert.deepEqual(tarjeta('a0').links, documentada.links);
-assert.equal(tarjeta('a0').status, 'done');
+assert.equal(tarjeta('a0').status, 'review');
 assert.equal(tarjeta('e').assigneeIds[0], 'ana');
 assert.equal(tarjeta('s').assigneeIds[0], 'ana');
 actual = arbol();
@@ -159,11 +163,11 @@ assert.equal(w.localStorage.getItem('timia_kanban_tasks'), '{', 'Corrupción no 
 w.localStorage.setItem('timia_kanban_tasks', cardsBackup);
 actual = arbol();
 const tarjetasConservadas = tarjetas().filter(t => t.tym?.nodoId !== 'foreign');
-actual.entregables[0].activities[0].etapas = actual.entregables[0].activities[0].etapas!.filter(e => e.id !== 'foreign');
+actual.entregables[0].activities[0].etapas!.find(e => e.id === 'foreign')!.visible = false;
 guardarEstructura('OPEN', actual.entregables);
 reconciliarProyectoTym('OPEN');
-assert.equal(tarjetas().some(t => t.tym?.nodoId === 'foreign'), false);
-assert.deepEqual(tarjetas(), tarjetasConservadas, 'Eliminar una etapa conserva las demás tarjetas, enlaces y comentarios');
+assert.equal(tarjeta('foreign').tym?.visible, false);
+assert.deepEqual(tarjetas().filter(t => t.tym?.nodoId !== 'foreign'), tarjetasConservadas, 'Eliminar una etapa conserva las demás tarjetas, enlaces y comentarios');
 console.log('OK: migración, tres niveles, cuatro estados, aislamiento, reconciliación e integridad de tarjetas');
 
 const container: HTMLElement = w.document.getElementById('root')!;
@@ -215,10 +219,9 @@ async function crear(label: string, scope: ParentNode = project()) {
   await click(label, scope);
   const before = snapshot();
   const estadoLabel = label === 'Agregar etapa' ? 'Estado de la etapa en formulario' : 'Estado del nuevo elemento';
-  assert.equal(select(estadoLabel).value, '');
-  assert.equal(container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!.disabled, true);
-  await act(async () => { container.querySelector('form')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); });
-  assert.equal(snapshot(), before, 'Sin estado no crea un nodo ni una tarjeta');
+  assert.equal(select(estadoLabel).value, 'backlog');
+  assert.equal(container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!.disabled, false);
+  assert.equal(snapshot(), before, 'Abrir formulario no escribe');
   await change(select(estadoLabel), 'review');
   if (label === 'Agregar etapa') {
     await change(select('Tipo de incidencia'), 'alerta');
@@ -306,9 +309,10 @@ try {
   await click('Tareas Activas', project());
   assert.equal(select('Estado de la etapa 2.1.1', project()).value, 'review', 'Cancelar cierre conserva Revisión');
   await change(select('Estado del entregable 2', project()), 'done');
-  assert.equal(arbol().entregables.at(-1)!.estado, 'done');
+  assert.equal(arbol().entregables.at(-1)!.estado, 'in-progress', 'Una actividad pendiente impide cerrar el entregable');
+  assert.ok(project().textContent?.includes('actividad(es) pendiente(s)'));
   await render();
-  assert.equal(select('Estado del entregable 2', project()).value, 'done', 'Persiste tras recargar');
+  assert.equal(select('Estado del entregable 2', project()).value, 'in-progress', 'El cierre rechazado no se guarda');
   await click('Reporte Histórico', project());
   const report = project().querySelector('#tym-panel-historico')!;
   assert.equal(report.querySelectorAll('input,select,button,textarea').length, 0);
@@ -316,7 +320,8 @@ try {
 
   await render(pm, true);
   await change(container.querySelector<HTMLInputElement>('#tym-nombre')!, 'Alta alternativa');
-  assert.equal(Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Agregar tarea')!.disabled, true);
+  assert.equal(Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Agregar tarea')!.disabled, false);
+  assert.equal(container.querySelector<HTMLSelectElement>('#tym-estado-nueva')!.value, 'backlog');
   await change(container.querySelector<HTMLSelectElement>('#tym-estado-nueva')!, 'review');
   await change(select('Estado del nuevo bloque'), 'backlog');
   await change(container.querySelector<HTMLSelectElement>('#tym-resp')!, 'ana');
@@ -324,8 +329,9 @@ try {
   const alternativa = leerPlan('OPEN').tareas.find(t => t.nombre === 'Alta alternativa')!;
   assert.equal(tarjeta(alternativa.id).status, 'review');
   await click('Quitar Alta alternativa');
-  assert.equal(tarjetas().some(t => t.tym?.nodoId === alternativa.id), false);
-  assert.equal(leerEstructura(leerPlan('OPEN')).entregables.some(e => e.activities.some(a => a.id === alternativa.id)), false);
+  await click('Eliminar actividad');
+  assert.equal(tarjeta(alternativa.id).tym?.visible, false);
+  assert.equal(leerEstructura(leerPlan('OPEN')).entregables.flatMap(e => e.activities).find(a => a.id === alternativa.id)?.visible, false);
 
   await render();
   const storagePrototype = w.Storage.prototype;

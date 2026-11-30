@@ -3,6 +3,7 @@ import { effectiveRole, canInProject } from '../../lib/permissions';
 import type { ActividadTym, EntregableTym, PlanTym } from './tipos';
 import { useEffect, useReducer } from 'react';
 import { persist } from '../../lib/persist';
+import { esVisible, estructuraVisible } from './visibilidad';
 
 export type UsuarioTym = Pick<AdminUser, 'id' | 'name' | 'role' | 'projectIds'>;
 
@@ -54,6 +55,7 @@ export function responsableActividad(actividad: ActividadTym, plan: PlanTym, equ
 export function estructuraConResponsables(entregables: EntregableTym[], plan: PlanTym, equipo: AdminUser[]): EntregableTym[] {
   return entregables.map(e => ({
     ...e, activities: e.activities.map(a => {
+      if (!esVisible(e) || !esVisible(a)) return a;
       const id = responsableActividad(a, plan, equipo);
       return id ? { ...a, responsableId: id } : a;
     }),
@@ -61,6 +63,7 @@ export function estructuraConResponsables(entregables: EntregableTym[], plan: Pl
 }
 
 export function filtrarEntregables(entregables: EntregableTym[], personaId: string | null): EntregableTym[] {
+  entregables = estructuraVisible(entregables);
   if (!personaId) return entregables;
   return entregables.map(e => ({
     ...e, activities: e.activities.map(a => ({

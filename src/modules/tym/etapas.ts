@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import type { EntregableTym, EtapaTym } from './tipos';
+import { esVisible, estructuraVisible } from './visibilidad';
 
 export class ErrorOperacionTym extends Error {}
 
@@ -76,6 +77,7 @@ export function errorEtapa(et: EtapaTym): string {
 export function resumenIncidencias(etapas: EtapaTym[]) {
   let alertas = 0, bloqueantes = 0, pendientes = 0;
   for (const etapa of etapas) {
+    if (!esVisible(etapa)) continue;
     if (etapa.estado !== 'review') continue;
     if (!incidenciaCompleta(etapa)) pendientes++;
     else if (etapa.tipoIncidencia === 'bloqueante') bloqueantes++;
@@ -85,7 +87,7 @@ export function resumenIncidencias(etapas: EtapaTym[]) {
 }
 
 export function etapasConContexto(entregables: EntregableTym[]) {
-  return entregables.flatMap(entregable => entregable.activities.flatMap(actividad =>
+  return estructuraVisible(entregables).flatMap(entregable => entregable.activities.flatMap(actividad =>
     (actividad.etapas ?? []).map(etapa => ({ etapa, entregable: entregable.label, actividad: actividad.label }))));
 }
 
@@ -111,7 +113,7 @@ export function resumenSeguimiento(entregables: EntregableTym[], ahora: Date, di
   const estancadas = abiertas.filter(({ etapa }) => (tiempoEnEstado(etapa, ahora) ?? 0) / 86400000 > dias)
     .sort((a, b) => tiempoEnEstado(b.etapa, ahora)! - tiempoEnEstado(a.etapa, ahora)!);
   return {
-    activos: entregables.filter(e => e.estado !== 'done').length,
+    activos: entregables.filter(e => esVisible(e) && e.estado !== 'done').length,
     bloqueantes: incidencias.filter(({ etapa }) => etapa.tipoIncidencia === 'bloqueante'),
     alertas: incidencias.filter(({ etapa }) => etapa.tipoIncidencia === 'alerta'),
     estancadas,

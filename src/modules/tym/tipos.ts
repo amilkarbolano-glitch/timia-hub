@@ -11,6 +11,7 @@ import type { PlanActivityStructure, PlanEntregableStructure, PlanEtapa } from '
 import { ESTADOS_KANBAN, type KanbanStatus } from '../../lib/adminStore';
 
 export interface EtapaTym extends PlanEtapa {
+  visible?: boolean;
   responsableId?: string;
   estado?: KanbanStatus;
   creada?: string;
@@ -23,10 +24,12 @@ export interface EtapaTym extends PlanEtapa {
   justificacionCierreHtml?: string;
 }
 export interface ActividadTym extends PlanActivityStructure {
+  visible?: boolean;
   responsableId?: string;
   etapas?: EtapaTym[];
 }
 export interface EntregableTym extends PlanEntregableStructure<ActividadTym> {
+  visible?: boolean;
   responsableId?: string;
   estado?: KanbanStatus;
   descripcion?: string;

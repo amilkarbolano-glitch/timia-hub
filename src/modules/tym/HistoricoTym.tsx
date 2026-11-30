@@ -6,6 +6,7 @@ import { cumpleFechaFin, errorRangoReporte, seleccionarHistoricoTym } from './re
 import type { UsuarioTym } from './responsables';
 import SeguimientoTym from './SeguimientoTym';
 import { estadoDe, type EntregableTym, type EtapaTym, type PlanTym } from './tipos';
+import { esVisible } from './visibilidad';
 
 export default function HistoricoTym({ entregables, equipo, personaId, desde, hasta, usuario, projectId, umbralDias, plan }: {
   entregables: EntregableTym[]; equipo: AdminUser[]; personaId: string | null; desde: string; hasta: string;
@@ -55,7 +56,7 @@ export default function HistoricoTym({ entregables, equipo, personaId, desde, ha
         {e.activities.map((a, ai) => {
           const tarea = plan.tareas.find(t => t.id === a.id);
           const completa = entregables.find(original => original.id === e.id)?.activities.find(original => original.id === a.id);
-          const total = (completa?.etapas ?? []).reduce((s, et) => s + et.peso, 0);
+          const total = (completa?.etapas ?? []).filter(esVisible).reduce((s, et) => s + et.peso, 0);
           return <section key={a.id} aria-label={`Actividad ${ei + 1}.${ai + 1}`}
           className="mt-4 min-w-0 border-l-2 border-amber-300 pl-3 sm:ml-3 sm:pl-4">
           <h4 className="text-sm font-semibold text-slate-800 [overflow-wrap:anywhere]"><TextoTym>{a.label}</TextoTym></h4>

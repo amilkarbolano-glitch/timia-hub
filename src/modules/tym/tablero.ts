@@ -5,6 +5,7 @@ import { guardarEstructura, guardarPlan, leerEstructura, leerPlan, nuevaTarea } 
 import { accesoTym, consultaAmpliadaTym, developersDelProyecto, estructuraConResponsables, type UsuarioTym } from './responsables';
 import { esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
 import { ErrorOperacionTym, incidenciaCompleta, sanearNombre } from './etapas';
+import { esVisible } from './visibilidad';
 
 export const CAMBIO_TYM = 'timia-tym-change';
 export const TIPOS_TYM = { entregable: 'Entregable', actividad: 'Actividad', etapa: 'Etapa' } as const;
@@ -16,18 +17,19 @@ interface Nodo {
   contexto: string;
   responsableId?: string;
   estado: EstadoTarea;
+  visible: boolean;
 }
 
 function nodos(plan: PlanTym, entregables: EntregableTym[]): Nodo[] {
   const equipo = developersDelProyecto(plan.projectId);
   const propietario = (id?: string) => equipo.some(u => u.id === id) ? id : undefined;
   return estructuraConResponsables(entregables, plan, equipo).flatMap(e => [
-    { id: e.id, tipo: 'entregable' as const, label: e.label, contexto: '', responsableId: propietario(e.responsableId), estado: e.estado ?? 'backlog' },
+    { id: e.id, tipo: 'entregable' as const, label: e.label, contexto: '', responsableId: propietario(e.responsableId), estado: e.estado ?? 'backlog', visible: esVisible(e) },
     ...e.activities.flatMap(a => [
-      { id: a.id!, tipo: 'actividad' as const, label: a.label, contexto: e.label, responsableId: propietario(a.responsableId), estado: plan.tareas.find(t => t.id === a.id)?.estado ?? 'backlog' },
+      { id: a.id!, tipo: 'actividad' as const, label: a.label, contexto: e.label, responsableId: propietario(a.responsableId), estado: plan.tareas.find(t => t.id === a.id)?.estado ?? 'backlog', visible: esVisible(e) && esVisible(a) },
       ...(a.etapas ?? []).map(et => ({
         id: et.id, tipo: 'etapa' as const, label: et.label, contexto: `${e.label} / ${a.label}`,
-        responsableId: propietario(et.responsableId), estado: et.estado ?? 'backlog',
+        responsableId: propietario(et.responsableId), estado: et.estado ?? 'backlog', visible: esVisible(e) && esVisible(a) && esVisible(et),
       })),
     ]),
   ]);
@@ -66,7 +68,7 @@ export function sincronizarTableroTym(plan: PlanTym, entregables: EntregableTym[
     const tarjeta: KanbanTask = {
       ...anterior, id, title: n.label,
       description: `${TIPOS_TYM[n.tipo]} T&M${n.contexto ? ` · ${n.contexto}` : ''}`,
-      projectId: plan.projectId, tym: { tipo: n.tipo, nodoId: n.id },
+      projectId: plan.projectId, tym: { tipo: n.tipo, nodoId: n.id, visible: n.visible },
       status: n.estado, assigneeIds: n.responsableId ? [n.responsableId] : [],
       priority: anterior?.priority ?? 'Media', startDate: '', endDate: '',
       isLocked: true, comments: anterior?.comments ?? [], links: anterior?.links ?? [],
@@ -112,6 +114,7 @@ function origen(tarjeta: KanbanTask) {
   const nodo = nodos(plan, estructura.entregables).find(n =>
     n.id === tarjeta.tym!.nodoId && n.tipo === tarjeta.tym!.tipo && idTarjeta(plan.projectId, n) === tarjeta.id);
   if (!nodo) throw new Error('El elemento T&M vinculado ya no existe en la estructura local.');
+  if (!nodo.visible) throw new ErrorOperacionTym('El elemento T&M fue eliminado y es de solo lectura.');
   return { plan, estructura, nodo };
 }
 
@@ -127,6 +130,7 @@ export function etapaDeTarjetaTym(tarjeta: KanbanTask) {
 }
 
 export function puedeMoverTym(usuario: UsuarioTym | null, tarjeta: KanbanTask): boolean {
+  if (tarjeta.tym?.visible === false) return false;
   if (tarjeta.tym?.tipo === 'etapa' && tarjeta.status === 'done') return false;
   if (!usuario || !tarjeta.projectId || !accesoTym(usuario, tarjeta.projectId)
     || !canInProject(usuario, 'tasks.update_status', tarjeta.projectId)) return false;

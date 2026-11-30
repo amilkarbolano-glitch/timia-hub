@@ -58,7 +58,7 @@ export default function CamposEtapaTym({ value, onChange, disabled, nombreLabel 
     <label className="text-sm">Estado
       <select aria-label="Estado de la etapa en formulario" required className={campo} disabled={disabled} value={value.estado}
         onChange={ev => onChange({ estado: ev.target.value })}>
-        <option value="">Selecciona un estado</option>{ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
+        {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
       </select>
     </label>
     {value.estado === 'review' && <CamposIncidencia alerta={value.alerta} tipoIncidencia={value.tipoIncidencia} disabled={disabled} onChange={onChange}/>}

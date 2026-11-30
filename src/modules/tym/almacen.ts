@@ -11,14 +11,17 @@ import { adminStore, type AdminProject } from '../../lib/adminStore';
 import { migrarEstado, planVacio, type EstadoTarea, type PlanTym, type TareaTym, type CambioTym, type EstructuraTym, type EntregableTym } from './tipos';
 import { esObjeto, esEstructuraLocal, estructuraValida, leerConfiguraciones, PLAN_CONFIGS_KEY } from '../../lib/planStructure';
 import { datosCierre, ErrorOperacionTym, errorEtapa, fechaValida, incidenciaCompleta, sanearNombre, textoDeHtml } from './etapas';
+import { esVisible, estructuraVisible, mismosDatos, validarJerarquia } from './visibilidad';
 
 function esEstructuraTym(value: unknown): value is EstructuraTym {
   if (!estructuraValida(value)) return false;
   const textoOpcional = (nodo: object, campo: string) =>
     !(campo in nodo) || Reflect.get(nodo, campo) === undefined || typeof Reflect.get(nodo, campo) === 'string';
+  const visibilidadValida = (nodo: object) => Reflect.get(nodo, 'visible') === undefined || typeof Reflect.get(nodo, 'visible') === 'boolean';
   return value.entregables.every(e =>
-    textoOpcional(e, 'descripcion') && textoOpcional(e, 'notas')
-    && e.activities.every(a => (a.etapas ?? []).every(et => {
+    visibilidadValida(e) && textoOpcional(e, 'descripcion') && textoOpcional(e, 'notas')
+    && e.activities.every(a => visibilidadValida(a) && (a.etapas ?? []).every(et => {
+      if (!visibilidadValida(et)) return false;
       if (!['alerta', 'creada', 'inicio', 'fin', 'nombreHtml', 'estadoDesde', 'justificacionCierreHtml'].every(c => textoOpcional(et, c))) return false;
       const estadoDesde: unknown = Reflect.get(et, 'estadoDesde');
       if (estadoDesde !== undefined && (typeof estadoDesde !== 'string'
@@ -50,24 +53,24 @@ export function leerEstructura(plan: PlanTym): EstructuraTym {
   const pendientes = plan.tareas.filter(t => !ids.has(t.id));
   const bloques = cfg === undefined ? [...plan.bloques, ...pendientes.map(t => t.bloque)] : pendientes.map(t => t.bloque);
   for (const bloque of [...new Set(bloques.map(b => b || 'General'))]) {
-    let ent = estructura.entregables.find(e => e.label === bloque);
+    let ent = estructura.entregables.find(e => esVisible(e) && e.label === bloque);
     if (!ent) {
-      ent = { id: nuevoId(), label: bloque, activities: [] };
+      ent = { id: nuevoId(), label: bloque, visible: true, activities: [] };
       estructura.entregables.push(ent);
     }
     ent.activities.push(...pendientes.filter(t => (t.bloque || 'General') === bloque).map(t => ({
-      id: t.id, label: t.nombre, etapas: [],
+      id: t.id, label: t.nombre, visible: true, etapas: [],
     })));
   }
   estructura.entregables = estructura.entregables.map(e => ({
-    ...e, estado: e.estado ?? 'backlog', activities: e.activities.map(a => ({
-      ...a, etapas: a.etapas?.map(et => ({ ...et, estado: et.estado ?? 'backlog' })),
+    ...e, ...(!esVisible(e) ? {} : { estado: e.estado ?? 'backlog' }), activities: e.activities.map(a => ({
+      ...a, etapas: a.etapas?.map(et => !esVisible(e) || !esVisible(a) || !esVisible(et) ? et : ({ ...et, estado: et.estado ?? 'backlog' })),
     })),
   }));
   return estructura;
 }
 
-export function guardarEstructura(projectId: string, entregables: EntregableTym[]): EntregableTym[] {
+export function guardarEstructura(projectId: string, entregables: EntregableTym[], planPropuesto = leerPlan(projectId)): EntregableTym[] {
   const estructura: EstructuraTym = { projectId, entregables };
   if (!esEstructuraTym(estructura)) throw new Error('La estructura contiene identificadores, textos, fechas o pesos de etapas no válidos.');
   const all = leerConfiguraciones();
@@ -85,6 +88,7 @@ export function guardarEstructura(projectId: string, entregables: EntregableTym[
       .some(c => JSON.stringify(Reflect.get(previa, c)) !== JSON.stringify(Reflect.get(siguiente, c)))) {
       throw new ErrorOperacionTym('Una etapa finalizada es de solo lectura y no se puede modificar ni eliminar.');
     }
+    validarJerarquia(esEstructuraTym(anterior) ? anterior.entregables : [], entregables, planPropuesto, leerPlan(projectId));
   }
   entregables = entregables.map(e => ({ ...e, activities: e.activities.map(a => ({
     ...a, etapas: a.etapas?.map(et => et.estado === 'done' && antiguas.get(et.id)?.estado !== 'done'
@@ -106,7 +110,7 @@ export function guardarEstructura(projectId: string, entregables: EntregableTym[
   const saneada = { ...estructura, entregables: entregables.map(e => ({ ...e, activities: e.activities.map(a => ({
     ...a, etapas: a.etapas?.map(et => {
       const previa = antiguas.get(et.id);
-      if (previa?.estado === 'done') return previa;
+      if (previa?.estado === 'done' || !esVisible(e) || !esVisible(a) || !esVisible(et)) return et;
       const { estadoDesde: _estadoDesde, ...base } = et;
       const estadoDesde = !previa || (previa.estado ?? 'backlog') !== (et.estado ?? 'backlog')
         ? ahora : previa.estadoDesde;
@@ -175,7 +179,25 @@ export function guardarPlan(plan: PlanTym): void {
   const raw = localStorage.getItem(CLAVE);
   const all: unknown = raw === null ? {} : JSON.parse(raw);
   if (!all || typeof all !== 'object' || Array.isArray(all)) throw new Error('El seguimiento guardado no es válido.');
-  const siguiente = { ...all, [plan.projectId]: normalizarPlan(plan) };
+  const normalizado = normalizarPlan(plan);
+  const anterior = leerPlan(plan.projectId);
+  const cfg = leerConfiguraciones()[plan.projectId];
+  if (cfg !== undefined) {
+    if (!esEstructuraTym(cfg)) throw new Error('La estructura del proyecto no es válida.');
+    validarJerarquia(cfg.entregables, cfg.entregables, normalizado, anterior);
+    const actividades = new Set(cfg.entregables.flatMap(e => e.activities).map(a => a.id));
+    const visibles = new Set(estructuraVisible(cfg.entregables).flatMap(e => e.activities).map(a => a.id));
+    for (const tarea of anterior.tareas) {
+      if (!actividades.has(tarea.id)) continue;
+      const nueva = normalizado.tareas.find(t => t.id === tarea.id);
+      if (!nueva) throw new ErrorOperacionTym('Las actividades no se borran físicamente. Usa Eliminar para ocultarlas.');
+      if (!visibles.has(tarea.id) && (!mismosDatos(tarea, nueva)
+        || JSON.stringify(anterior.historial[tarea.id]) !== JSON.stringify(normalizado.historial[tarea.id]))) {
+        throw new ErrorOperacionTym('Una actividad eliminada es de solo lectura.');
+      }
+    }
+  }
+  const siguiente = { ...all, [plan.projectId]: normalizado };
   // persistSet oculta errores de cuota en otras claves; aqui deben poder reintentarse.
   localStorage.setItem(CLAVE, JSON.stringify(siguiente));
   persistSet(CLAVE, siguiente);

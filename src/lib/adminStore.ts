@@ -185,7 +185,7 @@ export interface KanbanTask {
   entregableId?: string;
   actIdx?: number;
   fromPlan?: boolean;
-  tym?: { tipo: 'entregable' | 'actividad' | 'etapa'; nodoId: string };
+  tym?: { tipo: 'entregable' | 'actividad' | 'etapa'; nodoId: string; visible?: boolean };
   isLocked?: boolean;
   links: KanbanLink[];
   comments: KanbanComment[];

@@ -6,11 +6,14 @@ import { Plus, X, GripVertical } from 'lucide-react';
 import { adminStore } from '../../lib/adminStore';
 import { PasosTym, ChipTym } from './PasosTym';
 import { leerEstructura, guardarEstructura, leerPlan, guardarPlan, nuevaTarea } from './almacen';
-import { ESTADOS, esEstado, estadoDe, planVacio, type PlanTym, type TareaTym } from './tipos';
+import { ESTADOS, esEstado, estadoDe, planVacio, type EntregableTym, type PlanTym, type TareaTym } from './tipos';
 import { useAuth } from '../../contexts/AuthContext';
 import { canInProject, effectiveRole } from '../../lib/permissions';
 import { accesoTym, developersDelProyecto } from './responsables';
 import { avisarCambioTym, reconciliarProyectoTym } from './tablero';
+import EliminarTym from './EliminarTym';
+import { esVisible, estructuraVisible, impedimentoActividad } from './visibilidad';
+import { ErrorOperacionTym } from './etapas';
 
 const SIN_BLOQUE = 'General';
 
@@ -39,49 +42,56 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
     catch (error) { return { projectId, entregables: [], error: error instanceof Error ? error.message : 'No se pudo leer la estructura.' }; }
   });
   const [nombre, setNombre] = useState('');
-  const [estado, setEstado] = useState('');
-  const [estadoBloque, setEstadoBloque] = useState('');
+  const [estado, setEstado] = useState('backlog');
+  const [estadoBloque, setEstadoBloque] = useState('backlog');
   const [responsable, setResponsable] = useState('');
   const [bloque, setBloque] = useState(SIN_BLOQUE);
   const [bloqueNuevo, setBloqueNuevo] = useState('');
   const [errorGuardado, setErrorGuardado] = useState('');
   const [pendiente, setPendiente] = useState<PlanTym | null>(null);
+  const [pendienteEstructura, setPendienteEstructura] = useState<EntregableTym[]>();
+  const [eliminarId, setEliminarId] = useState<string | null>(null);
   const destino = (bloque === '__nuevo' ? bloqueNuevo.trim() : bloque) || SIN_BLOQUE;
-  const creaBloque = !estructura.entregables.some(e => e.label === destino);
+  const creaBloque = !estructura.entregables.some(e => esVisible(e) && e.label === destino);
+  const ramasVisibles = estructuraVisible(estructura.entregables);
+  const idsVisibles = new Set(ramasVisibles.flatMap(e => e.activities).map(a => a.id));
+  const tareasVisibles = plan.tareas.filter(t => idsVisibles.has(t.id));
+  const actividadEliminar = ramasVisibles.flatMap(e => e.activities).find(a => a.id === eliminarId);
 
   const bloques = useMemo(() => {
-    const vistos = new Set<string>([SIN_BLOQUE, ...plan.bloques, ...plan.tareas.map(t => t.bloque || SIN_BLOQUE)]);
+    const vistos = new Set<string>([SIN_BLOQUE, ...ramasVisibles.map(e => e.label)]);
     return [...vistos];
-  }, [plan]);
+  }, [estructura]);
 
   const porBloque = useMemo(() => {
     const mapa = new Map<string, TareaTym[]>();
-    for (const t of plan.tareas) {
+    for (const t of tareasVisibles) {
       const b = t.bloque || SIN_BLOQUE;
       mapa.set(b, [...(mapa.get(b) ?? []), t]);
     }
     return [...mapa.entries()];
-  }, [plan]);
+  }, [plan, estructura]);
 
-  function aplicar(siguiente: PlanTym) {
+  function aplicar(siguiente: PlanTym, propuesta?: EntregableTym[]) {
     setPendiente(siguiente);
+    setPendienteEstructura(propuesta);
     try {
-      const eliminadas = new Set(plan.tareas.filter(t => !siguiente.tareas.some(n => n.id === t.id)).map(t => t.id));
-      const nuevaEstructura = leerEstructura(siguiente);
-      guardarEstructura(projectId, nuevaEstructura.entregables.map(e => ({
+      const nuevaEstructura = propuesta ?? leerEstructura(siguiente).entregables;
+      guardarEstructura(projectId, nuevaEstructura.map(e => ({
         ...e,
-        ...(!estructura.entregables.some(anterior => anterior.label === e.label) && esEstado(estadoBloque) ? { estado: estadoBloque } : {}),
-        activities: e.activities.filter(a => !eliminadas.has(a.id!)),
-      })));
+        ...(!estructura.entregables.some(anterior => anterior.id === e.id) && esEstado(estadoBloque) ? { estado: estadoBloque } : {}),
+      })), siguiente);
       guardarPlan(siguiente);
       reconciliarProyectoTym(projectId);
       setPlan(siguiente);
       setEstructura({ ...leerEstructura(siguiente), error: '' });
       setPendiente(null);
+      setPendienteEstructura(undefined);
       avisarCambioTym();
       setErrorGuardado('');
       return true;
     } catch (error) {
+      if (error instanceof ErrorOperacionTym) { setPendiente(null); setPendienteEstructura(undefined); }
       setErrorGuardado(error instanceof Error ? error.message : 'No se pudieron guardar las tareas.');
       return false;
     }
@@ -101,14 +111,15 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
       tareas: [...plan.tareas, t],
     })) return;
     setNombre('');
-    setEstado('');
-    setEstadoBloque('');
+    setEstado('backlog');
+    setEstadoBloque('backlog');
     if (bloque === '__nuevo') { setBloque(destino); setBloqueNuevo(''); }
   }
 
   function quitar(id: string) {
     if (!autorizado || pendiente) return;
-    aplicar({ ...plan, tareas: plan.tareas.filter(t => t.id !== id) });
+    setErrorGuardado('');
+    setEliminarId(id);
   }
 
   const campo: React.CSSProperties = {
@@ -138,7 +149,7 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
         </p>
         {errorGuardado && <p role="alert" style={{ color: '#b91c1c' }}>No se completó el guardado: {errorGuardado}
           {pendiente && <button type="button" onClick={() => {
-            if (aplicar(pendiente)) { setNombre(''); setEstado(''); setEstadoBloque(''); }
+            if (aplicar(pendiente, pendienteEstructura)) { setNombre(''); setEstado('backlog'); setEstadoBloque('backlog'); setEliminarId(null); }
           }}>Reintentar guardado</button>}
         </p>}
 
@@ -163,7 +174,6 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
 
             <label htmlFor="tym-estado-nueva" style={etiqueta}>Estado</label>
             <select id="tym-estado-nueva" required value={estado} onChange={e => setEstado(e.target.value)} style={{ ...campo, marginBottom: 14 }}>
-              <option value="">Selecciona un estado</option>
               {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
             </select>
 
@@ -182,7 +192,6 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
               Estado del nuevo bloque (entregable)
               <select aria-label="Estado del nuevo bloque" required value={estadoBloque}
                 onChange={e => setEstadoBloque(e.target.value)} style={{ ...campo, marginTop: 6 }}>
-                <option value="">Selecciona un estado</option>
                 {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
               </select>
             </label>}
@@ -206,11 +215,11 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
                 Tareas del proyecto
               </h2>
               <span style={{ fontSize: 12.5, color: '#64748b' }}>
-                {plan.tareas.length} {plan.tareas.length === 1 ? 'tarea' : 'tareas'} · {porBloque.length} {porBloque.length === 1 ? 'bloque' : 'bloques'}
+                {tareasVisibles.length} {tareasVisibles.length === 1 ? 'tarea' : 'tareas'} · {porBloque.length} {porBloque.length === 1 ? 'bloque' : 'bloques'}
               </span>
             </div>
 
-            {!plan.tareas.length && (
+            {!tareasVisibles.length && (
               <p style={{ margin: 0, padding: '38px 20px', textAlign: 'center', fontSize: 13, color: '#94a3b8' }}>
                 Todavía no hay tareas. Agrega la primera con el formulario de al lado.
               </p>
@@ -238,7 +247,7 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
               </div>
             ))}
 
-            {plan.tareas.length > 0 && (
+            {tareasVisibles.length > 0 && (
               <p style={{ margin: 0, padding: '14px 20px', borderTop: '1px solid #f1f5f9', fontSize: 12.5, lineHeight: 1.55, color: '#64748b' }}>
                 Las nuevas tareas arrancan en 0% con el estado seleccionado. El estado no modifica el porcentaje de avance.
               </p>
@@ -257,9 +266,21 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
             background: '#dc2626', color: '#fff', fontSize: 17, fontWeight: 700, cursor: 'pointer',
             boxShadow: '0 10px 20px rgba(220,38,38,.22)',
           }}>
-            {plan.tareas.length ? 'Abrir el proyecto' : 'Crear vacío y configurar luego'}
+            {tareasVisibles.length ? 'Abrir el proyecto' : 'Crear vacío y configurar luego'}
           </button>
         </div>
+        {actividadEliminar && <EliminarTym tipo="actividad" nombre={actividadEliminar.label}
+          impedimento={impedimentoActividad(actividadEliminar)} error={errorGuardado} pendiente={!!pendiente}
+          onCerrar={() => setEliminarId(null)}
+          onConfirmar={() => {
+            if (impedimentoActividad(actividadEliminar)) return;
+            if (aplicar(plan, estructura.entregables.map(e => ({
+              ...e, activities: e.activities.map(a => a.id === eliminarId ? { ...a, visible: false } : a),
+            })))) setEliminarId(null);
+          }}
+          onReintentar={() => {
+            if (pendiente && aplicar(pendiente, pendienteEstructura)) setEliminarId(null);
+          }}/>}
       </div>
     </div>
   );

@@ -2,6 +2,7 @@ import type { AdminUser } from '../../lib/adminStore';
 import { fechaValida, incidenciaCompleta } from './etapas';
 import { esLiderTym, type UsuarioTym } from './responsables';
 import type { EntregableTym, EtapaTym } from './tipos';
+import { estructuraVisible } from './visibilidad';
 
 export function errorRangoReporte(desde: string, hasta: string): string {
   return !fechaValida(desde) || !fechaValida(hasta) || desde > hasta
@@ -12,7 +13,7 @@ export const cumpleFechaFin = (et: EtapaTym, desde: string, hasta: string) =>
   !et.fin || (fechaValida(et.fin) && et.fin >= desde && et.fin <= hasta);
 
 function filtrarEtapas(entregables: EntregableTym[], incluir: (et: EtapaTym) => boolean): EntregableTym[] {
-  return entregables.map(e => ({
+  return estructuraVisible(entregables).map(e => ({
     ...e, activities: e.activities.map(a => ({ ...a, etapas: (a.etapas ?? []).filter(incluir) }))
       .filter(a => a.etapas.length > 0),
   })).filter(e => e.activities.length > 0);
@@ -34,6 +35,7 @@ export function seleccionarEtapasReporte(entregables: EntregableTym[], equipo: A
 
 export function seleccionarHistoricoTym(entregables: EntregableTym[], equipo: AdminUser[], personaId: string | null,
   desde: string, hasta: string, usuario: UsuarioTym, projectId: string) {
+  entregables = estructuraVisible(entregables);
   const seleccion = seleccionarEtapasReporte(entregables, equipo, personaId, desde, hasta);
   const lider = esLiderTym(usuario, projectId);
   return {

@@ -96,7 +96,8 @@ Tareas Activas ni Kanban. El reporte muestra **estados actuales**, no reconstruy
 estados históricos. Panorama General separa avances y consolidados por developer
 activo asignado con coincidencias, utilizando el responsable de cada etapa,
 no el de su actividad o entregable.
-Backlog no se incluye; las etapas eliminadas ya no existen en la estructura.
+Backlog no se incluye; los elementos eliminados y sus ramas se excluyen por
+visibilidad, aunque se conserven en la estructura.
 La jerarquía se conserva como Entregable → Actividad → Etapa: Revisión se presenta
 como **[Detenido]**, Finalizado como **[Completado]**, En Progreso sin etiqueta.
 El estado manual del padre no excluye etapas elegibles.
@@ -141,6 +142,39 @@ entregable** permite escribir una **Descripción** opcional, visible como subtí
 bajo el nombre, incluso con la tarjeta plegada. **Editar** abre un borrador:
 cancelar o cerrar con Escape no guarda sus cambios. Una descripción vacía no
 genera un subtítulo.
+
+### Eliminación lógica y cierre jerárquico T&M
+
+**Eliminar** está disponible para entregables, actividades y etapas con los
+mismos permisos de edición de cada elemento. Siempre solicita confirmación:
+cancelar no guarda cambios. Se escribe `visible: false`, sin borrar el registro,
+su historial, comentarios ni enlaces. Los elementos nuevos usan `visible: true`;
+en registros antiguos la ausencia del campo equivale a visible.
+
+Los elementos eliminados desaparecen de Tareas Activas, Histórico (también de su
+contexto ampliado), correo, Kanban e indicadores. Ocultar un padre oculta toda
+su rama sin modificar los datos de sus hijos. No se ofrece restauración.
+Las tarjetas vinculadas se conservan como ocultas para no destruir su evidencia;
+no permiten escrituras ni movimientos desde una vista obsoleta.
+
+Una **actividad** solo puede cerrarse o eliminarse si todas sus etapas están
+Finalizadas o eliminadas. Un **entregable** requiere que todas sus actividades
+estén Finalizadas o eliminadas; tenerlas al 100% no sustituye su estado.
+Los contenedores vacíos sí pueden cerrarse o eliminarse. La validación considera
+todos los hijos, incluso los de otro responsable fuera del filtro actual.
+Los padres siguen cerrándose manualmente, sin cascadas ni recálculos de avance.
+Los cierres heredados no se reabren automáticamente.
+
+Una etapa **Finalizada** sigue siendo completamente de solo lectura y no se
+puede eliminar. Sí puede quedar oculta al eliminar su actividad o entregable,
+sin cambiar su propia bandera, fecha o justificación.
+Las etapas eliminadas no aportan peso al total ni al peso sugerido de nuevas
+etapas. No se redistribuyen pesos; si los restantes no suman 100%, se conserva
+la advertencia de distribución.
+
+Todos los formularios de alta preseleccionan **Backlog**, sin una opción vacía
+de estado. Editar o **Actualizar avance** conserva el estado actual.
+Comprobación enfocada: `npm run verif:tym-visible`.
 
 **Notas** permite consultar las notas locales de un entregable y editarlas si se
 puede editar ese entregable. Son texto independiente del historial de avance y de

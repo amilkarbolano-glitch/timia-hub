@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, Folder, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
-import { guardarEstructura, leerEstructura, nuevoId, nuevaTarea, conAvance } from './almacen';
+import { guardarEstructura, leerEstructura, leerPlan, nuevoId, nuevaTarea, conAvance } from './almacen';
 import { ESTADOS, esEstado, estadoDe, type PlanTym, type EntregableTym, type ActividadTym, type EstadoTarea, type EtapaTym } from './tipos';
 import type { AdminUser } from '../../lib/adminStore';
 import { estructuraConResponsables, filtrarEntregables, esLiderTym, type UsuarioTym } from './responsables';
@@ -8,12 +8,14 @@ import PanelAvance from './PanelAvance';
 import { avisarCambioTym, CAMBIO_TYM, sincronizarTableroTym } from './tablero';
 import { colorIncidencias, DialogoTym, FechasEtapa, NombreEtapa, ResumenIncidencias, TextoTym } from './PresentacionTym';
 import CamposEtapaTym, { CamposIncidencia, type BorradorEtapa } from './CamposEtapaTym';
-import { errorEtapa, fechaLocal, htmlDeTexto, incidenciaCompleta, inicioEtapa, sanearNombre, textoDeHtml } from './etapas';
+import { ErrorOperacionTym, errorEtapa, fechaLocal, htmlDeTexto, incidenciaCompleta, inicioEtapa, sanearNombre, textoDeHtml } from './etapas';
 import KanbanTym from './KanbanTym';
 import SeguimientoTym from './SeguimientoTym';
 import ReporteCorreoTym from './ReporteCorreoTym';
 import CierreEtapaTym, { EvidenciaCierre } from './CierreEtapaTym';
 import HistoricoTym from './HistoricoTym';
+import EliminarTym from './EliminarTym';
+import { esVisible, estructuraVisible, impedimentoActividad, impedimentoEntregable, validarJerarquia } from './visibilidad';
 
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'No se pudo acceder al almacenamiento de este navegador.';
 
@@ -66,6 +68,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   });
   const [entregables, setEntregables] = useState(inicial.entregables);
   const [errorGuardado, setErrorGuardado] = useState(inicial.error);
+  const [errorOperacion, setErrorOperacion] = useState('');
   const [guardado, setGuardado] = useState(false);
   const [pendiente, setPendiente] = useState<PlanTym | null>(null);
   const [pendienteKanban, setPendienteKanban] = useState(false);
@@ -74,21 +77,22 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     tipo: 'entregable' | 'actividad' | 'etapa'; entId?: string; actId?: string;
     nombre: string; estado: string; responsableId: string; peso: number; descripcion?: string; alerta?: string;
   } | null>(null);
-  const vacioEtapa = (): BorradorEtapa => ({ nombreHtml: htmlDeTexto('Nueva etapa'), inicio: fechaLocal(), fin: '', estado: '', alerta: '', tipoIncidencia: '', justificacionCierreHtml: '' });
+  const vacioEtapa = (): BorradorEtapa => ({ nombreHtml: htmlDeTexto('Nueva etapa'), inicio: fechaLocal(), fin: '', estado: 'backlog', alerta: '', tipoIncidencia: '', justificacionCierreHtml: '' });
   const [camposEtapa, setCamposEtapa] = useState<BorradorEtapa>(vacioEtapa);
   const [revision, setRevision] = useState<{ entId: string; actId: string; etapa: EtapaTym; alerta: string; tipoIncidencia: string } | null>(null);
   const [errorRevision, setErrorRevision] = useState('');
   const [cierre, setCierre] = useState<{ entId: string; actId: string; etapa: EtapaTym } | null>(null);
   const [edicion, setEdicion] = useState<{
-    tipo: 'entregable' | 'actividad' | 'etapa' | 'notas' | 'eliminar';
+    tipo: 'entregable' | 'actividad' | 'etapa' | 'notas';
     entId: string; actId?: string; etapaId?: string; etiqueta: string;
     nombre: string; descripcion: string; notas: string; alerta: string; peso: number;
   } | null>(null);
+  const [eliminacion, setEliminacion] = useState<{ entId: string; actId?: string; etapaId?: string; tipo: 'entregable' | 'actividad' | 'etapa'; nombre: string } | null>(null);
   const [errorEdicion, setErrorEdicion] = useState('');
   const [errorCreacion, setErrorCreacion] = useState('');
   const planActual = pendiente ?? plan;
   useEffect(() => { onPendiente((!!errorGuardado && !inicial.error) || pendienteKanban); }, [errorGuardado, inicial.error, onPendiente, pendienteKanban]);
-  useEffect(() => { setAbierta(null); setCreacion(null); setEdicion(null); setRevision(null); setCierre(null); }, [personaId, pestana, bloqueado]);
+  useEffect(() => { setAbierta(null); setCreacion(null); setEdicion(null); setRevision(null); setCierre(null); setEliminacion(null); setErrorOperacion(''); }, [personaId, pestana, bloqueado]);
   useEffect(() => {
     function actualizar() {
       if (pendiente || errorGuardado) return;
@@ -108,19 +112,23 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   const visibles = filtrarEntregables(entregables, personaId);
   const persona = equipo.find(u => u.id === personaId);
   const lider = esLiderTym(usuario, plan.projectId);
+  const disponibles = estructuraVisible(entregables);
+  const disponible = (nodo: { id?: string }) => disponibles.some(e => e.id === nodo.id
+    || e.activities.some(a => a.id === nodo.id || a.etapas?.some(et => et.id === nodo.id)));
   const etapaCerrada = (nodo: { id?: string; responsableId?: string }) => entregables.some(e => e.activities.some(a =>
     a.etapas?.some(et => et.id === nodo.id && et.estado === 'done')));
   const editable = (nodo: { id?: string; responsableId?: string }) =>
-    !etapaCerrada(nodo) && !bloqueado && !soloLectura && !inicial.error && !!persona && nodo.responsableId === personaId
+    disponible(nodo) && !etapaCerrada(nodo) && !bloqueado && !soloLectura && !inicial.error && !!persona && nodo.responsableId === personaId
     && (!personal || nodo.responsableId === usuario.id);
   const puedeCrear = !bloqueado && !soloLectura && !inicial.error && !!persona && (!personal || personaId === usuario.id);
   const sinAsignar = (nodo: { responsableId?: string }) => !equipo.some(u => u.id === nodo.responsableId);
   const puedeAsignar = (nodo: { id?: string; responsableId?: string }) =>
-    !etapaCerrada(nodo) && !bloqueado && !soloLectura && !inicial.error && (lider || editable(nodo) || (!personal && panorama && sinAsignar(nodo)));
+    disponible(nodo) && !etapaCerrada(nodo) && !bloqueado && !soloLectura && !inicial.error && (lider || editable(nodo) || (!personal && panorama && sinAsignar(nodo)));
 
   function aplicar(siguiente: EntregableTym[], seguimiento = planActual): boolean {
     if (inicial.error || bloqueado) return false;
     const tareas = seguimiento.tareas.map(t => {
+      if (!disponibles.some(e => e.activities.some(a => a.id === t.id))) return t;
       const ent = siguiente.find(e => e.activities.some(a => a.id === t.id));
       const act = ent?.activities.find(a => a.id === t.id);
       if (!ent || !act) return t;
@@ -135,10 +143,18 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       };
     });
     const nuevoPlan = { ...seguimiento, tareas };
+    try {
+      const canonico = leerPlan(plan.projectId);
+      validarJerarquia(leerEstructura(canonico).entregables, siguiente, nuevoPlan, canonico);
+    } catch (error) {
+      setErrorOperacion(mensajeError(error));
+      return false;
+    }
+    setErrorOperacion('');
     setEntregables(siguiente);
     setPendiente(nuevoPlan);
     try {
-      const guardadas = guardarEstructura(plan.projectId, siguiente);
+      const guardadas = guardarEstructura(plan.projectId, siguiente, nuevoPlan);
       setEntregables(guardadas);
       if (JSON.stringify(nuevoPlan) !== JSON.stringify(plan)) onGuardarPlan(nuevoPlan);
       sincronizarTableroTym(nuevoPlan, guardadas);
@@ -148,6 +164,12 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       avisarCambioTym();
       return true;
     } catch (error) {
+      if (error instanceof ErrorOperacionTym) {
+        setEntregables(entregables);
+        setPendiente(null);
+        setErrorOperacion(error.message);
+        return false;
+      }
       setErrorGuardado(mensajeError(error));
       setGuardado(false);
       return false;
@@ -175,13 +197,13 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   function agregarEntregable() {
     if (!puedeCrear || pendiente) return;
     setErrorCreacion('');
-    setCreacion({ tipo: 'entregable', nombre: 'Nuevo entregable', estado: '', responsableId: personaId!, peso: 0 });
+    setCreacion({ tipo: 'entregable', nombre: 'Nuevo entregable', estado: 'backlog', responsableId: personaId!, peso: 0 });
   }
 
   function agregarActividad(entId: string) {
     if (!puedeCrear || pendiente || !visibles.some(e => e.id === entId)) return;
     setErrorCreacion('');
-    setCreacion({ tipo: 'actividad', entId, nombre: 'Nueva actividad', estado: '', responsableId: personaId!, peso: 0 });
+    setCreacion({ tipo: 'actividad', entId, nombre: 'Nueva actividad', estado: 'backlog', responsableId: personaId!, peso: 0 });
   }
 
   function agregarEtapa(entId: string, actId: string) {
@@ -189,8 +211,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     const act = entregables.find(e => e.id === entId)!.activities.find(a => a.id === actId)!;
     setErrorCreacion('');
     setCamposEtapa(vacioEtapa());
-    setCreacion({ tipo: 'etapa', entId, actId, nombre: 'Nueva etapa', estado: '', responsableId: personaId!,
-      peso: Math.max(0, 100 - (act.etapas ?? []).reduce((s, et) => s + et.peso, 0)) });
+    setCreacion({ tipo: 'etapa', entId, actId, nombre: 'Nueva etapa', estado: 'backlog', responsableId: personaId!,
+      peso: Math.max(0, 100 - (act.etapas ?? []).filter(esVisible).reduce((s, et) => s + et.peso, 0)) });
   }
 
   function crearElemento(ev: React.FormEvent) {
@@ -204,7 +226,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       return;
     }
     const id = nuevoId();
-    const comun = { id, label: creacion.nombre.trim(), responsableId: asignado.id };
+    const comun = { id, label: creacion.nombre.trim(), responsableId: asignado.id, visible: true };
     let exito: boolean;
     if (creacion.tipo === 'entregable') {
       exito = aplicar([...entregables, { ...comun, estado: estadoCreacion, activities: [],
@@ -262,7 +284,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       const error = errorEtapa(etapaConCampos({ ...etapa, peso: edicion.peso }));
       if (error) { setErrorEdicion(error); return; }
     }
-    if (!['notas', 'eliminar'].includes(edicion.tipo) && (!edicion.nombre.trim()
+    if (edicion.tipo !== 'notas' && (!edicion.nombre.trim()
       || (edicion.tipo === 'etapa' && (!Number.isInteger(edicion.peso) || edicion.peso < 0 || edicion.peso > 100)))) {
       setErrorEdicion('Escribe un nombre y un peso entero entre 0 y 100.'); return;
     }
@@ -273,17 +295,42 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       return { ...e, activities: e.activities.map(a => {
         if (a.id !== edicion.actId) return a;
         if (edicion.tipo === 'actividad') return { ...a, label: edicion.nombre.trim() };
-        return { ...a, etapas: edicion.tipo === 'eliminar'
-          ? (a.etapas ?? []).filter(et => et.id !== edicion.etapaId)
-          : (a.etapas ?? []).map(et => et.id === edicion.etapaId
+        return { ...a, etapas: (a.etapas ?? []).map(et => et.id === edicion.etapaId
             ? etapaConCampos({ ...et, peso: edicion.peso }) : et) };
       }) };
     });
     if (aplicar(siguientes)) setEdicion(null);
   }
 
+  function pedirEliminacion(entId: string, actId?: string, etapaId?: string) {
+    const ent = entregables.find(e => e.id === entId);
+    const act = ent?.activities.find(a => a.id === actId);
+    const nodo = etapaId ? act?.etapas?.find(et => et.id === etapaId) : actId ? act : ent;
+    if (!nodo || !editable(nodo) || pendiente) return;
+    setErrorOperacion('');
+    setEliminacion({ entId, actId, etapaId, nombre: nodo.label, tipo: etapaId ? 'etapa' : actId ? 'actividad' : 'entregable' });
+  }
+
+  const entEliminar = entregables.find(e => e.id === eliminacion?.entId);
+  const actEliminar = entEliminar?.activities.find(a => a.id === eliminacion?.actId);
+  const impedimentoEliminar = !eliminacion ? '' : eliminacion.tipo === 'actividad' && actEliminar
+    ? impedimentoActividad(actEliminar) : eliminacion.tipo === 'entregable' && entEliminar
+      ? impedimentoEntregable(entEliminar, planActual) : '';
+
+  function eliminarElemento() {
+    if (!eliminacion || pendiente || impedimentoEliminar) return;
+    const nodo = eliminacion.etapaId ? actEliminar?.etapas?.find(et => et.id === eliminacion.etapaId)
+      : eliminacion.actId ? actEliminar : entEliminar;
+    if (!nodo || !editable(nodo)) { setErrorOperacion('El elemento ya no está disponible para eliminar.'); return; }
+    const siguientes = entregables.map(e => e.id !== eliminacion.entId ? e : eliminacion.tipo === 'entregable'
+      ? { ...e, visible: false } : { ...e, activities: e.activities.map(a => a.id !== eliminacion.actId ? a
+        : eliminacion.tipo === 'actividad' ? { ...a, visible: false }
+          : { ...a, etapas: a.etapas?.map(et => et.id === eliminacion.etapaId ? { ...et, visible: false } : et) }) });
+    if (aplicar(siguientes)) setEliminacion(null);
+  }
+
   function reintentar() {
-    if (aplicar(entregables)) { setCreacion(null); setEdicion(null); setRevision(null); setCierre(null); }
+    if (aplicar(entregables)) { setCreacion(null); setEdicion(null); setRevision(null); setCierre(null); setEliminacion(null); }
   }
 
   function etapaConCampos(etapa: EtapaTym): EtapaTym {
@@ -306,7 +353,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     cambiarActividad(entId, actId, a => ({ ...a, etapas: a.etapas?.map(et => et.id === etapa.id ? { ...et, estado } : et) }));
   }
 
-  function selectorEstado(nodo: { responsableId?: string }, valor: EstadoTarea, label: string, guardar: (estado: EstadoTarea) => void) {
+  function selectorEstado(nodo: { id?: string; responsableId?: string }, valor: EstadoTarea, label: string, guardar: (estado: EstadoTarea) => void) {
     if (!editable(nodo)) {
       const estado = estadoDe(valor);
       return <span style={{ ...badge, background: estado.fondo, color: estado.texto }}>{estado.label}</span>;
@@ -320,7 +367,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     </label>;
   }
 
-  function responsable(nodo: { responsableId?: string }, label: string, asignar: (id: string) => void) {
+  function responsable(nodo: { id?: string; responsableId?: string }, label: string, asignar: (id: string) => void) {
     const nombre = equipo.find(u => u.id === nodo.responsableId)?.name;
     if (!puedeAsignar(nodo)) return <span style={badge}>Responsable: {nombre ?? 'Sin asignar'}</span>;
     const opciones = personal ? equipo.filter(u => u.id === usuario.id) : equipo;
@@ -356,10 +403,9 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       : { ...planActual, tareas: [...planActual.tareas, tareaAbierta] };
     const siguiente = entregables.map(e => ({ ...e, activities: e.activities.map(a =>
       a.id === actAbierta.id ? { ...a, responsableId: id } : a) }));
-    aplicar(siguiente, conAvance(base, tareaAbierta.id, {
+    if (aplicar(siguiente, conAvance(base, tareaAbierta.id, {
       pct: cambios.pct, estado: cambios.estado, responsable: candidatos[0].name,
-    }, usuario.name, nota));
-    setAbierta(null);
+    }, usuario.name, nota))) setAbierta(null);
   }
 
   return (
@@ -398,6 +444,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         {!inicial.error && !soloLectura && <button type="button" onClick={reintentar} style={{ ...accion, marginLeft: 10 }}>Reintentar guardado</button>}
       </div>}
       {!errorGuardado && guardado && <p role="status" style={{ fontSize: 12, color: '#15803d' }}>Cambios guardados en este navegador.</p>}
+      {errorOperacion && <p role="alert" className="text-sm text-red-700">{errorOperacion}</p>}
       {!inicial.error && !soloLectura && <SeguimientoTym entregables={visibles} equipo={equipo} umbralDias={umbralDias}/>}
       {soloLectura ? !inicial.error && <HistoricoTym entregables={entregables} equipo={equipo} personaId={personaId}
         desde={desde} hasta={hasta} usuario={usuario} projectId={plan.projectId} umbralDias={umbralDias} plan={planActual}/>
@@ -442,6 +489,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
             <div className="ml-auto flex max-w-full flex-wrap gap-2">
               {editable(ent) && <button type="button" aria-label={`Editar entregable ${ei + 1}`} disabled={!!pendiente}
                 onClick={() => editar('entregable', ent.id, `entregable ${ei + 1}`)} style={accion}><Pencil size={13} aria-hidden="true"/>Editar</button>}
+              {editable(ent) && <button type="button" aria-label={`Eliminar entregable ${ei + 1}`} disabled={!!pendiente}
+                onClick={() => pedirEliminacion(ent.id)} style={{ ...accion, color: '#b91c1c' }}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>}
               {!soloLectura && <button type="button" aria-label={`Notas del entregable ${ei + 1}`}
                 onClick={() => editar('notas', ent.id, `entregable ${ei + 1}`)} style={accion}><MessageSquare size={13} aria-hidden="true"/>Notas</button>}
               {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarActividad(ent.id)} style={accion}><Plus size={13} aria-hidden="true"/> Agregar actividad</button>}
@@ -465,7 +514,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                 const tarea = planActual.tareas.find(t => t.id === act.id);
                 const etapasActividad = act.etapas ?? [];
                 const completa = entregables.find(e => e.id === ent.id)!.activities.find(a => a.id === act.id)!;
-                const total = (completa.etapas ?? []).reduce((s, et) => s + et.peso, 0);
+                const total = (completa.etapas ?? []).filter(esVisible).reduce((s, et) => s + et.peso, 0);
                 const correcto = total === 100;
                 return (
                   <section key={act.id} aria-label={`Actividad ${ei + 1}.${ai + 1}`}
@@ -491,6 +540,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                       <div className="ml-auto flex max-w-full flex-wrap gap-2">
                         {editable(act) && <button type="button" style={accion} disabled={!!pendiente}
                           aria-label={`Editar actividad ${ei + 1}.${ai + 1}`} onClick={() => editar('actividad', ent.id, `actividad ${ei + 1}.${ai + 1}`, act.id)}><Pencil size={13} aria-hidden="true"/>Editar</button>}
+                        {editable(act) && <button type="button" style={{ ...accion, color: '#b91c1c' }} disabled={!!pendiente}
+                          aria-label={`Eliminar actividad ${ei + 1}.${ai + 1}`} onClick={() => pedirEliminacion(ent.id, act.id)}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>}
                         {editable(act) && <button type="button" style={accion} disabled={!!pendiente} onClick={() => { if (editable(act)) setAbierta(act.id!); }} aria-label={`Actualizar avance de ${act.label}`}>Actualizar avance</button>}
                         {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarEtapa(ent.id, act.id!)} style={accion}><Plus size={12} aria-hidden="true"/> Agregar etapa</button>}
                       </div>
@@ -525,7 +576,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                                 <button type="button" style={accion} disabled={!!pendiente} aria-label={`Editar etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
                                   onClick={() => editar('etapa', ent.id, `etapa ${ei + 1}.${ai + 1}.${eti + 1}`, act.id, et.id)}><Pencil size={13} aria-hidden="true"/>Editar</button>
                                 <button type="button" style={{ ...accion, color: '#b91c1c' }} disabled={!!pendiente} aria-label={`Eliminar etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
-                                  onClick={() => editar('eliminar', ent.id, `etapa ${ei + 1}.${ai + 1}.${eti + 1}`, act.id, et.id)}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>
+                                  onClick={() => pedirEliminacion(ent.id, act.id, et.id)}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>
                               </div>}
                             </div>
                             <div className="mt-3 flex min-w-0 flex-wrap items-center gap-3">
@@ -577,7 +628,6 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
           {creacion.tipo !== 'etapa' && <label>Estado
             <select aria-label="Estado del nuevo elemento" required value={creacion.estado} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, estado: ev.target.value })} style={{ ...campo, width: '100%', marginTop: 6 }}>
-              <option value="">Selecciona un estado</option>
               {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
             </select>
           </label>}
@@ -600,12 +650,10 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
           </div>
         </form>
       </DialogoTym>}
-      {edicion && <DialogoTym titulo={`${edicion.tipo === 'notas' ? 'Notas del' : edicion.tipo === 'eliminar' ? 'Eliminar' : 'Editar'} ${edicion.etiqueta}`}
+      {edicion && <DialogoTym titulo={`${edicion.tipo === 'notas' ? 'Notas del' : 'Editar'} ${edicion.etiqueta}`}
         onCerrar={() => setEdicion(null)}>
         <form onSubmit={guardarEdicion} className="grid min-w-0 gap-4">
-          {edicion.tipo === 'eliminar' ? <p className="m-0 text-sm leading-relaxed [overflow-wrap:anywhere]">
-            ¿Eliminar la etapa <strong>{edicion.nombre}</strong>? Se eliminará su tarjeta vinculada del tablero, incluidos sus comentarios y enlaces. Los pesos de las otras etapas no se redistribuirán. Esta acción no se puede deshacer.
-          </p> : edicion.tipo === 'notas' ? (
+          {edicion.tipo === 'notas' ? (
             editable(entregables.find(e => e.id === edicion.entId) ?? {}) ? <label>Notas del entregable
               <textarea aria-label="Notas del entregable" rows={6} disabled={!!pendiente} value={edicion.notas}
                 onChange={ev => setEdicion({ ...edicion, notas: ev.target.value })}
@@ -640,13 +688,15 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
             <button type="button" style={accion} onClick={() => setEdicion(null)}>{edicion.tipo === 'notas' ? 'Cerrar' : 'Cancelar'}</button>
             {pendiente && errorGuardado && <button type="button" onClick={reintentar} style={accion}>Reintentar guardado</button>}
             {(edicion.tipo !== 'notas' || editable(entregables.find(e => e.id === edicion.entId) ?? {})) &&
-              <button type="submit" disabled={!!pendiente} style={{ ...accion,
-                ...(edicion.tipo === 'eliminar' ? { background: '#b91c1c', borderColor: '#b91c1c', color: '#fff' } : {}) }}>
-                {edicion.tipo === 'eliminar' ? 'Eliminar etapa' : 'Guardar cambios'}
+              <button type="submit" disabled={!!pendiente} style={accion}>
+                Guardar cambios
               </button>}
           </div>
         </form>
       </DialogoTym>}
+      {eliminacion && <EliminarTym tipo={eliminacion.tipo} nombre={eliminacion.nombre}
+        impedimento={impedimentoEliminar} error={errorOperacion || errorGuardado} pendiente={!!pendiente}
+        onCerrar={() => setEliminacion(null)} onConfirmar={eliminarElemento} onReintentar={reintentar}/>}
       {cierre && <CierreEtapaTym etapa={cierre.etapa} onCerrar={() => setCierre(null)} pendiente={!!pendiente}
         errorExterno={errorGuardado} onReintentar={reintentar} onConfirmar={justificacionCierreHtml => {
           if (!editable(cierre.etapa) || pendiente) { setErrorGuardado('La etapa ya no está disponible para finalizar.'); return false; }
@@ -674,6 +724,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         </form>
       </DialogoTym>}
       {tareaAbierta && actAbierta && <React.Fragment key={tareaAbierta.id}><PanelAvance plan={planActual} tarea={tareaAbierta}
+        impedimentoCierre={impedimentoActividad(actAbierta)} error={errorOperacion || errorGuardado}
         equipoPermitido={personal ? equipo.filter(u => u.id === usuario.id) : equipo}
         responsableId={actAbierta.responsableId} onGuardar={guardarAvance} onCerrar={() => setAbierta(null)}/></React.Fragment>}
     </section>

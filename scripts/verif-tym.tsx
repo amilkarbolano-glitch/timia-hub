@@ -140,9 +140,8 @@ async function click(label: string, scope: ParentNode = container, crearAutomati
   if (crearAutomaticamente && label.startsWith('Agregar ')) {
     const estado = container.querySelector<HTMLSelectElement>('select[aria-label="Estado del nuevo elemento"],select[aria-label="Estado de la etapa en formulario"]');
     if (estado) {
-      assert.equal(estado.value, '', 'El estado no se preselecciona');
-      assert.equal(container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')?.disabled, true);
-      await change(estado, 'backlog');
+      assert.equal(estado.value, 'backlog', 'Las altas preseleccionan Backlog');
+      assert.equal(container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')?.disabled, false);
       await act(async () => { container.querySelector('form')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); });
     }
   }
@@ -511,13 +510,14 @@ try {
   } finally { protoBorrado.setItem = guardarAntesBorrado; }
   await click('Reintentar guardado', container.querySelector('[role="dialog"]')!);
   assert.equal(container.querySelector('[role="dialog"]'), null);
-  assert.equal(stored().entregables.at(-1)!.activities[0].etapas!.length, 1);
-  assert.equal(adminStore.getKanbanTasks().some(t => t.tym?.nodoId === etapaExtra.id), false);
+  assert.equal(stored().entregables.at(-1)!.activities[0].etapas!.length, 2);
+  assert.equal(stored().entregables.at(-1)!.activities[0].etapas![1].visible, false);
+  assert.equal(adminStore.getKanbanTasks().find(t => t.tym?.nodoId === etapaExtra.id)?.tym?.visible, false);
   assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].peso, 100, 'No redistribuye pesos al eliminar');
   assert.equal(input('Peso de la etapa 4.1.1').value, '100');
   assert.deepEqual(Object.keys(stored()).sort(), ['entregables', 'projectId']);
-  assert.deepEqual(Object.keys(stored().entregables.at(-1)!).sort(), ['activities', 'descripcion', 'estado', 'id', 'label', 'notas', 'responsableId']);
-  assert.deepEqual(Object.keys(actNueva).sort(), ['etapas', 'id', 'label', 'responsableId']);
+  assert.deepEqual(Object.keys(stored().entregables.at(-1)!).sort(), ['activities', 'descripcion', 'estado', 'id', 'label', 'notas', 'responsableId', 'visible']);
+  assert.deepEqual(Object.keys(actNueva).sort(), ['etapas', 'id', 'label', 'responsableId', 'visible']);
   assert.equal(JSON.stringify(stored()).includes('startWeek'), false);
   assert.equal(JSON.stringify(stored()).includes('tareaId'), false);
   await click('Actualizar avance de Nueva actividad');

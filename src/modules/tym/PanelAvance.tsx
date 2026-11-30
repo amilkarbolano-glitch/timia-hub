@@ -14,11 +14,13 @@ interface Props {
   tarea: TareaTym;
   equipoPermitido?: AdminUser[];
   responsableId?: string;
+  impedimentoCierre?: string;
+  error?: string;
   onGuardar: (cambios: { pct: number; estado: EstadoTarea; responsable?: string; responsableId?: string }, nota: string) => void;
   onCerrar: () => void;
 }
 
-export default function PanelAvance({ plan, tarea, onGuardar, onCerrar, equipoPermitido, responsableId }: Props) {
+export default function PanelAvance({ plan, tarea, onGuardar, onCerrar, equipoPermitido, responsableId, impedimentoCierre = '', error = '' }: Props) {
   const [pct, setPct] = useState(tarea.pct);
   const [estado, setEstado] = useState<EstadoTarea>(tarea.estado);
   const [nota, setNota] = useState('');
@@ -108,10 +110,12 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar, equipoPe
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 11, justifyContent: 'flex-end' }}>
+                {estado === 'done' && impedimentoCierre && <p role="alert" className="w-full text-sm text-amber-900">{impedimentoCierre}</p>}
+                {error && <p role="alert" className="w-full text-sm text-red-700">{error}</p>}
                 <button onClick={onCerrar} style={{ minHeight: 44, padding: '0 18px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
                   Cancelar
                 </button>
-                <button disabled={!equipo.some(u => u.id === seleccion)} onClick={() => {
+                <button disabled={!equipo.some(u => u.id === seleccion) || (estado === 'done' && !!impedimentoCierre)} onClick={() => {
                   const responsable = equipo.find(u => u.id === seleccion);
                   if (responsable) onGuardar({ pct, estado, responsable: responsable.name, responsableId: responsable.id }, nota);
                 }} style={{
