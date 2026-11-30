@@ -10,6 +10,7 @@ import { CamposIncidencia } from './CamposEtapaTym';
 import { ErrorOperacionTym, etapasConContexto, incidenciaCompleta } from './etapas';
 import CierreEtapaTym from './CierreEtapaTym';
 import DetalleTarjetaTym from './DetalleTarjetaTym';
+import { puedeOperarTym } from './permisosTym';
 
 type Incidencia = { alerta: string; tipoIncidencia: 'alerta' | 'bloqueante' };
 const boton = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50';
@@ -40,7 +41,6 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
   const visibles = tarjetas.filter(t => t.projectId === plan.projectId && t.tym?.tipo === 'etapa' && nodos.has(t.tym.nodoId));
   const seleccionada = visibles.find(t => t.id === detalle);
   const puedeMover = (t: KanbanTask) => !bloqueado && !pendiente && puedeMoverTym(usuario, t)
-    && (!personal || t.assigneeIds.includes(usuario.id))
     && (!personaId || t.assigneeIds.includes(personaId));
 
   function guardar(tarjeta: KanbanTask, incidencia?: Incidencia, cierreHtml?: string) {
@@ -57,8 +57,17 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
   function mover(tarjeta: KanbanTask, estado: EstadoTarea) {
     if (!puedeMover(tarjeta) || estado === tarjeta.status) return;
     setError('');
-    if (estado === 'done') { setCierre({ ...tarjeta, status: estado }); return; }
+    const responsableId = tarjeta.assigneeIds[0];
+    if (estado === 'done') {
+      if (!puedeOperarTym(usuario, plan.projectId, responsableId, 'tym.complete_own', 'tym.complete_any')) {
+        setError('No tienes permiso para finalizar esta etapa T&M.'); return;
+      }
+      setCierre({ ...tarjeta, status: estado }); return;
+    }
     if (tarjeta.tym?.tipo === 'etapa' && estado === 'review') {
+      if (!puedeOperarTym(usuario, plan.projectId, responsableId, 'tym.incidents.manage_own', 'tym.incidents.manage_any')) {
+        setError('No tienes permiso para gestionar alertas o bloqueantes.'); return;
+      }
       const etapa = nodos.get(tarjeta.tym.nodoId)?.etapa;
       setRevision({ tarjeta: { ...tarjeta, status: estado }, alerta: etapa?.alerta ?? '', tipoIncidencia: etapa?.tipoIncidencia ?? '' });
     } else guardar({ ...tarjeta, status: estado });

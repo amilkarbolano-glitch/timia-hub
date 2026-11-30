@@ -1,12 +1,12 @@
 import { adminStore, type AdminProject } from '../../lib/adminStore';
 import { esObjeto } from '../../lib/planStructure';
-import { effectiveRole } from '../../lib/permissions';
 import { leerEstructura, normalizarPlan } from './almacen';
 import { ESTADOS, planVacio, type PlanTym } from './tipos';
 import {
   consultaAmpliadaTym, developersDelProyecto, estructuraConResponsables,
   filtrarEntregables, proyectosDashboardTym, type UsuarioTym,
 } from './responsables';
+import { puedeAsignarTym } from './permisosTym';
 
 export interface ResumenTym {
   proyecto: AdminProject;
@@ -49,7 +49,7 @@ export function resumenesDashboardTym(user: UsuarioTym, projectId = '', develope
       proyecto, alcance, entregables: 0, actividades: 0, etapas: 0, contenedores: 0,
       sinSeguimiento: 0, estados: {}, ultimoMovimiento: null,
       lideres: adminStore.getUsers().filter(u => u.active && u.projectIds.includes(proyecto.id)
-        && effectiveRole(u, proyecto.id) === 'tech_lead').map(u => u.name),
+        && puedeAsignarTym(u, proyecto.id)).map(u => u.name),
     };
     try {
       const plan = planValidado(proyecto.id);

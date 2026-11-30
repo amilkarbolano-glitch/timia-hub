@@ -14,12 +14,15 @@ interface Props {
   tarea: TareaTym;
   equipoPermitido?: AdminUser[];
   responsableId?: string;
+  puedeReasignar?: boolean;
   error?: string;
   onGuardar: (cambios: { pct: number; estado: EstadoTarea; responsable?: string; responsableId?: string }, nota: string) => void;
   onCerrar: () => void;
 }
 
-export default function PanelAvance({ plan, tarea, onGuardar, onCerrar, equipoPermitido, responsableId, error = '' }: Props) {
+export default function PanelAvance({
+  plan, tarea, onGuardar, onCerrar, equipoPermitido, responsableId, puedeReasignar = true, error = '',
+}: Props) {
   const [pct, setPct] = useState(tarea.pct);
   const [nota, setNota] = useState('');
 
@@ -93,11 +96,19 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar, equipoPe
                   }}>{estadoDe(tarea.estado).label}</span>
                 </div>
                 <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-                  <label htmlFor="tym-resp2" style={etiqueta}>Responsable</label>
-                  <select id="tym-resp2" value={seleccion} onChange={e => { if (equipo.some(u => u.id === e.target.value)) setSeleccion(e.target.value); }} style={campo}>
-                    {!equipo.some(u => u.id === seleccion) && <option value="">Selecciona un developer</option>}
-                    {equipo.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                  </select>
+                  {puedeReasignar ? <>
+                    <label htmlFor="tym-resp2" style={etiqueta}>Responsable</label>
+                    <select id="tym-resp2" value={seleccion} onChange={e => { if (equipo.some(u => u.id === e.target.value)) setSeleccion(e.target.value); }} style={campo}>
+                      {!equipo.some(u => u.id === seleccion) && <option value="">Selecciona un integrante T&M</option>}
+                      {equipo.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                    </select>
+                  </> : <>
+                    <span style={etiqueta}>Responsable</span>
+                    <span aria-label="Responsable actual de la actividad" style={{
+                      display: 'inline-flex', minHeight: 44, alignItems: 'center', borderRadius: 999, padding: '0 14px',
+                      border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 13, fontWeight: 600,
+                    }}>{equipo.find(u => u.id === seleccion)?.name ?? tarea.responsable ?? 'Sin asignar'}</span>
+                  </>}
                 </div>
               </div>
 

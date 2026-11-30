@@ -177,14 +177,23 @@ try {
   await click('Tareas Activas');
   assert.equal(container.querySelector('[aria-label="Eliminar actividad 1.1"]'), null, 'No muestra eliminar si hay etapas pendientes');
   assert.equal(container.querySelector('[aria-label="Finalizar de la actividad 1.1"]'), null, 'No muestra finalizar si hay etapas pendientes');
+  assert.equal(container.querySelector('select[aria-label^="Responsable "]'), null, 'Developer no reasigna desde la jerarquía');
   await click('Actualizar avance de Actividad');
   assert.equal(container.querySelector('[aria-label="Estado actual de la actividad"]')?.textContent, 'En Progreso');
   assert.equal(container.querySelector('#tym-estado'), null, 'Actualizar avance no cambia el estado derivado');
+  assert.equal(container.querySelector('#tym-resp2'), null, 'Developer no selecciona responsable al actualizar avance');
+  assert.equal(container.querySelector('[aria-label="Responsable actual de la actividad"]')?.textContent, 'ana');
   await click('Cancelar');
   await click('Eliminar etapa 1.1.1');
   const antes = snapshot();
   assert.ok(container.querySelector('[role="dialog"]')?.textContent?.includes('¿Quieres eliminar Pendiente?'));
   assert.ok(!container.querySelector('[role="dialog"]')?.textContent?.includes('reportes'));
+  const confirmarEliminar = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+    .find(b => b.textContent?.trim() === 'Eliminar etapa')!;
+  assert.ok(confirmarEliminar.classList.contains('bg-red-700'));
+  assert.ok(confirmarEliminar.classList.contains('text-white'));
+  assert.equal(confirmarEliminar.classList.contains('bg-white'), false, 'La variante destructiva no mezcla fondo blanco');
+  assert.equal(confirmarEliminar.classList.contains('text-slate-700'), false, 'La variante destructiva no mezcla texto oscuro');
   await click('Cancelar');
   assert.equal(snapshot(), antes);
   await click('Eliminar etapa 1.1.1');

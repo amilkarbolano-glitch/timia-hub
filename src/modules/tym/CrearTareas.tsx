@@ -8,12 +8,13 @@ import { PasosTym, ChipTym } from './PasosTym';
 import { leerEstructura, guardarEstructura, leerPlan, guardarPlan, nuevaTarea } from './almacen';
 import { ESTADOS, esEstado, estadoDe, planVacio, type EntregableTym, type PlanTym, type TareaTym } from './tipos';
 import { useAuth } from '../../contexts/AuthContext';
-import { canInProject, effectiveRole } from '../../lib/permissions';
+import { hasPermission } from '../../lib/permissions';
 import { accesoTym, developersDelProyecto } from './responsables';
 import { avisarCambioTym, reconciliarProyectoTym } from './tablero';
 import EliminarTym from './EliminarTym';
 import { esVisible, estructuraVisible, impedimentoActividad, normalizarEstadosPadres } from './visibilidad';
 import { ErrorOperacionTym } from './etapas';
+import { puedeTym } from './permisosTym';
 
 const SIN_BLOQUE = 'General';
 
@@ -25,8 +26,12 @@ interface Props {
 
 export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
   const { user, isLoading } = useAuth();
-  const autorizado = accesoTym(user, projectId) && effectiveRole(user, projectId) !== 'developer'
-    && canInProject(user, 'tasks.manage', projectId);
+  const puedeCrearCualquiera = puedeTym(user, projectId, 'tym.items.create_any');
+  const puedeCrearPropio = puedeTym(user, projectId, 'tym.items.create_own');
+  const autorizado = !!user && accesoTym(user, projectId)
+    && hasPermission(user.role, 'projects.create')
+    && puedeTym(user, projectId, 'tym.projects.create')
+    && (puedeCrearPropio || puedeCrearCualquiera);
   const proyecto = useMemo(() => adminStore.getProjects().find(p => p.id === projectId), [projectId]);
   const equipo = useMemo(
     () => developersDelProyecto(projectId),
@@ -100,12 +105,13 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
 
   function agregar() {
     if (pendiente) return;
-    if (!autorizado || (responsable && !equipo.some(u => u.name === responsable))) return;
+    const responsableEfectivo = puedeCrearCualquiera ? responsable : equipo.find(u => u.id === user?.id)?.name ?? '';
+    if (!autorizado || (responsableEfectivo && !equipo.some(u => u.name === responsableEfectivo))) return;
     const texto = nombre.trim();
     if (!texto || !esEstado(estado) || (creaBloque && !esEstado(estadoBloque))) {
       setErrorGuardado('Completa el nombre y selecciona el estado de la tarea y del nuevo bloque.'); return;
     }
-    const t = nuevaTarea(texto, destino, responsable || undefined, estado);
+    const t = nuevaTarea(texto, destino, responsableEfectivo || undefined, estado);
     if (!aplicar({
       ...plan,
       bloques: plan.bloques.includes(destino) ? plan.bloques : [...plan.bloques, destino],
@@ -167,11 +173,15 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
               placeholder="Ej: Atención de incidencias en producción"
               style={{ ...campo, marginBottom: 14 }}/>
 
-            <label htmlFor="tym-resp" style={etiqueta}>Responsable</label>
-            <select id="tym-resp" value={responsable} onChange={e => setResponsable(e.target.value)} style={{ ...campo, marginBottom: 14 }}>
-              <option value="">Sin asignar</option>
-              {equipo.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
-            </select>
+            {puedeCrearCualquiera ? <>
+              <label htmlFor="tym-resp" style={etiqueta}>Responsable</label>
+              <select id="tym-resp" value={responsable} onChange={e => setResponsable(e.target.value)} style={{ ...campo, marginBottom: 14 }}>
+                <option value="">Sin asignar</option>
+                {equipo.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
+              </select>
+            </> : <p style={{ margin: '0 0 14px', fontSize: 12, color: '#64748b' }}>
+              <strong>Responsable:</strong> {user?.name}
+            </p>}
 
             <label htmlFor="tym-estado-nueva" style={etiqueta}>Estado</label>
             <select id="tym-estado-nueva" required value={estado} onChange={e => setEstado(e.target.value)} style={{ ...campo, marginBottom: 14 }}>

@@ -185,8 +185,9 @@ etapas. No se redistribuyen pesos; si los restantes no suman 100%, se conserva
 la advertencia de distribución.
 
 Todos los formularios de alta preseleccionan **Backlog**, sin una opción vacía
-de estado. Un developer queda autoasignado y no necesita seleccionar Responsable;
-los perfiles de gestión conservan el selector. Editar conserva el estado actual.
+de estado. Un developer queda autoasignado y ve el responsable como dato fijo
+en altas, jerarquía y actualización de avance; nunca necesita un selector.
+Los perfiles de gestión conservan la reasignación. Editar conserva el estado actual.
 Comprobaciones enfocadas: `npm run verif:tym-visible` y
 `npm run verif:tym-detalle`.
 
@@ -268,30 +269,46 @@ datos remotos. No modifica `public/db.json` ni se comparte entre dispositivos.
 Los fallos de lectura o guardado se muestran en pantalla; los datos inválidos no
 se sobrescriben automáticamente.
 
-El alcance depende del **rol efectivo en el proyecto**, incluidas las asignaciones
-de Gestionar equipo:
+El alcance depende de los **permisos del rol efectivo en el proyecto**, incluidas
+las asignaciones de Gestionar equipo:
 
-- **Developer:** por defecto ve y edita solo sus elementos. Los contenedores ajenos necesarios
-  para llegar a sus actividades o etapas se muestran como contexto no editable.
-  En altas se autoasigna sin mostrar un selector de responsable.
-- **Consulta ampliada:** quienes tengan `tym.developers.view_all` disponen de **Visualizar trabajo de**, con los developers
-  activos asociados al proyecto. Seleccionar una persona permite editar lo suyo y
-  asignar cada nivel a otro developer del mismo proyecto si su rol operativo es
-  de gestión. Para un developer este permiso solo amplía la consulta: vuelve a
-  **Mi trabajo** para editar, sin edición ni reasignación de trabajo ajeno.
-- **Panorama General** (inicial para otros roles): muestra todas las ramas una sola
-  vez, sin edición de estructura o avance. Solo permite asignar los elementos
-  **Sin asignar** desde Tareas Activas para gestores. El **LT efectivo del proyecto**
-  puede cambiar responsables de los tres niveles, incluso ya asignados, desde
-  cualquier alcance visible de Tareas Activas, incluido Panorama General.
-  Esta excepción no permite renombrar estructura ajena ni actualizar avances desde
-  Panorama General. Reporte Histórico nunca permite editar o reasignar.
+- **Participante T&M:** con `tym.work.participate` puede ser responsable. Los
+  permisos `*_own` limitan las acciones a sus elementos y muestran los
+  contenedores ajenos necesarios como contexto.
+- **Consulta ampliada:** `tym.work.view_all` habilita **Visualizar trabajo de**
+  y Panorama General con todos los integrantes T&M activos. Consultar a todos no
+  concede edición; cada acción sigue validando su permiso `own` o `any`.
+- **Panorama General:** muestra todas las ramas una sola vez, sin edición de
+  estructura o avance. `tym.assign` permite cambiar responsables incluso ya
+  asignados. Reporte Histórico nunca permite editar o reasignar.
 
-Los elementos nuevos se preasignan al developer de la vista actual y comienzan
+Los elementos nuevos se preasignan al integrante de la vista actual y comienzan
 en Backlog; se puede elegir otro estado antes de crearlos. Cancelar no guarda nada. Un responsable
 distinto en una etapa no cambia el de su actividad ni concede acceso a su avance.
 Los contadores incluyen los contenedores visibles de contexto. La suma de pesos
 corresponde a todas las etapas de la actividad, aunque el filtro oculte algunas.
+
+### Permisos T&M configurables
+
+Las capacidades T&M se resuelven desde la matriz de **Roles y Permisos**, no
+desde nombres fijos como developer o líder técnico. `tym.access` es la puerta
+obligatoria: sin ella no aparece **Planeación → Dashboard T&M** y las URLs
+directas al Dashboard, proyecto abierto o alta inicial muestran **Sin acceso**.
+
+La matriz separa consulta, Dashboard, participación como responsable, Panorama
+General, Kanban, Histórico, correo, creación, edición, borrado lógico, avance,
+estado, incidencias, finalización, reasignación y documentación. Las operaciones
+mutables tienen alcance `own` (propio) y `any` (cualquier integrante); `any`
+incluye lo propio. `tym.work.participate` determina quién aparece como
+responsable asignable, permitiendo perfiles personalizados como QA o Analista.
+Un rol de coordinación puede recibir seguimiento global y `tym.assign` sin
+tener que llamarse `tech_lead`.
+
+Esta fase aplica el catálogo en el frontend. En modo API, las escrituras siguen
+requiriendo además los permisos genéricos que protege el servidor
+(`plan.edit_progress` y los `tasks.*` correspondientes); Roles y Permisos muestra
+esa compatibilidad. La protección frente a llamadas directas y la persistencia
+de la estructura T&M en servidor quedan para la fase de backend.
 Las asignaciones antiguas por nombre se reconocen solo si identifican de forma
 inequívoca a un developer del proyecto; los demás elementos quedan Sin asignar.
 

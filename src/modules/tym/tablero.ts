@@ -1,11 +1,11 @@
 import { adminStore, type KanbanTask } from '../../lib/adminStore';
-import { canInProject, effectiveRole } from '../../lib/permissions';
 import { esObjeto, leerConfiguraciones } from '../../lib/planStructure';
 import { guardarEstructura, guardarPlan, leerEstructura, leerPlan } from './almacen';
-import { accesoTym, consultaAmpliadaTym, developersDelProyecto, estructuraConResponsables, type UsuarioTym } from './responsables';
+import { accesoTym, developersDelProyecto, estructuraConResponsables, type UsuarioTym } from './responsables';
 import { esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
 import { ErrorOperacionTym, incidenciaCompleta, sanearNombre } from './etapas';
 import { esVisible, normalizarEstadosPadres } from './visibilidad';
+import { cumplePermisoApiTym, puedeOperarTym } from './permisosTym';
 
 export const CAMBIO_TYM = 'timia-tym-change';
 export const TIPOS_TYM = { entregable: 'Entregable', actividad: 'Actividad', etapa: 'Etapa' } as const;
@@ -134,10 +134,11 @@ export function puedeMoverTym(usuario: UsuarioTym | null, tarjeta: KanbanTask): 
   if (tarjeta.tym?.tipo !== 'etapa') return false;
   if (tarjeta.tym?.tipo === 'etapa' && tarjeta.status === 'done') return false;
   if (!usuario || !tarjeta.projectId || !accesoTym(usuario, tarjeta.projectId)
-    || !canInProject(usuario, 'tasks.update_status', tarjeta.projectId)) return false;
+    || !cumplePermisoApiTym(usuario, tarjeta.projectId, 'tasks.update_status')) return false;
   const propietario = tarjeta.assigneeIds[0];
-  return !!propietario && (propietario === usuario.id
-    || (effectiveRole(usuario, tarjeta.projectId) !== 'developer' && consultaAmpliadaTym(usuario, tarjeta.projectId)));
+  return !!propietario && puedeOperarTym(
+    usuario, tarjeta.projectId, propietario, 'tym.status.update_own', 'tym.status.update_any',
+  );
 }
 
 /** Solo el estado y la documentacion se editan desde una tarjeta vinculada. */
@@ -148,12 +149,6 @@ export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
   const anterior = leerTarjetas().find(t => t.id === tarjeta.id);
   if (!anterior) throw new ErrorOperacionTym('La tarjeta ya no existe. Actualiza el tablero.');
   const actual = { ...anterior, assigneeIds: nodo.responsableId ? [nodo.responsableId] : [] };
-  if (effectiveRole(usuario, plan.projectId) === 'developer' && nodo.responsableId !== usuario.id) {
-    throw new ErrorOperacionTym('Solo puedes actualizar tus propios elementos T&M.');
-  }
-  if (!consultaAmpliadaTym(usuario, plan.projectId) && nodo.responsableId !== usuario.id) {
-    throw new ErrorOperacionTym('Solo puedes consultar tu propio trabajo T&M.');
-  }
   if (!esEstado(tarjeta.status)) throw new ErrorOperacionTym('Selecciona un estado válido.');
   const cambiaEstado = tarjeta.status !== nodo.estado;
   const cambiaDocumentacion = JSON.stringify(tarjeta.comments) !== JSON.stringify(anterior.comments)
@@ -167,10 +162,18 @@ export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
     throw new ErrorOperacionTym('El estado operativo de actividades y entregables se calcula desde sus elementos asociados.');
   }
   if ((cambiaEstado || incidencia) && !puedeMoverTym(usuario, actual)) throw new ErrorOperacionTym('No tienes permiso para cambiar este estado T&M.');
+  if (cambiaEstado && tarjeta.status === 'done' && !puedeOperarTym(
+    usuario, plan.projectId, nodo.responsableId, 'tym.complete_own', 'tym.complete_any',
+  )) throw new ErrorOperacionTym('No tienes permiso para finalizar esta etapa T&M.');
+  if ((incidencia || (cambiaEstado && tarjeta.status === 'review')) && !puedeOperarTym(
+    usuario, plan.projectId, nodo.responsableId, 'tym.incidents.manage_own', 'tym.incidents.manage_any',
+  )) throw new ErrorOperacionTym('No tienes permiso para gestionar alertas o bloqueantes.');
   if (JSON.stringify(tarjeta.comments) !== JSON.stringify(anterior.comments)
-    && !canInProject(usuario, 'tasks.comment', plan.projectId)) throw new ErrorOperacionTym('No tienes permiso para comentar.');
+    && (!puedeOperarTym(usuario, plan.projectId, nodo.responsableId, 'tym.documentation.own', 'tym.documentation.any')
+      || !cumplePermisoApiTym(usuario, plan.projectId, 'tasks.comment'))) throw new ErrorOperacionTym('No tienes permiso para comentar.');
   if (JSON.stringify(tarjeta.links) !== JSON.stringify(anterior.links)
-    && !canInProject(usuario, 'tasks.link', plan.projectId)) throw new ErrorOperacionTym('No tienes permiso para adjuntar enlaces.');
+    && (!puedeOperarTym(usuario, plan.projectId, nodo.responsableId, 'tym.documentation.own', 'tym.documentation.any')
+      || !cumplePermisoApiTym(usuario, plan.projectId, 'tasks.link'))) throw new ErrorOperacionTym('No tienes permiso para adjuntar enlaces.');
   if (nodo.tipo === 'etapa' && tarjeta.status === 'review' && (cambiaEstado || incidencia)) {
     if (!incidencia || !incidenciaCompleta(incidencia)) throw new ErrorOperacionTym('En Revisión debes seleccionar Alerta o Bloqueante y escribir una justificación.');
   }

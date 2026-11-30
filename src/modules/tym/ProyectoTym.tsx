@@ -9,16 +9,17 @@ import { ChipTym } from './PasosTym';
 import { leerPlan, guardarPlan } from './almacen';
 import DetalleTym from './DetalleTym';
 import { planVacio, type PlanTym } from './tipos';
-import { effectiveRole } from '../../lib/permissions';
 import { accesoTym, developersDelProyecto, consultaAmpliadaTym, useCambiosTym } from './responsables';
 import { CAMBIO_TYM, reconciliarProyectoTym } from './tablero';
 import { configuracionSeguimiento } from './etapas';
+import { puedeVerTrabajoTym } from './permisosTym';
 
 export default function ProyectoTym({ projectId }: { projectId: string }) {
   const { user, isLoading } = useAuth();
   useCambiosTym();
   if (isLoading) return <p role="status">Cargando proyecto…</p>;
-  if (!accesoTym(user, projectId)) return <p role="alert">No tienes acceso a este proyecto abierto.</p>;
+  if (!accesoTym(user, projectId)) return <p role="alert">No tienes acceso a este proyecto T&amp;M.</p>;
+  if (!puedeVerTrabajoTym(user, projectId)) return <p role="alert">No tienes permiso para consultar este proyecto T&amp;M.</p>;
   return <React.Fragment key={`${projectId}:${user?.id}`}><ProyectoTymContenido projectId={projectId}/></React.Fragment>;
 }
 
@@ -58,9 +59,9 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
       window.removeEventListener('storage', actualizar);
     };
   }, [projectId]);
-  const personal = effectiveRole(user, projectId) === 'developer';
   const consultaAmpliada = consultaAmpliadaTym(user, projectId);
   const equipo = developersDelProyecto(projectId);
+  const personal = equipo.some(integrante => integrante.id === user?.id);
   const [seleccion, setSeleccion] = useState({ valor: '', habilitada: consultaAmpliada });
   useEffect(() => {
     setSeleccion(actual => actual.habilitada === consultaAmpliada ? actual : { valor: '', habilitada: consultaAmpliada });
@@ -104,7 +105,7 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
             {equipo.filter(u => !personal || u.id !== user!.id).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </label> : <p style={{ fontSize: 14, fontWeight: 600 }}>Mi trabajo · {user?.name}</p>}
-        {!equipo.length && <p role="status">No hay developers activos asociados a este proyecto. Asócialos desde Gestionar equipo.</p>}
+        {!equipo.length && <p role="status">No hay integrantes T&amp;M activos asociados a este proyecto. Asócialos desde Gestionar equipo y concede Participar como responsable T&amp;M.</p>}
         {errorSincronizacion && <p role="alert" style={{ color: '#b91c1c' }}>
           No se pudo cargar o sincronizar el proyecto: {errorSincronizacion}{' '}
           <button type="button" onClick={sincronizar}>Reintentar sincronización</button>

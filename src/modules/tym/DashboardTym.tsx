@@ -3,7 +3,6 @@ import { Activity, Briefcase, CheckSquare, Layers, Users } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import type { View } from '../../components/Layout';
 import { ESTADOS } from './tipos';
-import { effectiveRole } from '../../lib/permissions';
 import { resumenesDashboardTym } from './resumenDashboard';
 import { consultaAmpliadaTym, developersDelProyecto, proyectosDashboardTym, useCambiosTym } from './responsables';
 
@@ -28,7 +27,7 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
     .sort((a, b) => a.name.localeCompare(b.name));
   const developerActual = developerId === '__mio' ? '__mio'
     : developers.some(u => u.id === developerId) ? developerId
-    : developerId === '__inicial' && seleccionados.every(p => effectiveRole(user, p.id) === 'developer') ? '__mio' : '';
+    : developerId === '__inicial' && !consultables.length ? '__mio' : '';
   const firmaAlcance = consultables.map(p => p.id).sort().join('|');
   useEffect(() => { setDeveloperId('__inicial'); }, [firmaAlcance, user?.id]);
   useEffect(() => { setProyectoId(''); }, [user?.id]);
@@ -59,8 +58,8 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
           {proyectos.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </label>
-      {!!consultables.length && <label style={{ flex: '1 1 240px', minWidth: 0, fontSize: 12, color: '#475569' }}>Desarrollador
-        <select aria-label="Developer T&M" style={campo} value={developerActual} onChange={ev => setDeveloperId(ev.target.value)}>
+      {!!consultables.length && <label style={{ flex: '1 1 240px', minWidth: 0, fontSize: 12, color: '#475569' }}>Integrante
+        <select aria-label="Integrante T&M" style={campo} value={developerActual} onChange={ev => setDeveloperId(ev.target.value)}>
           <option value="">Panorama General</option>
           <option value="__mio">Mi trabajo</option>
           {developers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -69,7 +68,7 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
       {!consultables.length && <p style={{ alignSelf: 'center', margin: 0, color: '#0f766e', fontSize: 13 }}><strong>Mi trabajo</strong> · {user.name}</p>}
     </div>
     {!!consultables.length && !developers.length && <p role="status" style={{ fontSize: 12, color: '#64748b' }}>
-      No hay developers activos asociados a estos proyectos. Puedes revisar los elementos Sin asignar en Panorama General.
+      No hay integrantes T&amp;M activos asociados a estos proyectos. Puedes revisar los elementos Sin asignar en Panorama General.
     </p>}
     {consultables.length > 0 && consultables.length !== seleccionados.length && <p role="note" style={{ fontSize: 12, color: '#475569' }}>
       El filtro de desarrollador se aplica solo donde tienes permiso. Las demás tarjetas conservan «Mi trabajo».
@@ -87,7 +86,7 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
     <p style={{ fontSize: 12, color: '#64748b' }}>Los contadores incluyen solo elementos del alcance indicado, no contenedores ajenos de contexto.
       {incompleto && ' Resumen parcial: se excluyen los proyectos que no pudieron leerse.'}
     </p>
-    {!filas.length && <p role="status" style={tarjeta}>No hay proyectos para el developer seleccionado.</p>}
+    {!filas.length && <p role="status" style={tarjeta}>No hay proyectos para el integrante seleccionado.</p>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 16 }}>
       {filas.map(f => <article key={f.proyecto.id} aria-label={`Proyecto ${f.proyecto.name}`}
         style={{ ...tarjeta, borderTop: `4px solid ${f.proyecto.color || '#0d9488'}`, overflowWrap: 'anywhere' }}>
@@ -96,7 +95,7 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
           <span style={{ fontSize: 11, color: '#0f766e', background: '#f0fdfa', borderRadius: 10, padding: '4px 8px' }}>{f.alcance}</span>
         </div>
         <p style={{ fontSize: 12, color: '#64748b' }}>{f.proyecto.client || 'Sin cliente'} · {f.proyecto.id}</p>
-        <p style={{ fontSize: 12, color: '#475569' }}>Líder técnico: {f.lideres.join(', ') || 'Sin asignar'}</p>
+        <p style={{ fontSize: 12, color: '#475569' }}>Responsables de seguimiento: {f.lideres.join(', ') || 'Sin asignar'}</p>
         {f.error ? <p role="alert" style={{ color: '#b91c1c', fontSize: 13 }}>No se pudo cargar el resumen: {f.error}</p> : <>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 18px', fontSize: 13, color: '#334155', margin: '18px 0' }}>
             <span><strong>{f.entregables}</strong> entregables</span>

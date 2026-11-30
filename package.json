@@ -39,7 +39,8 @@
     "verif:tym-correo": "tsx scripts/verif-tym-correo.tsx",
     "verif:tym-cierre": "tsx scripts/verif-tym-cierre.tsx",
     "verif:tym-visible": "tsx scripts/verif-tym-visible.tsx",
-    "verif:tym-detalle": "tsx scripts/verif-tym-detalle.tsx"
+    "verif:tym-detalle": "tsx scripts/verif-tym-detalle.tsx",
+    "verif:tym-permisos": "tsx scripts/verif-tym-permisos.tsx"
   },
   "dependencies": {
     "@tiptap/core": "^3.35.1",

@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { adminStore, type KanbanTask } from '../../lib/adminStore';
 import { urlSegura } from '../../lib/markdownMini';
-import { canInProject, effectiveRole } from '../../lib/permissions';
 import { EvidenciaCierre } from './CierreEtapaTym';
 import { ErrorOperacionTym } from './etapas';
 import { DialogoTym, NombreEtapa } from './PresentacionTym';
-import { accesoTym, consultaAmpliadaTym, type UsuarioTym } from './responsables';
+import { accesoTym, type UsuarioTym } from './responsables';
 import { guardarDesdeTableroTym, TIPOS_TYM } from './tablero';
 import type { EtapaTym } from './tipos';
+import { cumplePermisoApiTym, puedeOperarTym } from './permisosTym';
 
 const boton = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50';
 const campo = 'w-full min-w-0 rounded-lg border border-slate-300 bg-white p-2 text-sm';
@@ -34,7 +34,7 @@ export interface DetalleTarjetaTymProps {
 }
 
 export default function DetalleTarjetaTym({
-  tarjeta, etapa, entregable, actividad, usuario, soloLectura = false, bloqueado = false, personal = false,
+  tarjeta, etapa, entregable, actividad, usuario, soloLectura = false, bloqueado = false,
   selectorEstado, onCerrar, onGuardar, error = '', pendiente = false, onReintentar, onPendiente, onGuardado,
 }: DetalleTarjetaTymProps) {
   const [comentario, setComentario] = useState('');
@@ -49,15 +49,17 @@ export default function DetalleTarjetaTym({
     return () => onPendiente?.(false);
   }, [reintento, onPendiente]);
 
-  const propietario = tarjeta.assigneeIds.includes(usuario.id);
+  const responsableId = tarjeta.assigneeIds[0];
   const editable = !soloLectura && !bloqueado && tarjeta.tym?.visible !== false
     && etapa?.visible !== false && tarjeta.status !== 'done' && etapa?.estado !== 'done'
-    && !!tarjeta.tym && !!tarjeta.projectId && accesoTym(usuario, tarjeta.projectId)
-    && (effectiveRole(usuario, tarjeta.projectId) !== 'developer' || propietario)
-    && (consultaAmpliadaTym(usuario, tarjeta.projectId) || propietario)
-    && (!personal || propietario);
+    && !!tarjeta.tym && !!tarjeta.projectId && accesoTym(usuario, tarjeta.projectId);
+  const puedeCambiarEstado = editable && puedeOperarTym(
+    usuario, tarjeta.projectId!, responsableId, 'tym.status.update_own', 'tym.status.update_any',
+  );
   const puedeDocumentar = (permiso: 'tasks.comment' | 'tasks.link') =>
-    editable && !pendiente && !reintento && canInProject(usuario, permiso, tarjeta.projectId!);
+    editable && !pendiente && !reintento
+    && puedeOperarTym(usuario, tarjeta.projectId!, responsableId, 'tym.documentation.own', 'tym.documentation.any')
+    && cumplePermisoApiTym(usuario, tarjeta.projectId!, permiso);
 
   function guardar(siguiente: KanbanTask) {
     if (!editable) return false;
@@ -81,7 +83,7 @@ export default function DetalleTarjetaTym({
     {(entregable || actividad) && <p className="m-0 text-xs text-slate-600 [overflow-wrap:anywhere]">
       {entregable && <>Entregable: {entregable}</>}{entregable && actividad && ' → '}{actividad && <>Actividad: {actividad}</>}
     </p>}
-    {selectorEstado && !soloLectura && <fieldset className="min-w-0" disabled={!editable || pendiente || !!reintento}>{selectorEstado}</fieldset>}
+    {selectorEstado && !soloLectura && <fieldset className="min-w-0" disabled={!puedeCambiarEstado || pendiente || !!reintento}>{selectorEstado}</fieldset>}
     {etapa && <EvidenciaCierre etapa={etapa}/>}
     <section className="grid min-w-0 gap-2"><h3 className="text-sm font-bold">Comentarios</h3>
       {tarjeta.comments.map(c => <div key={c.id} className="rounded bg-slate-50 p-2 text-xs [overflow-wrap:anywhere]"><strong>{c.userName}</strong> · {c.date}<p>{c.text}</p></div>)}

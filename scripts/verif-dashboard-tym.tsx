@@ -137,7 +137,7 @@ try {
   console.log('OK: resumen personal/multiproyecto, rol efectivo, matriz heredada/revocada y rutas/menu');
 
   await render(ana);
-  assert.equal(container.querySelector('select[aria-label="Developer T&M"]'), null);
+  assert.equal(container.querySelector('select[aria-label="Integrante T&M"]'), null);
   const before = snapshot();
   await change('Proyecto T&M', 'A');
   assert.ok(container.textContent?.includes('Mi trabajo'));
@@ -150,18 +150,18 @@ try {
   }
   await render(pm);
   assert.ok(container.textContent?.includes('Las demás tarjetas conservan «Mi trabajo»'));
-  await change('Developer T&M', 'bob');
+  await change('Integrante T&M', 'bob');
   assert.equal(container.querySelectorAll('article').length, 2);
   await change('Proyecto T&M', 'B');
-  assert.equal(container.querySelector('select[aria-label="Developer T&M"]'), null);
+  assert.equal(container.querySelector('select[aria-label="Integrante T&M"]'), null);
   assert.equal(container.querySelectorAll('article').length, 1);
   await render(ana);
   await act(async () => { saveMatrix({ ...matrix, developer: [...matrix.developer, 'tym.developers.view_all'] }); });
-  assert.equal(container.querySelector<HTMLSelectElement>('select[aria-label="Developer T&M"]')!.value, '__mio');
-  await change('Developer T&M', 'bob');
+  assert.equal(container.querySelector<HTMLSelectElement>('select[aria-label="Integrante T&M"]')!.value, '__mio');
+  await change('Integrante T&M', 'bob');
   assert.equal(container.querySelectorAll('article').length, 1);
   await act(async () => { saveMatrix(matrix); });
-  assert.equal(container.querySelector('select[aria-label="Developer T&M"]'), null);
+  assert.equal(container.querySelector('select[aria-label="Integrante T&M"]'), null);
   assert.equal(container.querySelectorAll('article').length, 2, 'Revocar vuelve a propios proyectos sin filtro ajeno');
   await act(async () => { saveMatrix({ ...matrix, developer: [] }); });
   assert.ok(container.querySelector('[role="alert"]'));

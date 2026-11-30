@@ -1,6 +1,6 @@
 import type { AdminUser } from '../../lib/adminStore';
 import { fechaValida, incidenciaCompleta } from './etapas';
-import { esLiderTym, type UsuarioTym } from './responsables';
+import { puedeVerContextoBloqueadoTym, type UsuarioTym } from './responsables';
 import type { EntregableTym, EtapaTym } from './tipos';
 import { estructuraVisible } from './visibilidad';
 
@@ -37,14 +37,14 @@ export function seleccionarHistoricoTym(entregables: EntregableTym[], equipo: Ad
   desde: string, hasta: string, usuario: UsuarioTym, projectId: string) {
   entregables = estructuraVisible(entregables);
   const seleccion = seleccionarEtapasReporte(entregables, equipo, personaId, desde, hasta);
-  const lider = esLiderTym(usuario, projectId);
+  const contextoAmpliado = puedeVerContextoBloqueadoTym(usuario, projectId);
   return {
     ...seleccion,
     grupos: seleccion.grupos.map(g => ({
       ...g, entregables: g.entregables.map(e => ({
         ...e, activities: e.activities.map(a => {
           const coincidencias = new Set(a.etapas?.map(et => et.id));
-          const bloqueada = lider && a.etapas?.some(et =>
+          const bloqueada = contextoAmpliado && a.etapas?.some(et =>
             et.estado === 'review' && et.tipoIncidencia === 'bloqueante' && incidenciaCompleta(et));
           const completa = bloqueada
             ? entregables.find(original => original.id === e.id)?.activities.find(original => original.id === a.id) : undefined;

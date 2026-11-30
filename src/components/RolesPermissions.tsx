@@ -3,9 +3,10 @@ import React, { useMemo, useState } from 'react';
 import { Shield, RotateCcw, Save, Check, Info, Lock, Plus, Trash2, Pencil } from 'lucide-react';
 import { useAuth, canAccess, type UserRole } from '../contexts/AuthContext';
 import { PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, ROLE_META, currentMatrix, saveMatrix,
-  customRoles, saveCustomRoles, allRoleMeta, idRolValido, type CustomRole } from '../lib/permissions';
+  customRoles, saveCustomRoles, allRoleMeta, idRolValido, TYM_PERMISSIONS, type CustomRole } from '../lib/permissions';
 import { adminStore } from '../lib/adminStore';
 import { persist } from '../lib/persist';
+import { REQUISITOS_API_TYM } from '../modules/tym/permisosTym';
 
 /** Roles de fábrica: no se borran ni se renombran. Los personalizados se agregan al final. */
 const BUILTIN: UserRole[] = ['platform_admin', 'account_manager', 'pm', 'tech_lead', 'developer'];
@@ -70,7 +71,19 @@ export default function RolesPermissions() {
 
   function toggle(role: string, perm: string) {
     if (!canEdit || role === 'account_manager') return;
-    setMatrix(m => ({ ...m, [role]: m[role].includes(perm) ? m[role].filter(p => p !== perm) : [...m[role], perm] }));
+    setMatrix(m => {
+      const actuales = m[role] ?? [];
+      const activo = actuales.includes(perm);
+      if (perm === 'tym.access' && activo) {
+        return { ...m, [role]: actuales.filter(p => !TYM_PERMISSIONS.includes(p)) };
+      }
+      if (activo) return { ...m, [role]: actuales.filter(p => p !== perm) };
+      const siguientes = [...actuales, perm];
+      if (perm.startsWith('tym.') && perm !== 'tym.access' && !siguientes.includes('tym.access')) {
+        siguientes.push('tym.access');
+      }
+      return { ...m, [role]: siguientes };
+    });
     setDirty(true); setSaved(false);
   }
   function save() {
@@ -115,9 +128,9 @@ export default function RolesPermissions() {
         </div>
       )}
       <p role="note" style={{ padding: '10px 12px', background: '#f0fdfa', color: '#0f766e', fontSize: 12, borderRadius: 8 }}>
-        Proyectos T&amp;M: estos permisos controlan el dashboard y la consulta de desarrolladores en el frontend.
-        No conceden edición ajena a un developer. El líder técnico puede reasignar responsables en Tareas Activas.
-        El catálogo y la aplicación de estos permisos en el backend están pendientes.
+        Proyectos T&amp;M: <strong>Acceder al módulo T&amp;M</strong> es obligatorio para cualquier otra capacidad.
+        Los permisos «cualquier integrante» incluyen el trabajo propio. En modo API, las escrituras también requieren
+        los permisos genéricos indicados en cada fila; esta fase no modifica la autorización del servidor.
       </p>
 
       {/* Tarjetas de rol */}
@@ -194,6 +207,11 @@ export default function RolesPermissions() {
                     <td style={{ padding: '6px 14px', position: 'sticky', left: 0, background: '#fff' }}>
                       <div style={{ fontSize: 11, color: '#111' }}>{p.label}</div>
                       <div style={{ fontSize: 9, color: '#94a3b8', fontFamily: 'monospace' }}>{p.id}</div>
+                      {persist.mode === 'api' && REQUISITOS_API_TYM[p.id]?.length > 0 && (
+                        <div style={{ marginTop: 2, fontSize: 9, color: '#b45309' }}>
+                          API también exige: {REQUISITOS_API_TYM[p.id].join(', ')}
+                        </div>
+                      )}
                     </td>
                     {ROLES.map(r => {
                       const on = (matrix[r] ?? []).includes(p.id); const changed = on !== isDefault(r, p.id); const locked = r === 'account_manager' || !canEdit;
