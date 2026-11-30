@@ -104,6 +104,7 @@ const { AuthProvider } = await import('../src/contexts/AuthContext');
 const { probeApi, persist, loadStateFromApi, persistRefresh } = await import('../src/lib/persist');
 const { adminStore } = await import('../src/lib/adminStore');
 const { leerEstructura, guardarEstructura, leerPlan } = await import('../src/modules/tym/almacen');
+const { metadatosFecha } = await import('../src/modules/tym/PresentacionTym');
 const { developersDelProyecto, estructuraConResponsables } = await import('../src/modules/tym/responsables');
 const { currentMatrix, saveMatrix } = await import('../src/lib/permissions');
 const ProyectoTym = (await import('../src/modules/tym/ProyectoTym')).default;
@@ -131,11 +132,11 @@ const input = (label: string) => {
   assert.ok(el, `Falta campo ${label}`);
   return el;
 };
-async function click(label: string, scope: ParentNode = container) {
+async function click(label: string, scope: ParentNode = container, crearAutomaticamente = true) {
   const b = Array.from(scope.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === label || b.textContent?.trim() === label);
   assert.ok(b, `Falta botón ${label}`);
   await act(async () => { b.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
-  if (label.startsWith('Agregar ')) {
+  if (crearAutomaticamente && label.startsWith('Agregar ')) {
     const estado = container.querySelector<HTMLSelectElement>('select[aria-label="Estado del nuevo elemento"]');
     if (estado) {
       assert.equal(estado.value, '', 'El estado no se preselecciona');
@@ -145,6 +146,17 @@ async function click(label: string, scope: ParentNode = container) {
     }
   }
 }
+async function renombrar(tipo: string, numero: string, nombre: string) {
+  await click(`Editar ${tipo} ${numero}`);
+  await change(input(`Nombre ${tipo === 'entregable' ? 'del' : 'de la'} ${tipo} ${numero}`), nombre);
+  await click('Guardar cambios');
+}
+const boton = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+const textarea = (label: string) => {
+  const el = container.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`);
+  assert.ok(el, `Falta textarea ${label}`);
+  return el;
+};
 async function change(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, value: string) {
   const prototype = el.tagName === 'SELECT' ? w.HTMLSelectElement.prototype
     : el.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : w.HTMLInputElement.prototype;
@@ -181,6 +193,9 @@ try {
   const before = snapshot();
   assert.equal(container.querySelectorAll('input').length, 0, 'Panorama sin edición de nombres/pesos');
   assert.equal(container.querySelector('[aria-label^="Actualizar avance"]'), null);
+  await click('Desplegar actividad 1.1');
+  assert.equal(container.querySelector('[aria-label^="Eliminar etapa"]'), null, 'Panorama no elimina etapas');
+  await click('Desplegar actividad 1.1');
   await click('Desplegar entregable 2');
   assert.ok(select('Responsable del entregable 2'));
   await change(select('Responsable del entregable 2'), 'ana');
@@ -207,19 +222,20 @@ try {
   assert.ok(panel.textContent?.includes('no versiones históricas guardadas'));
   await click('Tareas Activas');
   await change(select('Visualizar trabajo de'), 'ana');
-  assert.equal(input('Nombre del entregable 2').value, 'Entrega sin asignar');
-  assert.equal(container.querySelector('input[aria-label="Nombre del entregable 1"]'), null, 'Contenedor de Bob no editable');
-  assert.equal(input('Nombre de la actividad 1.1').value, 'Trabajo Ana');
-  assert.equal(container.querySelector('input[aria-label="Nombre de la actividad 1.2"]'), null, 'Actividad ajena solo contexto');
+  assert.ok(boton('Editar entregable 2'));
+  assert.equal(boton('Editar entregable 1'), null, 'Contenedor de Bob no editable');
+  assert.ok(boton('Editar actividad 1.1'));
+  assert.equal(boton('Editar actividad 1.2'), null, 'Actividad ajena solo contexto');
   assert.equal(container.querySelectorAll('section[aria-label^="Entregable "]').length, 3, 'No muestra entrega exclusiva de Bob');
   await click('Desplegar actividad 1.1');
-  assert.equal(input('Nombre de la etapa 1.1.1').value, 'Etapa Ana');
-  assert.equal(container.querySelector('input[aria-label="Nombre de la etapa 1.1.2"]'), null);
+  assert.ok(boton('Editar etapa 1.1.1'));
+  assert.equal(boton('Editar etapa 1.1.2'), null);
+  assert.ok(section('Actividad 1.1').textContent?.includes('Sin fecha registrada'));
   assert.ok(container.textContent?.includes('Suma correcta: 100%'));
   assert.ok(container.textContent?.includes('total de toda la actividad'));
   const bobOriginal = structuredClone(stored().entregables[0].activities[1]);
   const foreignStage = structuredClone(stored().entregables[0].activities[0].etapas![1]);
-  await change(input('Nombre de la actividad 1.1'), 'Trabajo Ana renombrado');
+  await renombrar('actividad', '1.1', 'Trabajo Ana renombrado');
   await change(input('Peso de la etapa 1.1.1'), '35');
   assert.deepEqual(stored().entregables[0].activities[1], bobOriginal);
   assert.deepEqual(stored().entregables[0].activities[0].etapas![1], foreignStage);
@@ -227,7 +243,7 @@ try {
   assert.deepEqual(tracking().historial.b1, original.historial.b1);
   await waitWrites();
   requests.length = 0;
-  await change(input('Nombre de la etapa 1.1.1'), 'Etapa propia editada');
+  await renombrar('etapa', '1.1.1', 'Etapa propia editada');
   await waitWrites();
   assert.ok(requests.every(r => r.url.endsWith('timia_kanban_tasks')), 'Renombrar estructura solo sincroniza su tarjeta, no envía la jerarquía');
   const current = snapshot();
@@ -241,15 +257,19 @@ try {
 
   await render(ana);
   assert.equal(container.querySelector('select[aria-label="Visualizar trabajo de"]'), null);
-  assert.equal(container.querySelector('input[aria-label="Nombre del entregable 1"]'), null);
-  assert.equal(input('Nombre de la actividad 1.1').value, 'Trabajo Ana renombrado');
+  assert.equal(boton('Editar entregable 1'), null);
+  await click('Notas del entregable 1');
+  assert.equal(container.querySelector('textarea[aria-label="Notas del entregable"]'), null, 'Notas de contexto solo lectura');
+  assert.equal(container.querySelector('[role="dialog"] button[type="submit"]'), null);
+  await click('Cerrar');
+  assert.ok(section('Actividad 1.1').textContent?.includes('Trabajo Ana renombrado'));
   assert.deepEqual(Array.from(select('Responsable de la actividad 1.1').options).map(o => o.value), ['ana']);
   await change(select('Responsable de la actividad 1.1'), 'bob');
   assert.equal(stored().entregables[0].activities[0].responsableId, 'ana', 'No acepta reasignar fuera de opciones');
   assert.equal(section('Actividad 1.2').querySelector('[aria-label^="Actualizar avance"]'), null, 'Etapa propia no permite avance de actividad ajena');
   await click('Desplegar actividad 1.2');
-  assert.equal(input('Nombre de la etapa 1.2.1').value, 'Etapa de Ana en actividad ajena');
-  await change(input('Nombre de la etapa 1.2.1'), 'Etapa propia bajo Bob');
+  assert.ok(boton('Editar etapa 1.2.1'));
+  await renombrar('etapa', '1.2.1', 'Etapa propia bajo Bob');
   await click('Agregar etapa', section('Actividad 1.2'));
   assert.equal(stored().entregables[0].activities[1].etapas!.at(-1)!.responsableId, 'ana');
   assert.equal(stored().entregables[0].activities[1].responsableId, 'bob', 'Crear etapa propia no cambia dueño de actividad ajena');
@@ -265,20 +285,106 @@ try {
   assert.equal(tracking().historial.a1[0].de, 25);
   assert.deepEqual(tracking().historial.b1, original.historial.b1);
 
-  await click('Agregar entregable');
+  const sinCrear = snapshot();
+  await click('Agregar entregable', container, false);
+  await change(textarea('Descripción del entregable'), 'Borrador cancelado');
+  await click('Cancelar');
+  assert.equal(snapshot(), sinCrear);
+  await click('Agregar entregable', container, false);
+  await change(textarea('Descripción del entregable'), 'Alcance del nuevo entregable\nDescripción secundaria');
+  await change(select('Estado del nuevo elemento'), 'backlog');
+  await click('Crear elemento');
   const nuevo = stored().entregables.at(-1)!;
   assert.equal(nuevo.responsableId, 'ana');
+  assert.equal(nuevo.descripcion, 'Alcance del nuevo entregable\nDescripción secundaria');
   const entregaNueva = section('Entregable 4');
+  assert.ok(entregaNueva.textContent?.includes(nuevo.descripcion!));
+  const editarEntrega = boton('Editar entregable 4')!;
+  editarEntrega.focus();
+  await click('Editar entregable 4');
+  assert.equal(w.document.activeElement, input('Nombre del entregable 4'), 'Foco inicial en el editor');
+  await change(textarea('Descripción del entregable'), 'No guardar');
+  const ultimoControl = container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
+  ultimoControl.focus();
+  await act(async () => { ultimoControl.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Tab', bubbles: true })); });
+  assert.equal(w.document.activeElement, input('Nombre del entregable 4'), 'El foco no sale del diálogo');
+  await act(async () => { w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  assert.equal(w.document.activeElement, editarEntrega, 'Restauración de foco');
+  assert.equal(stored().entregables.at(-1)!.descripcion, nuevo.descripcion);
+  await click('Editar entregable 4');
+  await change(textarea('Descripción del entregable'), '');
+  await click('Guardar cambios');
+  assert.equal(stored().entregables.at(-1)!.descripcion, '');
+  assert.equal(entregaNueva.querySelector('h3')!.parentElement!.nextElementSibling, null, 'Sin párrafo vacío de subtítulo');
+  await click('Editar entregable 4');
+  await change(textarea('Descripción del entregable'), 'Descripción editada');
+  await click('Guardar cambios');
+  await click('Notas del entregable 4');
+  await change(textarea('Notas del entregable'), 'Nota local del entregable');
+  await click('Guardar cambios');
+  await click('Notas del entregable 4');
+  await change(textarea('Notas del entregable'), 'Nota cancelada');
+  await click('Cerrar');
+  assert.equal(stored().entregables.at(-1)!.notas, 'Nota local del entregable');
   await click('Agregar actividad', entregaNueva);
   const actNueva = stored().entregables.at(-1)!.activities[0];
   assert.equal(actNueva.responsableId, 'ana');
   assert.equal(tracking().tareas.find(t => t.id === actNueva.id)?.pct, 0);
   assert.equal(tracking().tareas.find(t => t.id === actNueva.id)?.responsable, 'Ana');
-  await click('Agregar etapa', section('Actividad 4.1'));
+  await click('Agregar etapa', section('Actividad 4.1'), false);
+  await change(textarea('Alerta de la nueva etapa'), 'Esperando revisión del cliente');
+  await change(select('Estado del nuevo elemento'), 'backlog');
+  await click('Crear elemento');
   assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].responsableId, 'ana');
+  const creada = stored().entregables.at(-1)!.activities[0].etapas![0].creada!;
+  assert.ok(Number.isFinite(new Date(creada).getTime()));
+  assert.ok(container.querySelector(`time[datetime="${creada}"]`));
+  assert.ok(section('Actividad 4.1').textContent?.includes('Alerta: Esperando revisión del cliente'));
+  assert.equal(stored().entregables[0].activities[0].etapas![0].creada, undefined, 'No fecha retrospectiva');
+  assert.deepEqual(metadatosFecha('2026-01-01', new Date(2026, 2, 2, 23)), { fecha: '2026-01-01', dias: 60 });
+  assert.equal(metadatosFecha('2026-03-09', new Date(2026, 2, 10)).dias, 1, 'Días naturales incluso con cambios de horario');
+  assert.equal(metadatosFecha('2027-01-01', new Date(2026, 2, 2)).dias, 0, 'Sin antigüedad negativa');
+  await click('Editar etapa 4.1.1');
+  await change(input('Nombre de la etapa 4.1.1'), 'Revisar [PR](https://example.test/pr) <script>alert(1)</script> [No](javascript:alert(1))');
+  await change(textarea('Alerta de la etapa'), 'Bloqueo actualizado');
+  await click('Guardar cambios');
+  assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].creada, creada);
+  const enlace = section('Actividad 4.1').querySelector<HTMLAnchorElement>('a')!;
+  assert.equal(enlace.href, 'https://example.test/pr');
+  assert.equal(enlace.textContent, 'PR');
+  assert.equal(enlace.rel, 'noopener noreferrer');
+  assert.equal(section('Actividad 4.1').querySelectorAll('script, a[href^="javascript:"]').length, 0);
+  await click('Editar etapa 4.1.1');
+  await change(textarea('Alerta de la etapa'), '');
+  await click('Guardar cambios');
+  assert.equal(section('Actividad 4.1').querySelector('[role="note"]'), null, 'Alerta vacía no se dibuja');
+  await click('Agregar etapa', section('Actividad 4.1'));
+  const etapaExtra = stored().entregables.at(-1)!.activities[0].etapas![1];
+  const antesEliminar = snapshot();
+  await click('Eliminar etapa 4.1.2');
+  await click('Cancelar');
+  assert.equal(snapshot(), antesEliminar, 'Cancelar eliminación no modifica datos');
+  await click('Eliminar etapa 4.1.2');
+  const protoBorrado = w.Storage.prototype;
+  const guardarAntesBorrado = protoBorrado.setItem;
+  try {
+    protoBorrado.setItem = function(key, value) {
+      if (key === 'timia_plan_configs') throw new w.DOMException('No se pudo eliminar', 'QuotaExceededError');
+      guardarAntesBorrado.call(this, key, value);
+    };
+    await click('Eliminar etapa');
+    assert.ok(container.querySelector('[role="dialog"] [role="alert"]'));
+    assert.equal(snapshot(), antesEliminar, 'No simula eliminación guardada');
+    assert.ok(adminStore.getKanbanTasks().some(t => t.tym?.nodoId === etapaExtra.id));
+  } finally { protoBorrado.setItem = guardarAntesBorrado; }
+  await click('Reintentar guardado', container.querySelector('[role="dialog"]')!);
+  assert.equal(container.querySelector('[role="dialog"]'), null);
+  assert.equal(stored().entregables.at(-1)!.activities[0].etapas!.length, 1);
+  assert.equal(adminStore.getKanbanTasks().some(t => t.tym?.nodoId === etapaExtra.id), false);
+  assert.equal(stored().entregables.at(-1)!.activities[0].etapas![0].peso, 100, 'No redistribuye pesos al eliminar');
   assert.equal(input('Peso de la etapa 4.1.1').value, '100');
   assert.deepEqual(Object.keys(stored()).sort(), ['entregables', 'projectId']);
-  assert.deepEqual(Object.keys(stored().entregables.at(-1)!).sort(), ['activities', 'estado', 'id', 'label', 'responsableId']);
+  assert.deepEqual(Object.keys(stored().entregables.at(-1)!).sort(), ['activities', 'descripcion', 'estado', 'id', 'label', 'notas', 'responsableId']);
   assert.deepEqual(Object.keys(actNueva).sort(), ['etapas', 'id', 'label', 'responsableId']);
   assert.equal(JSON.stringify(stored()).includes('startWeek'), false);
   assert.equal(JSON.stringify(stored()).includes('tareaId'), false);
@@ -291,6 +397,9 @@ try {
   await render(ana);
   assert.equal(snapshot(), persisted);
   await report();
+  assert.ok(container.textContent?.includes('Descripción editada'));
+  assert.ok(container.textContent?.includes('Nota local del entregable'));
+  assert.ok(container.querySelector(`time[datetime="${creada}"]`));
   assert.ok(container.textContent?.includes('50%'));
   assert.equal(container.textContent?.includes('Entrega solo Bob'), false);
   assert.equal(container.textContent?.includes('Avance real'), false);
@@ -366,8 +475,9 @@ try {
       if (key === 'timia_plan_configs') throw new w.DOMException('Almacenamiento lleno', 'QuotaExceededError');
       originalSet.call(this, key, value);
     };
-    await change(input('Nombre de la actividad 1.1'), 'Edición pendiente');
+    await renombrar('actividad', '1.1', 'Edición pendiente');
     assert.ok(container.querySelector('[role="alert"]')?.textContent?.includes('Almacenamiento lleno'));
+    assert.ok(container.querySelector('[role="dialog"] [role="alert"]'), 'Editor conserva el error y ofrece reintento sin cerrarse');
     assert.equal(input('Nombre de la actividad 1.1').value, 'Edición pendiente');
     assert.equal(snapshot(), backup);
   } finally { storagePrototype.setItem = originalSet; }
@@ -412,6 +522,25 @@ try {
   assert.equal(w.localStorage.getItem('timia_tym_planes')!.includes('responsableId'), false);
   await waitWrites();
   const valid = snapshot()!;
+  const estructuraValida: EstructuraTym = JSON.parse(valid).DEMO;
+  for (const [campo, valor] of [['descripcion', 7], ['notas', []]] as const) {
+    const invalida = structuredClone(estructuraValida);
+    Reflect.set(invalida.entregables[0], campo, valor);
+    assert.throws(() => guardarEstructura('DEMO', invalida.entregables), /textos, fechas/);
+    assert.equal(snapshot(), valid, 'No escribe campos de texto inválidos');
+    w.localStorage.setItem('timia_plan_configs', JSON.stringify({ ...JSON.parse(valid), DEMO: invalida }));
+    assert.throws(() => leerEstructura(leerPlan('DEMO')), /no es válida/);
+    w.localStorage.setItem('timia_plan_configs', valid);
+  }
+  for (const [campo, valor] of [['alerta', {}], ['creada', '2026-02-30'], ['creada', 'ayer']] as const) {
+    const invalida = structuredClone(estructuraValida);
+    Reflect.set(invalida.entregables[0].activities[0].etapas![0], campo, valor);
+    assert.throws(() => guardarEstructura('DEMO', invalida.entregables), /textos, fechas/);
+    assert.equal(snapshot(), valid);
+    w.localStorage.setItem('timia_plan_configs', JSON.stringify({ ...JSON.parse(valid), DEMO: invalida }));
+    assert.throws(() => leerEstructura(leerPlan('DEMO')), /no es válida/);
+    w.localStorage.setItem('timia_plan_configs', valid);
+  }
   for (const corrupto of ['{', '[]', JSON.stringify({ DEMO: { projectId: 'DEMO', entregables: [{ id: 'x', label: 'Mal', responsableId: 2, activities: [] }] } })]) {
     w.localStorage.setItem('timia_plan_configs', corrupto);
     await render(pm);
@@ -484,11 +613,11 @@ try {
   await report();
   await click('Tareas Activas');
   await change(select('Visualizar trabajo de'), '');
-  assert.ok(input('Nombre del entregable 1'), 'Regresa a Mi trabajo editable');
+  assert.ok(boton('Editar entregable 1'), 'Regresa a Mi trabajo editable');
   await change(select('Visualizar trabajo de'), 'bob');
   await act(async () => { saveMatrix(matrix); });
   assert.equal(container.querySelector('select[aria-label="Visualizar trabajo de"]'), null, 'Revocacion inmediata elimina el filtro');
-  assert.equal(input('Nombre del entregable 1').value, stored().entregables[0].label);
+  assert.ok(section('Entregable 1').textContent?.includes(stored().entregables[0].label));
   await act(async () => { saveMatrix(conConsulta); });
   assert.equal(select('Visualizar trabajo de').value, '', 'Rehabilitar no recupera seleccion ajena revocada');
   await waitWrites();

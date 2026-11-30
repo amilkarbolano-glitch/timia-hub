@@ -11,12 +11,29 @@ import { adminStore, type AdminProject } from '../../lib/adminStore';
 import { migrarEstado, planVacio, type EstadoTarea, type PlanTym, type TareaTym, type CambioTym, type EstructuraTym, type EntregableTym } from './tipos';
 import { esObjeto, esEstructuraLocal, estructuraValida, leerConfiguraciones, PLAN_CONFIGS_KEY } from '../../lib/planStructure';
 
+function esEstructuraTym(value: unknown): value is EstructuraTym {
+  if (!estructuraValida(value)) return false;
+  const textoOpcional = (nodo: object, campo: string) =>
+    !(campo in nodo) || Reflect.get(nodo, campo) === undefined || typeof Reflect.get(nodo, campo) === 'string';
+  return value.entregables.every(e =>
+    textoOpcional(e, 'descripcion') && textoOpcional(e, 'notas')
+    && e.activities.every(a => (a.etapas ?? []).every(et => {
+      if (!textoOpcional(et, 'alerta') || !textoOpcional(et, 'creada')) return false;
+      const creada: unknown = Reflect.get(et, 'creada');
+      if (creada === undefined) return true;
+      if (typeof creada !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T.*Z)?$/.test(creada)) return false;
+      const fecha = new Date(creada);
+      return Number.isFinite(fecha.getTime()) && fecha.toISOString().slice(0, 10) === creada.slice(0, 10);
+    }))
+  );
+}
+
 export function leerEstructura(plan: PlanTym): EstructuraTym {
   const cfg = leerConfiguraciones()[plan.projectId];
-  if (cfg !== undefined && (!esEstructuraLocal(cfg) || !estructuraValida(cfg) || cfg.projectId !== plan.projectId)) {
+  if (cfg !== undefined && (!esEstructuraLocal(cfg) || !esEstructuraTym(cfg) || cfg.projectId !== plan.projectId)) {
     throw new Error('La estructura guardada de este proyecto no es válida. No se sobrescribieron sus datos.');
   }
-  const estructura: EstructuraTym = estructuraValida(cfg)
+  const estructura: EstructuraTym = esEstructuraTym(cfg)
     ? structuredClone(cfg)
     : { projectId: plan.projectId, entregables: [] };
   const ids = new Set(estructura.entregables.flatMap(e => e.activities.map(a => a.id)));
@@ -42,10 +59,10 @@ export function leerEstructura(plan: PlanTym): EstructuraTym {
 
 export function guardarEstructura(projectId: string, entregables: EntregableTym[]): void {
   const estructura: EstructuraTym = { projectId, entregables };
-  if (!estructuraValida(estructura)) throw new Error('La estructura contiene identificadores o pesos de etapas no válidos.');
+  if (!esEstructuraTym(estructura)) throw new Error('La estructura contiene identificadores, textos, fechas o pesos de etapas no válidos.');
   const all = leerConfiguraciones();
   const anterior = all[projectId];
-  if (anterior !== undefined && (!esEstructuraLocal(anterior) || !estructuraValida(anterior) || anterior.projectId !== projectId)) {
+  if (anterior !== undefined && (!esEstructuraLocal(anterior) || !esEstructuraTym(anterior) || anterior.projectId !== projectId)) {
     throw new Error('No se puede sobrescribir una configuración inválida o un cronograma existente.');
   }
   localStorage.setItem(PLAN_CONFIGS_KEY, JSON.stringify({ ...all, [projectId]: estructura }));

@@ -43,6 +43,36 @@ Entregables y etapas también guardan su `estado`; el de las actividades reutili
 el seguimiento existente, sin duplicarlo en la estructura.
 El campo `resp` de los cronogramas conserva su significado Timia/BBVA/mixto.
 
+El detalle T&M presenta tres niveles: tarjeta blanca de **Entregable**, rama de
+**Actividad** con guía ámbar y lista de **Etapas** con divisores. **Agregar
+entregable** permite escribir una **Descripción** opcional, visible como subtítulo
+bajo el nombre, incluso con la tarjeta plegada. **Editar** abre un borrador:
+cancelar o cerrar con Escape no guarda sus cambios. Una descripción vacía no
+genera un subtítulo.
+
+**Notas** permite consultar las notas locales de un entregable y editarlas si se
+puede editar ese entregable. Son texto independiente del historial de avance y de
+los comentarios del Kanban. En Reporte Histórico se muestran directamente, sin
+controles. Las etapas admiten una **Alerta** opcional, presentada en un aviso
+crema bajo su texto. Los textos admiten enlaces HTTP/HTTPS, tanto directos como
+`[texto](https://ejemplo.com)`, sin interpretar HTML del usuario.
+
+Las etapas nuevas registran su fecha de creación (`creada`) y muestran fecha
+`YYYY-MM-DD` y antigüedad en días naturales; el contador se refresca mientras la
+vista permanece abierta. Las antiguas sin fecha muestran **Sin fecha registrada**,
+sin asignarles una fecha ficticia. Estos metadatos **no son fechas de entrega ni
+añaden cronograma**. `descripcion`, `notas`, `creada` y `alerta` son campos opcionales
+exclusivos de la estructura T&M local.
+
+**Eliminar** una etapa requiere los mismos permisos que editarla y una
+confirmación. Elimina también su tarjeta vinculada del Kanban, incluidos sus
+comentarios y enlaces; no permite eliminar entregables ni actividades. No
+redistribuye los pesos restantes: si dejan de sumar 100%, se conserva el aviso
+existente sin cambiar el avance. Los errores de guardado mantienen los datos
+visibles pendientes y ofrecen **Reintentar guardado**, también dentro del diálogo,
+sin crear duplicados. Se conservan los estados actuales del Kanban; no se añade
+un estado Detenido.
+
 Esta estructura es **exclusiva de este navegador**: su backend está pendiente.
 No se envía en los snapshots de configuraciones cerradas ni se reemplaza al cargar
 datos remotos. No modifica `public/db.json` ni se comparte entre dispositivos.

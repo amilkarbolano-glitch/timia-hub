@@ -35,9 +35,9 @@ w.localStorage.setItem('timia_tym_planes', JSON.stringify({ OPEN: {
   })), historial: { a0: [{ fecha: '2026-01-02', de: 0, a: 25, quien: 'ANA', nota: 'Conservar' }] },
 } }));
 const estructura: EstructuraTym = { projectId: 'OPEN', entregables: [
-  { id: 'e', label: 'Entrega', responsableId: 'ana', activities: legacy.map((_, i) => ({
+  { id: 'e', label: 'Entrega', descripcion: 'Subtítulo T&M', notas: 'Notas locales', responsableId: 'ana', activities: legacy.map((_, i) => ({
     id: `a${i}`, label: `Actividad ${i}`, responsableId: 'ana', etapas: i ? [] : [
-      { id: 's', label: 'Etapa propia', peso: 50, responsableId: 'ana' },
+      { id: 's', label: 'Etapa propia', peso: 50, responsableId: 'ana', creada: '2026-01-01T10:00:00.000Z', alerta: 'Pendiente de validación' },
       { id: 'foreign', label: 'Etapa ajena', peso: 50, responsableId: 'bob' },
     ],
   })) },
@@ -102,6 +102,11 @@ assert.equal(tarjeta('foreign').status, 'backlog', 'No propaga estado a hermanos
 assert.equal(tarjeta('a1').status, 'backlog', 'No propaga estado a actividades');
 assert.equal(tarjeta('e').status, 'done');
 assert.equal(tarjeta('s').status, 'done');
+assert.equal(arbol().entregables[0].descripcion, estructura.entregables[0].descripcion);
+assert.equal(arbol().entregables[0].notas, estructura.entregables[0].notas);
+assert.equal(arbol().entregables[0].activities[0].etapas![0].creada, estructura.entregables[0].activities[0].etapas![0].creada);
+assert.equal(arbol().entregables[0].activities[0].etapas![0].alerta, estructura.entregables[0].activities[0].etapas![0].alerta);
+assert.equal(JSON.stringify(tarjetas()).includes('Notas locales'), false, 'Notas locales no se copian al tablero');
 assert.ok(tarjetas().filter(t => t.tym).every(t => !t.startDate && !t.endDate));
 assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('a0'), status: 'review' }), /propios/);
 assert.equal(puedeMoverTym(ana, tarjeta('foreign')), false);
@@ -147,10 +152,12 @@ assert.throws(() => reconciliarProyectoTym('OPEN'));
 assert.equal(w.localStorage.getItem('timia_kanban_tasks'), '{', 'Corrupción no se reemplaza por vacío');
 w.localStorage.setItem('timia_kanban_tasks', cardsBackup);
 actual = arbol();
+const tarjetasConservadas = tarjetas().filter(t => t.tym?.nodoId !== 'foreign');
 actual.entregables[0].activities[0].etapas = actual.entregables[0].activities[0].etapas!.filter(e => e.id !== 'foreign');
 guardarEstructura('OPEN', actual.entregables);
 reconciliarProyectoTym('OPEN');
 assert.equal(tarjetas().some(t => t.tym?.nodoId === 'foreign'), false);
+assert.deepEqual(tarjetas(), tarjetasConservadas, 'Eliminar una etapa conserva las demás tarjetas, enlaces y comentarios');
 console.log('OK: migración, tres niveles, cuatro estados, aislamiento, reconciliación e integridad de tarjetas');
 
 const container: HTMLElement = w.document.getElementById('root')!;

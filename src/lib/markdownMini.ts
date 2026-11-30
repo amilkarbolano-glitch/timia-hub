@@ -18,7 +18,7 @@ function escapar(t: string): string {
 }
 
 /** Solo http y https: un `javascript:` en un enlace es ejecución de código. */
-function urlSegura(u: string): string | null {
+export function urlSegura(u: string): string | null {
   const limpio = u.trim();
   return /^https?:\/\/[^\s<>"]+$/i.test(limpio) ? limpio : null;
 }

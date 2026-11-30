@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { CheckSquare, ChevronDown, ChevronRight, Info, LayoutList, Plus, Settings2 } from 'lucide-react';
+import { AlertTriangle, CheckSquare, ChevronDown, ChevronRight, Folder, Info, LayoutList, MessageSquare, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
 import { guardarEstructura, leerEstructura, nuevoId, nuevaTarea, conAvance } from './almacen';
 import { ESTADOS, esEstado, estadoDe, type PlanTym, type EntregableTym, type ActividadTym, type EstadoTarea } from './tipos';
 import type { AdminUser } from '../../lib/adminStore';
 import { estructuraConResponsables, filtrarEntregables, esLiderTym, type UsuarioTym } from './responsables';
 import PanelAvance from './PanelAvance';
 import { avisarCambioTym, CAMBIO_TYM, sincronizarTableroTym } from './tablero';
+import { DialogoTym, FechaEtapa, TextoTym } from './PresentacionTym';
 
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'No se pudo acceder al almacenamiento de este navegador.';
 
@@ -16,7 +17,8 @@ const campo: React.CSSProperties = {
 const accion: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
   minHeight: 36, padding: '6px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer',
-  border: '1px solid #99d9ce', borderRadius: 7, background: '#f0fdfa', color: '#0f766e',
+  border: '1px solid #cbd5e1', borderRadius: 7, background: '#fff', color: '#334155',
+  flexShrink: 0,
 };
 const desplegar: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 36,
@@ -58,12 +60,18 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   const [abierta, setAbierta] = useState<string | null>(null);
   const [creacion, setCreacion] = useState<{
     tipo: 'entregable' | 'actividad' | 'etapa'; entId?: string; actId?: string;
-    nombre: string; estado: string; responsableId: string; peso: number;
+    nombre: string; estado: string; responsableId: string; peso: number; descripcion?: string; alerta?: string;
   } | null>(null);
+  const [edicion, setEdicion] = useState<{
+    tipo: 'entregable' | 'actividad' | 'etapa' | 'notas' | 'eliminar';
+    entId: string; actId?: string; etapaId?: string; etiqueta: string;
+    nombre: string; descripcion: string; notas: string; alerta: string; peso: number;
+  } | null>(null);
+  const [errorEdicion, setErrorEdicion] = useState('');
   const [errorCreacion, setErrorCreacion] = useState('');
   const planActual = pendiente ?? plan;
   useEffect(() => { onPendiente(!!errorGuardado && !inicial.error); }, [errorGuardado, inicial.error, onPendiente]);
-  useEffect(() => { setAbierta(null); setCreacion(null); }, [personaId, pestana, bloqueado]);
+  useEffect(() => { setAbierta(null); setCreacion(null); setEdicion(null); }, [personaId, pestana, bloqueado]);
   useEffect(() => {
     function actualizar() {
       if (pendiente || errorGuardado) return;
@@ -141,25 +149,25 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   }
 
   function cambiarActividad(entId: string, actId: string, transformar: (a: ActividadTym) => ActividadTym) {
-    aplicar(entregables.map(e => e.id !== entId ? e : {
+    return aplicar(entregables.map(e => e.id !== entId ? e : {
       ...e, activities: e.activities.map(a => a.id === actId ? transformar(a) : a),
     }));
   }
 
   function agregarEntregable() {
-    if (!puedeCrear) return;
+    if (!puedeCrear || pendiente) return;
     setErrorCreacion('');
     setCreacion({ tipo: 'entregable', nombre: 'Nuevo entregable', estado: '', responsableId: personaId!, peso: 0 });
   }
 
   function agregarActividad(entId: string) {
-    if (!puedeCrear || !visibles.some(e => e.id === entId)) return;
+    if (!puedeCrear || pendiente || !visibles.some(e => e.id === entId)) return;
     setErrorCreacion('');
     setCreacion({ tipo: 'actividad', entId, nombre: 'Nueva actividad', estado: '', responsableId: personaId!, peso: 0 });
   }
 
   function agregarEtapa(entId: string, actId: string) {
-    if (!puedeCrear || !visibles.some(e => e.id === entId && e.activities.some(a => a.id === actId))) return;
+    if (!puedeCrear || pendiente || !visibles.some(e => e.id === entId && e.activities.some(a => a.id === actId))) return;
     const act = entregables.find(e => e.id === entId)!.activities.find(a => a.id === actId)!;
     setErrorCreacion('');
     setCreacion({ tipo: 'etapa', entId, actId, nombre: 'Nueva etapa', estado: '', responsableId: personaId!,
@@ -177,8 +185,10 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     }
     const id = nuevoId();
     const comun = { id, label: creacion.nombre.trim(), responsableId: asignado.id };
+    let exito: boolean;
     if (creacion.tipo === 'entregable') {
-      aplicar([...entregables, { ...comun, estado: creacion.estado, activities: [] }]);
+      exito = aplicar([...entregables, { ...comun, estado: creacion.estado, activities: [],
+        ...(creacion.descripcion?.trim() ? { descripcion: creacion.descripcion.trim() } : {}) }]);
       abrir(id);
     } else {
       const ent = entregables.find(e => e.id === creacion.entId);
@@ -187,19 +197,65 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       }
       if (creacion.tipo === 'actividad') {
         const tarea = { ...nuevaTarea(comun.label, ent.label, asignado.name, creacion.estado), id };
-        aplicar(entregables.map(e => e.id === ent.id ? { ...e, activities: [...e.activities, { ...comun, etapas: [] }] } : e),
+        exito = aplicar(entregables.map(e => e.id === ent.id ? { ...e, activities: [...e.activities, { ...comun, etapas: [] }] } : e),
           { ...planActual, tareas: [...planActual.tareas, tarea] });
         setAbiertos(actual => new Set([...actual, ent.id, id]));
       } else {
         if (!visibles.some(e => e.activities.some(a => a.id === creacion.actId))) {
           setErrorCreacion('La actividad ya no está disponible en esta vista.'); return;
         }
-        const etapa = { ...comun, estado: creacion.estado, peso: creacion.peso };
-        cambiarActividad(ent.id, creacion.actId!, a => ({ ...a, etapas: [...(a.etapas ?? []), etapa] }));
+        const etapa = { ...comun, estado: creacion.estado, peso: creacion.peso, creada: new Date().toISOString(),
+          ...(creacion.alerta?.trim() ? { alerta: creacion.alerta.trim() } : {}) };
+        exito = cambiarActividad(ent.id, creacion.actId!, a => ({ ...a, etapas: [...(a.etapas ?? []), etapa] }));
         abrir(creacion.actId!);
       }
     }
-    setCreacion(null);
+    if (exito) setCreacion(null);
+  }
+
+  function editar(tipo: NonNullable<typeof edicion>['tipo'], entId: string, etiqueta: string, actId?: string, etapaId?: string) {
+    const ent = entregables.find(e => e.id === entId);
+    const act = ent?.activities.find(a => a.id === actId);
+    const etapa = act?.etapas?.find(et => et.id === etapaId);
+    const nodo = etapaId ? etapa : actId ? act : ent;
+    if (!ent || !nodo || (tipo !== 'notas' && !editable(nodo))) return;
+    setErrorEdicion('');
+    setEdicion({ tipo, entId, actId, etapaId, etiqueta, nombre: nodo.label,
+      descripcion: ent.descripcion ?? '', notas: ent.notas ?? '', alerta: etapa?.alerta ?? '', peso: etapa?.peso ?? 0 });
+  }
+
+  function guardarEdicion(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!edicion || pendiente) return;
+    const ent = entregables.find(e => e.id === edicion.entId);
+    const act = ent?.activities.find(a => a.id === edicion.actId);
+    const etapa = act?.etapas?.find(et => et.id === edicion.etapaId);
+    const nodo = edicion.etapaId ? etapa : edicion.actId ? act : ent;
+    if (!ent || !nodo || !editable(nodo)) {
+      setErrorEdicion('El elemento ya no está disponible para editar en esta vista.'); return;
+    }
+    if (!['notas', 'eliminar'].includes(edicion.tipo) && (!edicion.nombre.trim()
+      || (edicion.tipo === 'etapa' && (!Number.isInteger(edicion.peso) || edicion.peso < 0 || edicion.peso > 100)))) {
+      setErrorEdicion('Escribe un nombre y un peso entero entre 0 y 100.'); return;
+    }
+    const siguientes = entregables.map(e => {
+      if (e.id !== ent.id) return e;
+      if (edicion.tipo === 'entregable') return { ...e, label: edicion.nombre.trim(), descripcion: edicion.descripcion.trim() };
+      if (edicion.tipo === 'notas') return { ...e, notas: edicion.notas.trim() };
+      return { ...e, activities: e.activities.map(a => {
+        if (a.id !== edicion.actId) return a;
+        if (edicion.tipo === 'actividad') return { ...a, label: edicion.nombre.trim() };
+        return { ...a, etapas: edicion.tipo === 'eliminar'
+          ? (a.etapas ?? []).filter(et => et.id !== edicion.etapaId)
+          : (a.etapas ?? []).map(et => et.id === edicion.etapaId
+            ? { ...et, label: edicion.nombre.trim(), peso: edicion.peso, alerta: edicion.alerta.trim() } : et) };
+      }) };
+    });
+    if (aplicar(siguientes)) setEdicion(null);
+  }
+
+  function reintentar() {
+    if (aplicar(entregables)) { setCreacion(null); setEdicion(null); }
   }
 
   function selectorEstado(nodo: { responsableId?: string }, valor: EstadoTarea, label: string, guardar: (estado: EstadoTarea) => void) {
@@ -207,10 +263,10 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       const estado = estadoDe(valor);
       return <span style={{ ...badge, background: estado.fondo, color: estado.texto }}>{estado.label}</span>;
     }
-    return <label style={{ fontSize: 11, color: '#64748b' }}>Estado{' '}
+    return <label style={{ fontSize: 11, color: '#64748b', minWidth: 0, maxWidth: '100%' }}>Estado{' '}
       <select aria-label={`Estado ${label}`} value={valor} disabled={!!pendiente}
-        onChange={ev => { if (editable(nodo) && esEstado(ev.target.value)) guardar(ev.target.value); }}
-        style={{ ...campo, minHeight: 36 }}>
+        onChange={ev => { if (!pendiente && editable(nodo) && esEstado(ev.target.value)) guardar(ev.target.value); }}
+        style={{ ...campo, minHeight: 36, maxWidth: '100%' }}>
         {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
       </select>
     </label>;
@@ -221,9 +277,9 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     if (!puedeAsignar(nodo)) return <span style={badge}>Responsable: {nombre ?? 'Sin asignar'}</span>;
     const opciones = personal ? equipo.filter(u => u.id === usuario.id) : equipo;
     return <label style={{ fontSize: 11, color: '#64748b', minWidth: 0, maxWidth: '100%', flex: '0 1 220px', display: 'flex', flexWrap: 'wrap', gap: 4 }}>Responsable{' '}
-      <select aria-label={`Responsable ${label}`} value={nombre ? nodo.responsableId : ''}
+      <select aria-label={`Responsable ${label}`} value={nombre ? nodo.responsableId : ''} disabled={!!pendiente}
         onChange={ev => {
-          if (puedeAsignar(nodo) && opciones.some(u => u.id === ev.target.value)) asignar(ev.target.value);
+          if (!pendiente && puedeAsignar(nodo) && opciones.some(u => u.id === ev.target.value)) asignar(ev.target.value);
         }} style={{ ...campo, width: '100%', maxWidth: '100%', boxSizing: 'border-box', minHeight: 36 }}>
         {!nombre && <option value="">Sin asignar</option>}
         {opciones.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -304,7 +360,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       </div>
       {errorGuardado && <div role="alert" style={{ padding: 14, marginBottom: 16, border: '1px solid #fca5a5', borderRadius: 8, color: '#b91c1c', background: '#fef2f2' }}>
         No se pudieron guardar o cargar los cambios: {errorGuardado} Los cambios visibles sin guardar se perderán al salir.
-        {!inicial.error && !soloLectura && <button type="button" onClick={() => aplicar(entregables)} style={{ ...accion, marginLeft: 10 }}>Reintentar guardado</button>}
+        {!inicial.error && !soloLectura && <button type="button" onClick={reintentar} style={{ ...accion, marginLeft: 10 }}>Reintentar guardado</button>}
       </div>}
       {!errorGuardado && guardado && <p role="status" style={{ fontSize: 12, color: '#15803d' }}>Cambios guardados en este navegador.</p>}
 
@@ -329,7 +385,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
           <h2 style={{ margin: 0, fontSize: 15, color: '#334155' }}>{soloLectura ? 'Reporte Histórico' : 'Detalle del proyecto'}</h2>
           <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748b' }}>Entregables, actividades y etapas de avance · sin cronograma</p>
         </div>
-        {puedeCrear && <button type="button" onClick={agregarEntregable} style={{ ...accion, background: '#0d9488', color: '#fff', borderColor: '#0d9488' }}>
+        {puedeCrear && <button type="button" disabled={!!pendiente} onClick={agregarEntregable} style={{ ...accion, background: '#0d9488', color: '#fff', borderColor: '#0d9488' }}>
           <Plus size={14}/> Agregar entregable
         </button>}
       </div>
@@ -340,25 +396,42 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         </p>
       )}
       {visibles.map((ent, ei) => (
-        <section key={ent.id} aria-label={`Entregable ${ei + 1}`} style={{ marginBottom: 14, border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', background: '#fff' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 14px', background: '#fff7f9' }}>
-            {!soloLectura && <button type="button" aria-label={`Desplegar entregable ${ei + 1}`} aria-expanded={abiertos.has(ent.id)} aria-controls={`contenido-${ent.id}`} onClick={() => alternar(ent.id)} style={{ ...desplegar, color: '#9f1239' }}>
-              {abiertos.has(ent.id) ? <ChevronDown size={16}/> : <ChevronRight size={16}/>}
+        <section key={ent.id} aria-label={`Entregable ${ei + 1}`} className="mb-4 min-w-0 rounded-xl border border-slate-200 bg-white">
+          <div className="flex flex-wrap items-start gap-3 p-4 sm:p-5">
+            {!soloLectura && <button type="button" aria-label={`Desplegar entregable ${ei + 1}`} aria-expanded={abiertos.has(ent.id)} aria-controls={`contenido-${ent.id}`} onClick={() => alternar(ent.id)} style={{ ...desplegar, color: '#475569' }}>
+              {abiertos.has(ent.id) ? <ChevronDown size={16} aria-hidden="true"/> : <ChevronRight size={16} aria-hidden="true"/>}
             </button>}
-            {!editable(ent) ? <h3 style={{ ...texto, margin: 0, color: '#9f1239' }}>{ent.label || 'Sin nombre'}</h3> : <input aria-label={`Nombre del entregable ${ei + 1}`} value={ent.label} placeholder="Nombre del entregable"
-              onChange={ev => { if (editable(ent)) aplicar(entregables.map(e => e.id === ent.id ? { ...e, label: ev.target.value } : e)); }}
-              style={{ ...campo, fontWeight: 600, color: '#9f1239' }}/>}
-            {responsable(ent, `del entregable ${ei + 1}`, id =>
-              aplicar(entregables.map(e => e.id === ent.id ? { ...e, responsableId: id } : e)))}
-            {selectorEstado(ent, ent.estado ?? 'backlog', `del entregable ${ei + 1}`, estado =>
-              aplicar(entregables.map(e => e.id === ent.id ? { ...e, estado } : e)))}
-            {!panorama && !editable(ent) && !soloLectura && <span style={badge}>{lider ? 'Contexto · solo responsable editable' : 'Contexto · solo lectura'}</span>}
-            <span style={badge}>{ent.activities.length} {ent.activities.length === 1 ? 'actividad' : 'actividades'}</span>
-            {puedeCrear && <button type="button" onClick={() => agregarActividad(ent.id)} style={accion}><Plus size={13}/> Agregar actividad</button>}
+            <div className="min-w-0 flex-[1_1_240px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="m-0 min-w-0 text-base font-bold text-slate-900 [overflow-wrap:anywhere]">{ent.label || 'Sin nombre'}</h3>
+                <span style={{ ...badge, background: estadoDe(ent.estado ?? 'backlog').fondo, color: estadoDe(ent.estado ?? 'backlog').texto }}>
+                  {estadoDe(ent.estado ?? 'backlog').label}
+                </span>
+              </div>
+              {ent.descripcion && <p className="mt-1 mb-0 text-sm leading-relaxed text-slate-600"><TextoTym>{ent.descripcion}</TextoTym></p>}
+            </div>
+            <div className="ml-auto flex max-w-full flex-wrap gap-2">
+              {editable(ent) && <button type="button" aria-label={`Editar entregable ${ei + 1}`} disabled={!!pendiente}
+                onClick={() => editar('entregable', ent.id, `entregable ${ei + 1}`)} style={accion}><Pencil size={13} aria-hidden="true"/>Editar</button>}
+              {!soloLectura && <button type="button" aria-label={`Notas del entregable ${ei + 1}`}
+                onClick={() => editar('notas', ent.id, `entregable ${ei + 1}`)} style={accion}><MessageSquare size={13} aria-hidden="true"/>Notas</button>}
+              {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarActividad(ent.id)} style={accion}><Plus size={13} aria-hidden="true"/> Agregar actividad</button>}
+            </div>
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-3">
+              {responsable(ent, `del entregable ${ei + 1}`, id =>
+                aplicar(entregables.map(e => e.id === ent.id ? { ...e, responsableId: id } : e)))}
+              {editable(ent) && selectorEstado(ent, ent.estado ?? 'backlog', `del entregable ${ei + 1}`, estado =>
+                aplicar(entregables.map(e => e.id === ent.id ? { ...e, estado } : e)))}
+              {!panorama && !editable(ent) && !soloLectura && <span style={badge}>{lider ? 'Contexto · solo responsable editable' : 'Contexto · solo lectura'}</span>}
+              <span style={badge}>{ent.activities.length} {ent.activities.length === 1 ? 'actividad' : 'actividades'}</span>
+            </div>
+            {soloLectura && ent.notas && <div role="note" className="w-full min-w-0 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
+              <strong>Notas del entregable: </strong><TextoTym>{ent.notas}</TextoTym>
+            </div>}
           </div>
           {(soloLectura || abiertos.has(ent.id)) && (
-            <div id={`contenido-${ent.id}`} style={{ padding: 14, borderTop: '1px solid #f1f5f9' }}>
-              {!ent.activities.length && <p style={{ margin: '8px 0', color: '#94a3b8', fontSize: 12 }}>{soloLectura ? 'Sin actividades.' : 'Sin actividades. Agrega una actividad a este entregable.'}</p>}
+            <div id={`contenido-${ent.id}`} className="min-w-0 border-t border-slate-100 p-3 sm:p-5">
+              {!ent.activities.length && <p style={{ margin: '8px 0', color: '#64748b', fontSize: 12 }}>{soloLectura ? 'Sin actividades.' : 'Sin actividades. Agrega una actividad a este entregable.'}</p>}
               {ent.activities.map((act, ai) => {
                 const tarea = planActual.tareas.find(t => t.id === act.id);
                 const etapasActividad = act.etapas ?? [];
@@ -366,13 +439,14 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                 const total = (completa.etapas ?? []).reduce((s, et) => s + et.peso, 0);
                 const correcto = total === 100;
                 return (
-                  <section key={act.id} aria-label={`Actividad ${ei + 1}.${ai + 1}`} style={{ marginBottom: 8, border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '8px 10px' }}>
+                  <section key={act.id} aria-label={`Actividad ${ei + 1}.${ai + 1}`}
+                    className="mb-4 ml-1 min-w-0 rounded-r-lg border-l-2 border-amber-300 pl-2 sm:ml-4 sm:pl-4">
+                    <div className="flex flex-wrap items-center gap-2 py-3">
                       {!soloLectura && <button type="button" aria-label={`Desplegar actividad ${ei + 1}.${ai + 1}`} aria-expanded={abiertos.has(act.id)} aria-controls={`contenido-${act.id}`} onClick={() => alternar(act.id)} style={{ ...desplegar, color: '#0d9488' }}>
                         {abiertos.has(act.id) ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}
                       </button>}
-                      {!editable(act) ? <h4 style={{ ...texto, margin: 0 }}>{act.label || 'Sin nombre'}</h4> : <input aria-label={`Nombre de la actividad ${ei + 1}.${ai + 1}`} value={act.label} placeholder="Nombre de la actividad"
-                        onChange={ev => { if (editable(act)) cambiarActividad(ent.id, act.id, a => ({ ...a, label: ev.target.value })); }} style={campo}/>}
+                      <Folder size={17} className="shrink-0 text-amber-800" aria-hidden="true"/>
+                      <h4 style={{ ...texto, margin: 0, fontSize: 14, fontWeight: 600 }}><TextoTym>{act.label || 'Sin nombre'}</TextoTym></h4>
                       {responsable(act, `de la actividad ${ei + 1}.${ai + 1}`, id =>
                         cambiarActividad(ent.id, act.id!, a => ({ ...a, responsableId: id })))}
                       {selectorEstado(act, tarea?.estado ?? 'backlog', `de la actividad ${ei + 1}.${ai + 1}`, estado => {
@@ -383,11 +457,15 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                       {tarea ? (
                         <span style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>{tarea.pct}%</span>
                       ) : <span style={{ ...badge, background: '#f1f5f9', color: '#64748b' }}>Sin seguimiento</span>}
-                      {editable(act) && <button type="button" style={accion} onClick={() => { if (editable(act)) setAbierta(act.id!); }} aria-label={`Actualizar avance de ${act.label}`}>Actualizar avance</button>}
-                      {puedeCrear && <button type="button" onClick={() => agregarEtapa(ent.id, act.id!)} style={accion}><Plus size={12}/> Agregar etapa</button>}
+                      <div className="ml-auto flex max-w-full flex-wrap gap-2">
+                        {editable(act) && <button type="button" style={accion} disabled={!!pendiente}
+                          aria-label={`Editar actividad ${ei + 1}.${ai + 1}`} onClick={() => editar('actividad', ent.id, `actividad ${ei + 1}.${ai + 1}`, act.id)}><Pencil size={13} aria-hidden="true"/>Editar</button>}
+                        {editable(act) && <button type="button" style={accion} disabled={!!pendiente} onClick={() => { if (editable(act)) setAbierta(act.id!); }} aria-label={`Actualizar avance de ${act.label}`}>Actualizar avance</button>}
+                        {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarEtapa(ent.id, act.id!)} style={accion}><Plus size={12} aria-hidden="true"/> Agregar etapa</button>}
+                      </div>
                     </div>
                     {(soloLectura || abiertos.has(act.id)) && (
-                      <div id={`contenido-${act.id}`} style={{ padding: '12px 14px', borderTop: '1px solid #f1f5f9', background: '#fafcff' }}>
+                      <div id={`contenido-${act.id}`} className="min-w-0 border-t border-slate-100 bg-slate-50/50 px-2 py-3 sm:px-3">
                         {tarea && <p style={{ margin: '0 0 10px', color: '#64748b', fontSize: 12 }}>Responsable: {tarea.responsable || 'Sin asignar'}</p>}
                         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                           <strong style={{ fontSize: 12, color: '#475569' }}>Etapas de avance</strong>
@@ -396,29 +474,47 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                             {!panorama && completa.etapas?.length !== etapasActividad.length && ' · total de toda la actividad'}
                           </span>}
                         </div>
-                        {!etapasActividad.length && <p style={{ margin: 0, fontSize: 12, color: '#94a3b8' }}>{soloLectura ? 'Sin etapas.' : 'Sin etapas. Agrega etapas para definir su distribución porcentual.'}</p>}
+                        {!etapasActividad.length && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>{soloLectura ? 'Sin etapas.' : 'Sin etapas. Agrega etapas para definir su distribución porcentual.'}</p>}
+                        <ol className="m-0 list-none divide-y divide-slate-200 p-0">
                         {etapasActividad.map((et, eti) => (
-                          <div key={et.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '7px 10px', marginBottom: 6, border: '1px solid #e2e8f0', borderRadius: 7, background: '#f8fafc' }}>
-                            <span style={{ fontSize: 11, color: '#94a3b8' }}>{eti + 1}.</span>
-                            {!editable(et) ? <span style={texto}>{et.label || 'Sin nombre'}</span> : <input aria-label={`Nombre de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`} value={et.label} placeholder="Nombre de la etapa" style={campo}
-                              onChange={ev => { if (editable(et)) cambiarActividad(ent.id, act.id!, a => ({ ...a, etapas: (a.etapas ?? []).map(e => e.id === et.id ? { ...e, label: ev.target.value } : e) })); }}/>}
+                          <li key={et.id} className="min-w-0 py-4">
+                            <div className="flex min-w-0 flex-wrap items-start gap-3">
+                              <span className="pt-0.5 text-xs text-slate-500">{eti + 1}.</span>
+                              <div className="min-w-0 flex-[1_1_200px]">
+                                <p className="m-0 text-sm leading-relaxed text-slate-800"><TextoTym>{et.label || 'Sin nombre'}</TextoTym></p>
+                                <div className="mt-2"><FechaEtapa creada={et.creada}/></div>
+                                {et.alerta && <div role="note" className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+                                  <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true"/>
+                                  <p className="m-0 min-w-0"><strong>Alerta: </strong><TextoTym>{et.alerta}</TextoTym></p>
+                                </div>}
+                              </div>
+                              {editable(et) && <div className="ml-auto flex max-w-full flex-wrap gap-2">
+                                <button type="button" style={accion} disabled={!!pendiente} aria-label={`Editar etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
+                                  onClick={() => editar('etapa', ent.id, `etapa ${ei + 1}.${ai + 1}.${eti + 1}`, act.id, et.id)}><Pencil size={13} aria-hidden="true"/>Editar</button>
+                                <button type="button" style={{ ...accion, color: '#b91c1c' }} disabled={!!pendiente} aria-label={`Eliminar etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
+                                  onClick={() => editar('eliminar', ent.id, `etapa ${ei + 1}.${ai + 1}.${eti + 1}`, act.id, et.id)}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>
+                              </div>}
+                            </div>
+                            <div className="mt-3 flex min-w-0 flex-wrap items-center gap-3">
                             {responsable(et, `de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`, id =>
                               cambiarActividad(ent.id, act.id!, a => ({ ...a, etapas: (a.etapas ?? []).map(e => e.id === et.id ? { ...e, responsableId: id } : e) })))}
                             {selectorEstado(et, et.estado ?? 'backlog', `de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`, estado =>
                               cambiarActividad(ent.id, act.id!, a => ({ ...a, etapas: (a.etapas ?? []).map(e => e.id === et.id ? { ...e, estado } : e) })))}
                             {!editable(et) ? <span style={{ fontSize: 12, color: '#64748b' }}>Peso: {et.peso}%</span> : <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11, color: '#64748b' }}>
                               Peso
-                              <input aria-label={`Peso de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`} type="number" min={0} max={100} step={1} value={et.peso}
+                              <input aria-label={`Peso de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`} type="number" min={0} max={100} step={1} value={et.peso} disabled={!!pendiente}
                                 style={{ ...campo, flex: '0 0 auto', width: 65, textAlign: 'center', fontWeight: 600 }}
                                 onChange={ev => {
-                                  if (!editable(et)) return;
+                                  if (pendiente || !editable(et)) return;
                                   const peso = Math.min(100, Math.max(0, Math.round(Number(ev.target.value) || 0)));
                                   cambiarActividad(ent.id, act.id!, a => ({ ...a, etapas: (a.etapas ?? []).map(e => e.id === et.id ? { ...e, peso } : e) }));
                                 }}/>
                               %
                             </label>}
-                          </div>
+                            </div>
+                          </li>
                         ))}
+                        </ol>
                       </div>
                     )}
                   </section>
@@ -429,39 +525,100 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         </section>
       ))}
       </div>
-      {creacion && puedeCrear && <div role="dialog" aria-modal="true" aria-label={`Crear ${creacion.tipo}`}
-        onKeyDown={ev => { if (ev.key === 'Escape') setCreacion(null); }}
-        style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-        <form onSubmit={crearElemento} style={{ width: '100%', maxWidth: 440, maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box', padding: 24, borderRadius: 14, background: '#fff', display: 'grid', gap: 14 }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>Crear {creacion.tipo}</h2>
+      {creacion && puedeCrear && <DialogoTym titulo={`Crear ${creacion.tipo}`} onCerrar={() => setCreacion(null)}>
+        <form onSubmit={crearElemento} className="grid min-w-0 gap-4">
           <label>Nombre
-            <input autoFocus aria-label="Nombre del nuevo elemento" required value={creacion.nombre}
+            <input aria-label="Nombre del nuevo elemento" required value={creacion.nombre} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, nombre: ev.target.value })} style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
           </label>
+          {creacion.tipo === 'entregable' && <label>Descripción <span className="text-xs text-slate-500">(opcional)</span>
+            <textarea aria-label="Descripción del entregable" rows={3} value={creacion.descripcion ?? ''} disabled={!!pendiente}
+              placeholder="Describe el alcance o propósito del entregable"
+              onChange={ev => setCreacion({ ...creacion, descripcion: ev.target.value })}
+              style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
+            <span className="text-xs text-slate-500">Se mostrará como subtítulo bajo el nombre.</span>
+          </label>}
           <label>Estado
-            <select aria-label="Estado del nuevo elemento" required value={creacion.estado}
+            <select aria-label="Estado del nuevo elemento" required value={creacion.estado} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, estado: ev.target.value })} style={{ ...campo, width: '100%', marginTop: 6 }}>
               <option value="">Selecciona un estado</option>
               {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
             </select>
           </label>
           <label>Responsable
-            <select aria-label="Responsable del nuevo elemento" required value={creacion.responsableId}
+            <select aria-label="Responsable del nuevo elemento" required value={creacion.responsableId} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, responsableId: ev.target.value })} style={{ ...campo, width: '100%', marginTop: 6 }}>
               {(personal ? equipo.filter(u => u.id === usuario.id) : equipo).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </label>
-          {creacion.tipo === 'etapa' && <label>Peso (%)
-            <input aria-label="Peso de la nueva etapa" type="number" min={0} max={100} step={1} required value={creacion.peso}
+          {creacion.tipo === 'etapa' && <><label>Peso (%)
+            <input aria-label="Peso de la nueva etapa" type="number" min={0} max={100} step={1} required value={creacion.peso} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, peso: Number(ev.target.value) })} style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
-          </label>}
+          </label>
+          <label>Alerta <span className="text-xs text-slate-500">(opcional)</span>
+            <textarea aria-label="Alerta de la nueva etapa" rows={2} value={creacion.alerta ?? ''} disabled={!!pendiente}
+              onChange={ev => setCreacion({ ...creacion, alerta: ev.target.value })}
+              style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
+          </label></>}
           {errorCreacion && <p role="alert" style={{ color: '#b91c1c' }}>{errorCreacion}</p>}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          {errorGuardado && <p role="alert" className="m-0 text-sm text-red-700">{errorGuardado} Los cambios visibles están pendientes de guardado.</p>}
+          <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => setCreacion(null)} style={accion}>Cancelar</button>
+            {pendiente && errorGuardado && <button type="button" onClick={reintentar} style={accion}>Reintentar guardado</button>}
             <button type="submit" disabled={!creacion.nombre.trim() || !esEstado(creacion.estado) || !!pendiente} style={accion}>Crear elemento</button>
           </div>
         </form>
-      </div>}
+      </DialogoTym>}
+      {edicion && <DialogoTym titulo={`${edicion.tipo === 'notas' ? 'Notas del' : edicion.tipo === 'eliminar' ? 'Eliminar' : 'Editar'} ${edicion.etiqueta}`}
+        onCerrar={() => setEdicion(null)}>
+        <form onSubmit={guardarEdicion} className="grid min-w-0 gap-4">
+          {edicion.tipo === 'eliminar' ? <p className="m-0 text-sm leading-relaxed [overflow-wrap:anywhere]">
+            ¿Eliminar la etapa <strong>{edicion.nombre}</strong>? Se eliminará su tarjeta vinculada del tablero, incluidos sus comentarios y enlaces. Los pesos de las otras etapas no se redistribuirán. Esta acción no se puede deshacer.
+          </p> : edicion.tipo === 'notas' ? (
+            editable(entregables.find(e => e.id === edicion.entId) ?? {}) ? <label>Notas del entregable
+              <textarea aria-label="Notas del entregable" rows={6} disabled={!!pendiente} value={edicion.notas}
+                onChange={ev => setEdicion({ ...edicion, notas: ev.target.value })}
+                style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
+              <span className="text-xs text-slate-500">Solo en este navegador. No modifica los comentarios del Kanban.</span>
+            </label> : <div role="note" className="text-sm leading-relaxed text-slate-600"><TextoTym>{edicion.notas || 'Sin notas.'}</TextoTym></div>
+          ) : <>
+            <label>Nombre
+              <input aria-label={`Nombre ${edicion.tipo === 'actividad' || edicion.tipo === 'etapa' ? 'de la' : 'del'} ${edicion.etiqueta}`}
+                required value={edicion.nombre} disabled={!!pendiente}
+                onChange={ev => setEdicion({ ...edicion, nombre: ev.target.value })}
+                style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
+            </label>
+            {edicion.tipo === 'entregable' && <label>Descripción (opcional)
+              <textarea aria-label="Descripción del entregable" rows={3} value={edicion.descripcion} disabled={!!pendiente}
+                onChange={ev => setEdicion({ ...edicion, descripcion: ev.target.value })}
+                style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
+            </label>}
+            {edicion.tipo === 'etapa' && <>
+              <label>Peso (%)
+                <input aria-label="Peso de la etapa" type="number" min={0} max={100} step={1} required value={edicion.peso} disabled={!!pendiente}
+                  onChange={ev => setEdicion({ ...edicion, peso: Number(ev.target.value) })}
+                  style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
+              </label>
+              <label>Alerta (opcional)
+                <textarea aria-label="Alerta de la etapa" rows={3} value={edicion.alerta} disabled={!!pendiente}
+                  onChange={ev => setEdicion({ ...edicion, alerta: ev.target.value })}
+                  style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
+              </label>
+            </>}
+          </>}
+          {errorEdicion && <p role="alert" className="m-0 text-sm text-red-700">{errorEdicion}</p>}
+          {errorGuardado && <p role="alert" className="m-0 text-sm text-red-700">{errorGuardado} Los cambios visibles están pendientes de guardado.</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" style={accion} onClick={() => setEdicion(null)}>{edicion.tipo === 'notas' ? 'Cerrar' : 'Cancelar'}</button>
+            {pendiente && errorGuardado && <button type="button" onClick={reintentar} style={accion}>Reintentar guardado</button>}
+            {(edicion.tipo !== 'notas' || editable(entregables.find(e => e.id === edicion.entId) ?? {})) &&
+              <button type="submit" disabled={!!pendiente} style={{ ...accion,
+                ...(edicion.tipo === 'eliminar' ? { background: '#b91c1c', borderColor: '#b91c1c', color: '#fff' } : {}) }}>
+                {edicion.tipo === 'eliminar' ? 'Eliminar etapa' : 'Guardar cambios'}
+              </button>}
+          </div>
+        </form>
+      </DialogoTym>}
       {tareaAbierta && actAbierta && <React.Fragment key={tareaAbierta.id}><PanelAvance plan={planActual} tarea={tareaAbierta}
         equipoPermitido={personal ? equipo.filter(u => u.id === usuario.id) : equipo}
         responsableId={actAbierta.responsableId} onGuardar={guardarAvance} onCerrar={() => setAbierta(null)}/></React.Fragment>}
