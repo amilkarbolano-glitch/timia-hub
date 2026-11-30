@@ -19,6 +19,19 @@ View your app in AI Studio: https://ai.studio/apps/17df0b3a-76d2-449b-b2ca-ce2b6
 3. Run the app:
    `npm run dev`
 
+## Compilación reproducible y Docker
+
+La etapa de compilación instala exactamente el lockfile con
+`npm ci --include=dev --legacy-peer-deps` y ejecuta `npm run build:client`.
+Los tipos `@types/react` y `@types/react-dom` son dependencias de desarrollo
+explícitas: se necesitan para compilar JSX con React 19 incluso cuando se
+ignoran las dependencias peer. No omitir las devDependencies en esta etapa.
+
+Para reconstruir la imagen desde este directorio:
+`docker build --progress=plain -t timia-hub .`
+El control TypeScript permanece activo; no es necesario ampliar su presupuesto
+de errores heredados para compilar los cambios T&M.
+
 ## Detalle de proyectos abiertos (T&M)
 
 Desde Dashboard, al entrar a un proyecto abierto se muestran entregables,
