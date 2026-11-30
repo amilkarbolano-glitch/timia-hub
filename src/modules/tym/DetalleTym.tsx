@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, Folder, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Folder, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
 import { guardarEstructura, leerEstructura, leerPlan, nuevoId, nuevaTarea, conAvance } from './almacen';
 import { ESTADOS, esEstado, estadoDe, type PlanTym, type EntregableTym, type ActividadTym, type EstadoTarea, type EtapaTym } from './tipos';
-import type { AdminUser } from '../../lib/adminStore';
+import { adminStore, type AdminUser, type KanbanTask } from '../../lib/adminStore';
 import { estructuraConResponsables, filtrarEntregables, esLiderTym, type UsuarioTym } from './responsables';
 import PanelAvance from './PanelAvance';
 import { avisarCambioTym, CAMBIO_TYM, sincronizarTableroTym } from './tablero';
@@ -15,7 +15,8 @@ import ReporteCorreoTym from './ReporteCorreoTym';
 import CierreEtapaTym, { EvidenciaCierre } from './CierreEtapaTym';
 import HistoricoTym from './HistoricoTym';
 import EliminarTym from './EliminarTym';
-import { esVisible, estructuraVisible, impedimentoActividad, impedimentoEntregable, validarJerarquia } from './visibilidad';
+import { esVisible, estructuraVisible, impedimentoActividad, impedimentoEntregable, normalizarEstadosPadres, validarJerarquia } from './visibilidad';
+import DetalleTarjetaTym from './DetalleTarjetaTym';
 
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'No se pudo acceder al almacenamiento de este navegador.';
 
@@ -88,11 +89,12 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     nombre: string; descripcion: string; notas: string; alerta: string; peso: number;
   } | null>(null);
   const [eliminacion, setEliminacion] = useState<{ entId: string; actId?: string; etapaId?: string; tipo: 'entregable' | 'actividad' | 'etapa'; nombre: string } | null>(null);
+  const [detalleTarjeta, setDetalleTarjeta] = useState<KanbanTask | null>(null);
   const [errorEdicion, setErrorEdicion] = useState('');
   const [errorCreacion, setErrorCreacion] = useState('');
   const planActual = pendiente ?? plan;
   useEffect(() => { onPendiente((!!errorGuardado && !inicial.error) || pendienteKanban); }, [errorGuardado, inicial.error, onPendiente, pendienteKanban]);
-  useEffect(() => { setAbierta(null); setCreacion(null); setEdicion(null); setRevision(null); setCierre(null); setEliminacion(null); setErrorOperacion(''); }, [personaId, pestana, bloqueado]);
+  useEffect(() => { setAbierta(null); setCreacion(null); setEdicion(null); setRevision(null); setCierre(null); setEliminacion(null); setDetalleTarjeta(null); setErrorOperacion(''); }, [personaId, pestana, bloqueado]);
   useEffect(() => {
     function actualizar() {
       if (pendiente || errorGuardado) return;
@@ -124,6 +126,23 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   const sinAsignar = (nodo: { responsableId?: string }) => !equipo.some(u => u.id === nodo.responsableId);
   const puedeAsignar = (nodo: { id?: string; responsableId?: string }) =>
     disponible(nodo) && !etapaCerrada(nodo) && !bloqueado && !soloLectura && !inicial.error && (lider || editable(nodo) || (!personal && panorama && sinAsignar(nodo)));
+  const buscarTarjeta = (tipo: 'entregable' | 'actividad' | 'etapa', nodoId: string) =>
+    adminStore.getKanbanTasks().find(t => t.projectId === plan.projectId && t.tym?.tipo === tipo
+      && t.tym.nodoId === nodoId && t.tym.visible !== false);
+  const abrirDetalle = (tipo: 'entregable' | 'actividad' | 'etapa', nodoId: string) => {
+    const tarjeta = buscarTarjeta(tipo, nodoId);
+    if (tarjeta) setDetalleTarjeta(tarjeta);
+  };
+  const contextoDetalle = detalleTarjeta ? entregables.flatMap(ent => [
+    ...(detalleTarjeta.tym?.tipo === 'entregable' && detalleTarjeta.tym.nodoId === ent.id
+      ? [{ entregable: ent.label, actividad: undefined, etapa: undefined }] : []),
+    ...ent.activities.flatMap(act => [
+      ...(detalleTarjeta.tym?.tipo === 'actividad' && detalleTarjeta.tym.nodoId === act.id
+        ? [{ entregable: ent.label, actividad: act.label, etapa: undefined }] : []),
+      ...(act.etapas ?? []).filter(et => detalleTarjeta.tym?.tipo === 'etapa' && detalleTarjeta.tym.nodoId === et.id)
+        .map(etapa => ({ entregable: ent.label, actividad: act.label, etapa })),
+    ]),
+  ])[0] : undefined;
 
   function aplicar(siguiente: EntregableTym[], seguimiento = planActual): boolean {
     if (inicial.error || bloqueado) return false;
@@ -142,7 +161,9 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         ...(act.responsableId !== anterior?.responsableId && asignado ? { responsable: asignado.name } : {}),
       };
     });
-    const nuevoPlan = { ...seguimiento, tareas };
+    const normalizados = normalizarEstadosPadres(siguiente, { ...seguimiento, tareas });
+    siguiente = normalizados.entregables;
+    const nuevoPlan = normalizados.plan;
     try {
       const canonico = leerPlan(plan.projectId);
       validarJerarquia(leerEstructura(canonico).entregables, siguiente, nuevoPlan, canonico);
@@ -353,11 +374,12 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     cambiarActividad(entId, actId, a => ({ ...a, etapas: a.etapas?.map(et => et.id === etapa.id ? { ...et, estado } : et) }));
   }
 
-  function selectorEstado(nodo: { id?: string; responsableId?: string }, valor: EstadoTarea, label: string, guardar: (estado: EstadoTarea) => void) {
+  function selectorEstadoEtapa(nodo: { id?: string; responsableId?: string }, valor: EstadoTarea, label: string, guardar: (estado: EstadoTarea) => void) {
     if (!editable(nodo)) {
       const estado = estadoDe(valor);
       return <span style={{ ...badge, background: estado.fondo, color: estado.texto }}>{estado.label}</span>;
     }
+
     return <label style={{ fontSize: 11, color: '#64748b', minWidth: 0, maxWidth: '100%' }}>Estado{' '}
       <select aria-label={`Estado ${label}`} value={valor} disabled={!!pendiente}
         onChange={ev => { if (!pendiente && editable(nodo) && esEstado(ev.target.value)) guardar(ev.target.value); }}
@@ -365,6 +387,18 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
       </select>
     </label>;
+  }
+
+  function estadoPadre(nodo: EntregableTym | ActividadTym, valor: EstadoTarea, label: string, finalizar: () => void, impedimento: string) {
+    const estado = estadoDe(valor);
+    return <>
+      <span aria-label={`Estado ${label}`} style={{ ...badge, background: estado.fondo, color: estado.texto }}>{estado.label}</span>
+      {valor !== 'done' && editable(nodo) && !impedimento && <button type="button" disabled={!!pendiente}
+        aria-label={`Finalizar ${label}`} onClick={finalizar}
+        style={{ ...accion, borderColor: '#15803d', color: '#166534' }}>
+        <CheckCircle2 size={13} aria-hidden="true"/>Finalizar
+      </button>}
+    </>;
   }
 
   function responsable(nodo: { id?: string; responsableId?: string }, label: string, asignar: (id: string) => void) {
@@ -404,7 +438,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     const siguiente = entregables.map(e => ({ ...e, activities: e.activities.map(a =>
       a.id === actAbierta.id ? { ...a, responsableId: id } : a) }));
     if (aplicar(siguiente, conAvance(base, tareaAbierta.id, {
-      pct: cambios.pct, estado: cambios.estado, responsable: candidatos[0].name,
+      pct: cambios.pct, estado: tareaAbierta.estado, responsable: candidatos[0].name,
     }, usuario.name, nota))) setAbierta(null);
   }
 
@@ -447,7 +481,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       {errorOperacion && <p role="alert" className="text-sm text-red-700">{errorOperacion}</p>}
       {!inicial.error && !soloLectura && <SeguimientoTym entregables={visibles} equipo={equipo} umbralDias={umbralDias}/>}
       {soloLectura ? !inicial.error && <HistoricoTym entregables={entregables} equipo={equipo} personaId={personaId}
-        desde={desde} hasta={hasta} usuario={usuario} projectId={plan.projectId} umbralDias={umbralDias} plan={planActual}/>
+        desde={desde} hasta={hasta} usuario={usuario} projectId={plan.projectId} umbralDias={umbralDias} plan={planActual}
+        onVerDetalle={abrirDetalle}/>
         : pestana === 'kanban' ? <KanbanTym plan={planActual} entregables={visibles} usuario={usuario}
         bloqueado={!!pendiente || bloqueado} personaId={personaId} personal={personal} onPendiente={setPendienteKanban} umbralDias={umbralDias}/> : <>
       {panorama && <p className="mb-3 text-xs text-slate-600">Panorama General es de consulta.
@@ -489,8 +524,10 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
             <div className="ml-auto flex max-w-full flex-wrap gap-2">
               {editable(ent) && <button type="button" aria-label={`Editar entregable ${ei + 1}`} disabled={!!pendiente}
                 onClick={() => editar('entregable', ent.id, `entregable ${ei + 1}`)} style={accion}><Pencil size={13} aria-hidden="true"/>Editar</button>}
-              {editable(ent) && <button type="button" aria-label={`Eliminar entregable ${ei + 1}`} disabled={!!pendiente}
-                onClick={() => pedirEliminacion(ent.id)} style={{ ...accion, color: '#b91c1c' }}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>}
+              {buscarTarjeta('entregable', ent.id) && <button type="button" aria-label={`Ver detalle del entregable ${ei + 1}`}
+                onClick={() => abrirDetalle('entregable', ent.id)} style={accion}>Ver detalle</button>}
+              {editable(ent) && !impedimentoEntregable(ent, planActual) && <button type="button" aria-label={`Eliminar entregable ${ei + 1}`} disabled={!!pendiente}
+                onClick={() => pedirEliminacion(ent.id)} style={{ ...accion, borderColor: '#b91c1c', background: '#b91c1c', color: '#fff' }}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>}
               {!soloLectura && <button type="button" aria-label={`Notas del entregable ${ei + 1}`}
                 onClick={() => editar('notas', ent.id, `entregable ${ei + 1}`)} style={accion}><MessageSquare size={13} aria-hidden="true"/>Notas</button>}
               {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarActividad(ent.id)} style={accion}><Plus size={13} aria-hidden="true"/> Agregar actividad</button>}
@@ -498,8 +535,9 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
             <div className="flex w-full min-w-0 flex-wrap items-center gap-3">
               {responsable(ent, `del entregable ${ei + 1}`, id =>
                 aplicar(entregables.map(e => e.id === ent.id ? { ...e, responsableId: id } : e)))}
-              {editable(ent) && selectorEstado(ent, ent.estado ?? 'backlog', `del entregable ${ei + 1}`, estado =>
-                aplicar(entregables.map(e => e.id === ent.id ? { ...e, estado } : e)))}
+              {estadoPadre(ent, ent.estado ?? 'backlog', `del entregable ${ei + 1}`, () =>
+                aplicar(entregables.map(e => e.id === ent.id ? { ...e, estado: 'done' } : e)),
+              impedimentoEntregable(ent, planActual))}
               {!panorama && !editable(ent) && !soloLectura && <span style={badge}>{lider ? 'Contexto · solo responsable editable' : 'Contexto · solo lectura'}</span>}
               <span style={badge}>{ent.activities.length} {ent.activities.length === 1 ? 'actividad' : 'actividades'}</span>
             </div>
@@ -529,18 +567,21 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                       <ResumenIncidencias etapas={etapasActividad}/>
                       {responsable(act, `de la actividad ${ei + 1}.${ai + 1}`, id =>
                         cambiarActividad(ent.id, act.id!, a => ({ ...a, responsableId: id })))}
-                      {selectorEstado(act, tarea?.estado ?? 'backlog', `de la actividad ${ei + 1}.${ai + 1}`, estado => {
+                      {estadoPadre(act, tarea?.estado ?? 'backlog', `de la actividad ${ei + 1}.${ai + 1}`, () => {
                         const base = tarea ? planActual : { ...planActual, tareas: [...planActual.tareas, tareaPara(act, ent)] };
-                        aplicar(entregables, { ...base, tareas: base.tareas.map(t => t.id === act.id ? { ...t, estado } : t) });
-                      })}
+                        aplicar(entregables, { ...base, tareas: base.tareas.map(t => t.id === act.id ? { ...t, estado: 'done' } : t) });
+                      }, impedimentoActividad(completa))}
                       {!panorama && !editable(act) && !soloLectura && <span style={badge}>{lider ? 'Contexto · solo responsable editable' : 'Contexto · solo lectura'}</span>}
                       {tarea ? (
                         <span style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>{tarea.pct}%</span>
                       ) : <span style={{ ...badge, background: '#f1f5f9', color: '#64748b' }}>Sin seguimiento</span>}
                       <div className="ml-auto flex max-w-full flex-wrap gap-2">
+                        {buscarTarjeta('actividad', act.id!) && <button type="button" style={accion}
+                          aria-label={`Ver detalle de la actividad ${ei + 1}.${ai + 1}`}
+                          onClick={() => abrirDetalle('actividad', act.id!)}>Ver detalle</button>}
                         {editable(act) && <button type="button" style={accion} disabled={!!pendiente}
                           aria-label={`Editar actividad ${ei + 1}.${ai + 1}`} onClick={() => editar('actividad', ent.id, `actividad ${ei + 1}.${ai + 1}`, act.id)}><Pencil size={13} aria-hidden="true"/>Editar</button>}
-                        {editable(act) && <button type="button" style={{ ...accion, color: '#b91c1c' }} disabled={!!pendiente}
+                        {editable(act) && !impedimentoActividad(completa) && <button type="button" style={{ ...accion, borderColor: '#b91c1c', background: '#b91c1c', color: '#fff' }} disabled={!!pendiente}
                           aria-label={`Eliminar actividad ${ei + 1}.${ai + 1}`} onClick={() => pedirEliminacion(ent.id, act.id)}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>}
                         {editable(act) && <button type="button" style={accion} disabled={!!pendiente} onClick={() => { if (editable(act)) setAbierta(act.id!); }} aria-label={`Actualizar avance de ${act.label}`}>Actualizar avance</button>}
                         {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarEtapa(ent.id, act.id!)} style={accion}><Plus size={12} aria-hidden="true"/> Agregar etapa</button>}
@@ -573,16 +614,22 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                                 </div>}
                               </div>
                               {editable(et) && <div className="ml-auto flex max-w-full flex-wrap gap-2">
+                                {buscarTarjeta('etapa', et.id) && <button type="button" style={accion}
+                                  aria-label={`Ver detalle de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
+                                  onClick={() => abrirDetalle('etapa', et.id)}>Ver detalle</button>}
                                 <button type="button" style={accion} disabled={!!pendiente} aria-label={`Editar etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
                                   onClick={() => editar('etapa', ent.id, `etapa ${ei + 1}.${ai + 1}.${eti + 1}`, act.id, et.id)}><Pencil size={13} aria-hidden="true"/>Editar</button>
-                                <button type="button" style={{ ...accion, color: '#b91c1c' }} disabled={!!pendiente} aria-label={`Eliminar etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
+                                <button type="button" style={{ ...accion, borderColor: '#b91c1c', background: '#b91c1c', color: '#fff' }} disabled={!!pendiente} aria-label={`Eliminar etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
                                   onClick={() => pedirEliminacion(ent.id, act.id, et.id)}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>
                               </div>}
+                              {!editable(et) && buscarTarjeta('etapa', et.id) && <button type="button" style={accion}
+                                aria-label={`Ver detalle de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
+                                onClick={() => abrirDetalle('etapa', et.id)}>Ver detalle</button>}
                             </div>
                             <div className="mt-3 flex min-w-0 flex-wrap items-center gap-3">
                             {responsable(et, `de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`, id =>
                               cambiarActividad(ent.id, act.id!, a => ({ ...a, etapas: (a.etapas ?? []).map(e => e.id === et.id ? { ...e, responsableId: id } : e) })))}
-                            {selectorEstado(et, et.estado ?? 'backlog', `de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`, estado =>
+                            {selectorEstadoEtapa(et, et.estado ?? 'backlog', `de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`, estado =>
                               cambiarEstadoEtapa(ent.id, act.id!, et, estado))}
                             {!editable(et) ? <span style={{ fontSize: 12, color: '#64748b' }}>Peso: {et.peso}%</span> : <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11, color: '#64748b' }}>
                               Peso
@@ -631,12 +678,12 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
               {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
             </select>
           </label>}
-          <label>Responsable
+          {!personal ? <label>Responsable
             <select aria-label="Responsable del nuevo elemento" required value={creacion.responsableId} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, responsableId: ev.target.value })} style={{ ...campo, width: '100%', marginTop: 6 }}>
-              {(personal ? equipo.filter(u => u.id === usuario.id) : equipo).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              {equipo.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
-          </label>
+          </label> : <p className="m-0 text-sm text-slate-600"><strong>Responsable:</strong> {usuario.name}</p>}
           {creacion.tipo === 'etapa' && <><label>Peso (%)
             <input aria-label="Peso de la nueva etapa" type="number" min={0} max={100} step={1} required value={creacion.peso} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, peso: Number(ev.target.value) })} style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
@@ -695,8 +742,13 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         </form>
       </DialogoTym>}
       {eliminacion && <EliminarTym tipo={eliminacion.tipo} nombre={eliminacion.nombre}
-        impedimento={impedimentoEliminar} error={errorOperacion || errorGuardado} pendiente={!!pendiente}
+        error={errorOperacion || errorGuardado} pendiente={!!pendiente}
         onCerrar={() => setEliminacion(null)} onConfirmar={eliminarElemento} onReintentar={reintentar}/>}
+      {detalleTarjeta && contextoDetalle && <DetalleTarjetaTym key={detalleTarjeta.id}
+        tarjeta={detalleTarjeta} {...contextoDetalle} usuario={usuario} soloLectura={soloLectura}
+        bloqueado={bloqueado || !!pendiente} personal={personal}
+        onGuardado={() => setDetalleTarjeta(buscarTarjeta(detalleTarjeta.tym!.tipo, detalleTarjeta.tym!.nodoId) ?? null)}
+        onCerrar={() => setDetalleTarjeta(null)}/>}
       {cierre && <CierreEtapaTym etapa={cierre.etapa} onCerrar={() => setCierre(null)} pendiente={!!pendiente}
         errorExterno={errorGuardado} onReintentar={reintentar} onConfirmar={justificacionCierreHtml => {
           if (!editable(cierre.etapa) || pendiente) { setErrorGuardado('La etapa ya no está disponible para finalizar.'); return false; }
@@ -724,7 +776,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         </form>
       </DialogoTym>}
       {tareaAbierta && actAbierta && <React.Fragment key={tareaAbierta.id}><PanelAvance plan={planActual} tarea={tareaAbierta}
-        impedimentoCierre={impedimentoActividad(actAbierta)} error={errorOperacion || errorGuardado}
+        error={errorOperacion || errorGuardado}
         equipoPermitido={personal ? equipo.filter(u => u.id === usuario.id) : equipo}
         responsableId={actAbierta.responsableId} onGuardar={guardarAvance} onCerrar={() => setAbierta(null)}/></React.Fragment>}
     </section>

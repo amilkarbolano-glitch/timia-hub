@@ -1,4 +1,4 @@
-import type { ActividadTym, EntregableTym, PlanTym } from './tipos';
+import type { ActividadTym, EntregableTym, EstadoTarea, PlanTym } from './tipos';
 import { ErrorOperacionTym } from './etapas';
 
 export const esVisible = (nodo: { visible?: boolean }) => nodo.visible !== false;
@@ -20,6 +20,35 @@ export function impedimentoEntregable(entregable: EntregableTym, plan: PlanTym):
   const pendientes = entregable.activities.filter(a =>
     esVisible(a) && plan.tareas.find(t => t.id === a.id)?.estado !== 'done').length;
   return pendientes ? `${pendientes} actividad(es) pendiente(s). Finaliza o elimina todas las actividades antes de cerrar o eliminar el entregable.` : '';
+}
+
+export function estadoDerivado(actual: EstadoTarea, hijos: EstadoTarea[]): EstadoTarea {
+  if (actual === 'done') return actual;
+  const operativos = hijos.filter(estado => estado !== 'done');
+  if (!operativos.length) return actual;
+  if (operativos.includes('in-progress')) return 'in-progress';
+  if (operativos.every(estado => estado === 'review')) return 'review';
+  return 'backlog';
+}
+
+export function normalizarEstadosPadres(entregables: EntregableTym[], plan: PlanTym) {
+  const estadosActividad = new Map<string, EstadoTarea>();
+  const tareas = plan.tareas.map(tarea => {
+    const actividad = entregables.flatMap(e => e.activities).find(a => a.id === tarea.id);
+    if (!actividad || !esVisible(actividad)) return tarea;
+    const estado = estadoDerivado(tarea.estado, (actividad.etapas ?? [])
+      .filter(esVisible).map(et => et.estado ?? 'backlog'));
+    estadosActividad.set(tarea.id, estado);
+    return estado === tarea.estado ? tarea : { ...tarea, estado };
+  });
+  const estructura = entregables.map(entregable => {
+    if (!esVisible(entregable)) return entregable;
+    const estados = entregable.activities.filter(esVisible).map(actividad =>
+      estadosActividad.get(actividad.id!) ?? plan.tareas.find(t => t.id === actividad.id)?.estado ?? 'backlog');
+    const estado = estadoDerivado(entregable.estado ?? 'backlog', estados);
+    return estado === (entregable.estado ?? 'backlog') ? entregable : { ...entregable, estado };
+  });
+  return { entregables: estructura, plan: { ...plan, tareas } };
 }
 
 export function mismosDatos(a: object, b: object): boolean {

@@ -1,11 +1,11 @@
 import { adminStore, type KanbanTask } from '../../lib/adminStore';
 import { canInProject, effectiveRole } from '../../lib/permissions';
 import { esObjeto, leerConfiguraciones } from '../../lib/planStructure';
-import { guardarEstructura, guardarPlan, leerEstructura, leerPlan, nuevaTarea } from './almacen';
+import { guardarEstructura, guardarPlan, leerEstructura, leerPlan } from './almacen';
 import { accesoTym, consultaAmpliadaTym, developersDelProyecto, estructuraConResponsables, type UsuarioTym } from './responsables';
 import { esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
 import { ErrorOperacionTym, incidenciaCompleta, sanearNombre } from './etapas';
-import { esVisible } from './visibilidad';
+import { esVisible, normalizarEstadosPadres } from './visibilidad';
 
 export const CAMBIO_TYM = 'timia-tym-change';
 export const TIPOS_TYM = { entregable: 'Entregable', actividad: 'Actividad', etapa: 'Etapa' } as const;
@@ -131,6 +131,7 @@ export function etapaDeTarjetaTym(tarjeta: KanbanTask) {
 
 export function puedeMoverTym(usuario: UsuarioTym | null, tarjeta: KanbanTask): boolean {
   if (tarjeta.tym?.visible === false) return false;
+  if (tarjeta.tym?.tipo !== 'etapa') return false;
   if (tarjeta.tym?.tipo === 'etapa' && tarjeta.status === 'done') return false;
   if (!usuario || !tarjeta.projectId || !accesoTym(usuario, tarjeta.projectId)
     || !canInProject(usuario, 'tasks.update_status', tarjeta.projectId)) return false;
@@ -162,6 +163,9 @@ export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
   if (nodo.tipo === 'etapa' && nodo.estado === 'done' && (cambiaEstado || cambiaDocumentacion || incidencia || cambiaCierre)) {
     throw new ErrorOperacionTym('Una etapa finalizada es de solo lectura y no se puede modificar.');
   }
+  if (nodo.tipo !== 'etapa' && cambiaEstado) {
+    throw new ErrorOperacionTym('El estado operativo de actividades y entregables se calcula desde sus elementos asociados.');
+  }
   if ((cambiaEstado || incidencia) && !puedeMoverTym(usuario, actual)) throw new ErrorOperacionTym('No tienes permiso para cambiar este estado T&M.');
   if (JSON.stringify(tarjeta.comments) !== JSON.stringify(anterior.comments)
     && !canInProject(usuario, 'tasks.comment', plan.projectId)) throw new ErrorOperacionTym('No tienes permiso para comentar.');
@@ -170,28 +174,25 @@ export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
   if (nodo.tipo === 'etapa' && tarjeta.status === 'review' && (cambiaEstado || incidencia)) {
     if (!incidencia || !incidenciaCompleta(incidencia)) throw new ErrorOperacionTym('En Revisión debes seleccionar Alerta o Bloqueante y escribir una justificación.');
   }
-  if (cambiaEstado || (nodo.tipo === 'etapa' && incidencia)) {
-    if (nodo.tipo === 'actividad') {
-      const existe = plan.tareas.some(t => t.id === nodo.id);
-      const ent = estructura.entregables.find(e => e.activities.some(a => a.id === nodo.id))!;
-      const tarea = { ...nuevaTarea(nodo.label, ent.label, developersDelProyecto(plan.projectId).find(u => u.id === nodo.responsableId)?.name, tarjeta.status), id: nodo.id };
-      guardarPlan({ ...plan, tareas: existe
-        ? plan.tareas.map(t => t.id === nodo.id ? { ...t, estado: tarjeta.status } : t)
-        : [...plan.tareas, tarea] });
-    } else {
-      guardarEstructura(plan.projectId, estructura.entregables.map(e => ({
-        ...e, ...(nodo.tipo === 'entregable' && e.id === nodo.id ? { estado: tarjeta.status } : {}),
-        activities: e.activities.map(a => ({
-          ...a,           etapas: a.etapas?.map(et => nodo.tipo === 'etapa' && et.id === nodo.id
-            ? { ...et, estado: tarjeta.status, ...(tarjeta.status === 'review' && incidencia ? incidencia : {}),
-              ...(tarjeta.status === 'done' ? { justificacionCierreHtml } : {}) } : et),
-        })),
-      })));
-    }
+  let planGuardado = plan;
+  let estructuraGuardada = estructura.entregables;
+  if (nodo.tipo === 'etapa' && (cambiaEstado || incidencia)) {
+    const propuesta = estructura.entregables.map(e => ({
+      ...e, activities: e.activities.map(a => ({
+        ...a, etapas: a.etapas?.map(et => et.id === nodo.id
+          ? { ...et, estado: tarjeta.status, ...(tarjeta.status === 'review' && incidencia ? incidencia : {}),
+            ...(tarjeta.status === 'done' ? { justificacionCierreHtml } : {}) } : et),
+      })),
+    }));
+    const normalizados = normalizarEstadosPadres(propuesta, plan);
+    estructuraGuardada = guardarEstructura(plan.projectId, normalizados.entregables, normalizados.plan);
+    planGuardado = normalizados.plan;
+    if (JSON.stringify(planGuardado) !== JSON.stringify(plan)) guardarPlan(planGuardado);
   }
   const vigentes = leerTarjetas();
   guardarTarjetas(vigentes.map(t => t.id === tarjeta.id ? {
     ...t, status: tarjeta.status, comments: tarjeta.comments, links: tarjeta.links,
   } : t));
+  sincronizarTableroTym(planGuardado, estructuraGuardada);
   avisarCambioTym();
 }

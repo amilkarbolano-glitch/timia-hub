@@ -1,16 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { adminStore, type KanbanTask } from '../../lib/adminStore';
-import { canInProject } from '../../lib/permissions';
 import { persist } from '../../lib/persist';
-import { urlSegura } from '../../lib/markdownMini';
 import { CAMBIO_TYM, guardarDesdeTableroTym, puedeMoverTym, TIPOS_TYM } from './tablero';
 import { type UsuarioTym } from './responsables';
 import { ESTADOS, esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
-import { AntiguedadEstado, colorIncidencias, DialogoTym, NombreEtapa, ResumenIncidencias, useAhoraTym } from './PresentacionTym';
+import { AntiguedadEstado, colorIncidencias, DialogoTym, ResumenIncidencias, useAhoraTym } from './PresentacionTym';
 import { CamposIncidencia } from './CamposEtapaTym';
 import { ErrorOperacionTym, etapasConContexto, incidenciaCompleta } from './etapas';
-import CierreEtapaTym, { EvidenciaCierre } from './CierreEtapaTym';
+import CierreEtapaTym from './CierreEtapaTym';
+import DetalleTarjetaTym from './DetalleTarjetaTym';
 
 type Incidencia = { alerta: string; tipoIncidencia: 'alerta' | 'bloqueante' };
 const boton = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50';
@@ -27,8 +26,6 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
   const [error, setError] = useState('');
   const [pendiente, setPendiente] = useState<{ tarjeta: KanbanTask; incidencia?: Incidencia; cierreHtml?: string } | null>(null);
   const [cierre, setCierre] = useState<KanbanTask | null>(null);
-  const [comentario, setComentario] = useState('');
-  const [enlace, setEnlace] = useState({ titulo: '', url: '' });
   useEffect(() => { onPendiente(!!pendiente); return () => onPendiente(false); }, [pendiente, onPendiente]);
   useEffect(() => {
     const actualizar = () => setTarjetas(adminStore.getKanbanTasks());
@@ -45,9 +42,6 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
   const puedeMover = (t: KanbanTask) => !bloqueado && !pendiente && puedeMoverTym(usuario, t)
     && (!personal || t.assigneeIds.includes(usuario.id))
     && (!personaId || t.assigneeIds.includes(personaId));
-  const puedeDocumentar = (t: KanbanTask, permiso: 'tasks.comment' | 'tasks.link') =>
-    t.status !== 'done' && !bloqueado && !pendiente && canInProject(usuario, permiso, plan.projectId)
-    && (!personal || t.assigneeIds.includes(usuario.id));
 
   function guardar(tarjeta: KanbanTask, incidencia?: Incidencia, cierreHtml?: string) {
     try {
@@ -108,7 +102,7 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
                   <div className="mt-2"><AntiguedadEstado etapa={nodos.get(t.tym!.nodoId)!.etapa} ahora={ahora} umbralDias={umbralDias}/></div>
                   <div className="mt-3">{selector(t)}</div>
                   <button type="button" className={`${boton} mt-2`} aria-label={`Detalle tarjeta T&M ${t.tym!.nodoId}`}
-                    onClick={() => { setDetalle(t.id); setComentario(''); setEnlace({ titulo: '', url: '' }); setError(''); }}>Ver detalle</button>
+                    onClick={() => { setDetalle(t.id); setError(''); }}>Ver detalle</button>
                 </article>}
               </Draggable>)}
               {provided.placeholder}
@@ -118,49 +112,12 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
         })}
       </div>
     </DragDropContext>
-    {seleccionada && !revision && !cierre && <DialogoTym titulo={`${TIPOS_TYM[seleccionada.tym!.tipo]} T&M`} onCerrar={() => setDetalle(null)}>
-      {nodos.get(seleccionada.tym!.nodoId)?.etapa
-        ? <NombreEtapa etapa={nodos.get(seleccionada.tym!.nodoId)!.etapa!}/>
-        : <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{seleccionada.title}</h3>}
-      <p className="m-0 text-xs text-slate-600 [overflow-wrap:anywhere]">
-        Entregable: {nodos.get(seleccionada.tym!.nodoId)!.entregable} → Actividad: {nodos.get(seleccionada.tym!.nodoId)!.actividad}
-      </p>
-      {selector(seleccionada)}
-      <EvidenciaCierre etapa={nodos.get(seleccionada.tym!.nodoId)!.etapa}/>
-      <section className="grid min-w-0 gap-2"><h3 className="text-sm font-bold">Comentarios</h3>
-        {seleccionada.comments.map(c => <div key={c.id} className="rounded bg-slate-50 p-2 text-xs [overflow-wrap:anywhere]"><strong>{c.userName}</strong> · {c.date}<p>{c.text}</p></div>)}
-        {puedeDocumentar(seleccionada, 'tasks.comment') && <form className="grid gap-2" onSubmit={ev => {
-          ev.preventDefault(); if (!comentario.trim()) { setError('Escribe un comentario.'); return; }
-          const persona = adminStore.getUsers().find(u => u.id === usuario.id);
-          if (guardar({ ...seleccionada, comments: [...seleccionada.comments, {
-            id: crypto.randomUUID(), userId: usuario.id, userName: usuario.name, userInitials: persona?.initials ?? '',
-            userColor: persona?.avatarColor ?? '#475569', date: new Date().toISOString(), text: comentario.trim(),
-          }] })) setComentario('');
-        }}>
-          <label className="text-xs">Comentario<textarea aria-label="Comentario T&M" className={`${campo} mt-1`} value={comentario} onChange={ev => setComentario(ev.target.value)}/></label>
-          <button type="submit" className={boton}>Agregar comentario</button>
-        </form>}
-      </section>
-      <section className="grid min-w-0 gap-2"><h3 className="text-sm font-bold">Enlaces</h3>
-        {seleccionada.links.map(l => <div key={l.id} className="flex min-w-0 flex-wrap gap-2">
-          {urlSegura(l.url) ? <a href={l.url} target="_blank" rel="noopener noreferrer" className="min-w-0 text-sm text-sky-800 underline [overflow-wrap:anywhere]">{l.title}</a> : <span className="text-xs text-slate-500">{l.title} · URL no válida</span>}
-          {puedeDocumentar(seleccionada, 'tasks.link') && <button type="button" className={boton}
-            onClick={() => guardar({ ...seleccionada, links: seleccionada.links.filter(x => x.id !== l.id) })} aria-label={`Quitar enlace ${l.title}`}>Quitar</button>}
-        </div>)}
-        {puedeDocumentar(seleccionada, 'tasks.link') && <form className="grid gap-2" onSubmit={ev => {
-          ev.preventDefault(); if (!enlace.titulo.trim() || !urlSegura(enlace.url)) { setError('Escribe un título y una URL HTTP/HTTPS válida.'); return; }
-          if (guardar({ ...seleccionada, links: [...seleccionada.links, { id: crypto.randomUUID(), title: enlace.titulo.trim(), url: enlace.url.trim() }] })) setEnlace({ titulo: '', url: '' });
-        }}>
-          <label className="text-xs">Título del enlace<input aria-label="Título del enlace T&M" className={campo} value={enlace.titulo} onChange={ev => setEnlace({ ...enlace, titulo: ev.target.value })}/></label>
-          <label className="text-xs">URL<input aria-label="URL del enlace T&M" className={campo} value={enlace.url} onChange={ev => setEnlace({ ...enlace, url: ev.target.value })}/></label>
-          <button type="submit" className={boton}>Agregar enlace</button>
-        </form>}
-      </section>
-      {error && <div role="alert" className="text-sm text-red-700">{error}
-        {pendiente && <button type="button" className={boton} onClick={() => guardar(pendiente.tarjeta, pendiente.incidencia, pendiente.cierreHtml)}>Reintentar guardado</button>}
-      </div>}
-      <button type="button" className={boton} onClick={() => setDetalle(null)}>Cerrar</button>
-    </DialogoTym>}
+    {seleccionada && !revision && !cierre && <DetalleTarjetaTym key={seleccionada.id}
+      tarjeta={seleccionada} {...nodos.get(seleccionada.tym!.nodoId)!} usuario={usuario}
+      bloqueado={bloqueado} personal={personal} selectorEstado={selector(seleccionada)}
+      onGuardar={guardar} error={error} pendiente={!!pendiente}
+      onReintentar={() => { if (pendiente) guardar(pendiente.tarjeta, pendiente.incidencia, pendiente.cierreHtml); }}
+      onCerrar={() => setDetalle(null)}/>}
     {cierre && <CierreEtapaTym etapa={nodos.get(cierre.tym!.nodoId)!.etapa} pendiente={!!pendiente}
       errorExterno={error} onCerrar={() => setCierre(null)}
       onReintentar={() => { if (pendiente) guardar(pendiente.tarjeta, pendiente.incidencia, pendiente.cierreHtml); }}

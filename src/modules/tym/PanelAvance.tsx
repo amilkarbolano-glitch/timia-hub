@@ -5,7 +5,7 @@ import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { AdminUser } from '../../lib/adminStore';
 import { developersDelProyecto } from './responsables';
-import { ESTADOS, type EstadoTarea, type PlanTym, type TareaTym } from './tipos';
+import { estadoDe, type EstadoTarea, type PlanTym, type TareaTym } from './tipos';
 
 const ATAJOS = [0, 25, 50, 75, 100];
 
@@ -14,15 +14,13 @@ interface Props {
   tarea: TareaTym;
   equipoPermitido?: AdminUser[];
   responsableId?: string;
-  impedimentoCierre?: string;
   error?: string;
   onGuardar: (cambios: { pct: number; estado: EstadoTarea; responsable?: string; responsableId?: string }, nota: string) => void;
   onCerrar: () => void;
 }
 
-export default function PanelAvance({ plan, tarea, onGuardar, onCerrar, equipoPermitido, responsableId, impedimentoCierre = '', error = '' }: Props) {
+export default function PanelAvance({ plan, tarea, onGuardar, onCerrar, equipoPermitido, responsableId, error = '' }: Props) {
   const [pct, setPct] = useState(tarea.pct);
-  const [estado, setEstado] = useState<EstadoTarea>(tarea.estado);
   const [nota, setNota] = useState('');
 
   const equipo = useMemo(
@@ -87,10 +85,12 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar, equipoPe
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 18 }}>
                 <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-                  <label htmlFor="tym-estado" style={etiqueta}>Estado</label>
-                  <select id="tym-estado" value={estado} onChange={e => setEstado(e.target.value as EstadoTarea)} style={campo}>
-                    {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
-                  </select>
+                  <span style={etiqueta}>Estado automático</span>
+                  <span aria-label="Estado actual de la actividad" style={{
+                    display: 'inline-flex', minHeight: 44, alignItems: 'center', borderRadius: 999, padding: '0 14px',
+                    border: `1px solid ${estadoDe(tarea.estado).borde}`, background: estadoDe(tarea.estado).fondo,
+                    color: estadoDe(tarea.estado).texto, fontSize: 13, fontWeight: 600,
+                  }}>{estadoDe(tarea.estado).label}</span>
                 </div>
                 <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                   <label htmlFor="tym-resp2" style={etiqueta}>Responsable</label>
@@ -110,14 +110,13 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar, equipoPe
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 11, justifyContent: 'flex-end' }}>
-                {estado === 'done' && impedimentoCierre && <p role="alert" className="w-full text-sm text-amber-900">{impedimentoCierre}</p>}
                 {error && <p role="alert" className="w-full text-sm text-red-700">{error}</p>}
                 <button onClick={onCerrar} style={{ minHeight: 44, padding: '0 18px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
                   Cancelar
                 </button>
-                <button disabled={!equipo.some(u => u.id === seleccion) || (estado === 'done' && !!impedimentoCierre)} onClick={() => {
+                <button disabled={!equipo.some(u => u.id === seleccion)} onClick={() => {
                   const responsable = equipo.find(u => u.id === seleccion);
-                  if (responsable) onGuardar({ pct, estado, responsable: responsable.name, responsableId: responsable.id }, nota);
+                  if (responsable) onGuardar({ pct, estado: tarea.estado, responsable: responsable.name, responsableId: responsable.id }, nota);
                 }} style={{
                   minHeight: 44, padding: '0 22px', borderRadius: 9, border: 0, background: '#dc2626', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer',
                 }}>

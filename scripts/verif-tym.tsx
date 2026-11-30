@@ -190,7 +190,7 @@ const section = (label: string) => {
 async function report() {
   await click('Reporte Histórico');
   const panel = container.querySelector<HTMLElement>('#tym-panel-historico')!;
-  assert.equal(panel.querySelectorAll('input, select, textarea, button, [contenteditable]').length, 0);
+  assert.equal(panel.querySelectorAll('input, select, textarea, form, [contenteditable]').length, 0);
   return panel;
 }
 
@@ -347,7 +347,7 @@ try {
   const current = snapshot();
   await report();
   await change(select('Visualizar trabajo de'), 'bob');
-  assert.equal(container.querySelectorAll('#tym-panel-historico input, #tym-panel-historico select, #tym-panel-historico button').length, 0);
+  assert.equal(container.querySelectorAll('#tym-panel-historico input, #tym-panel-historico select, #tym-panel-historico textarea, #tym-panel-historico form').length, 0);
   await change(select('Visualizar trabajo de'), '');
   assert.equal(snapshot(), current, 'Filtrar y consultar no guarda');
   assert.notEqual(current, before);
@@ -646,12 +646,13 @@ try {
       originalSet.call(this, key, value);
     };
     await click('Guardar avance');
-    assert.equal(container.querySelector('[role="dialog"]'), null, 'El reintento se realiza fuera del panel, sin repetir la nota');
+    assert.equal(container.querySelector('[role="dialog"]') !== null, true, 'Conserva el panel y el contexto tras el fallo');
     assert.equal(tracking().historial.a1.length, historyCount);
   } finally { storagePrototype.setItem = originalSet; }
   await click('Reintentar guardado');
   assert.equal(tracking().historial.a1.length, historyCount + 1);
   assert.equal(tracking().historial.a1[0].nota, 'Nota con reintento');
+  await click('Cancelar', container.querySelector('[role="dialog"]') as HTMLElement);
   assert.equal(w.localStorage.getItem('timia_tym_planes')!.includes('responsableId'), false);
   await waitWrites();
   const valid = snapshot()!;

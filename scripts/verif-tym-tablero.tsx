@@ -91,26 +91,22 @@ const seguimiento = leerPlan('OPEN');
 const antesRevisionInvalida = snapshot();
 assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('s'), status: 'review' }), /justificación/);
 assert.equal(snapshot(), antesRevisionInvalida, 'No escribe transiciones sin justificación y tipo');
-for (const id of ['e', 'a0', 's']) {
-  for (const estado of ESTADOS) {
-    if (id !== 's' && estado.id === 'done') {
-      assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta(id), status: 'done' }), /pendiente/);
-      continue;
-    }
-    guardarDesdeTableroTym(ana, { ...tarjeta(id), status: estado.id },
-      id === 's' && estado.id === 'review' ? { alerta: 'Pendiente de validación', tipoIncidencia: 'alerta' } : undefined,
-      id === 's' && estado.id === 'done' ? '<p>Validación completada</p>' : undefined);
-    assert.equal(tarjeta(id).status, estado.id);
-    if (id === 'e') assert.equal(arbol().entregables[0].estado, estado.id);
-    if (id === 's') assert.equal(arbol().entregables[0].activities[0].etapas![0].estado, estado.id);
-    if (id === 'a0') assert.equal(leerPlan('OPEN').tareas[0].estado, estado.id);
-    assert.equal(leerPlan('OPEN').tareas[0].pct, 25);
-    assert.deepEqual(leerPlan('OPEN').historial, seguimiento.historial);
-  }
+for (const id of ['e', 'a0']) {
+  assert.equal(puedeMoverTym(ana, tarjeta(id)), false);
+  assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta(id), status: 'review' }), /calcula/);
+}
+for (const estado of ESTADOS) {
+  guardarDesdeTableroTym(ana, { ...tarjeta('s'), status: estado.id },
+    estado.id === 'review' ? { alerta: 'Pendiente de validación', tipoIncidencia: 'alerta' } : undefined,
+    estado.id === 'done' ? '<p>Validación completada</p>' : undefined);
+  assert.equal(tarjeta('s').status, estado.id);
+  assert.equal(arbol().entregables[0].activities[0].etapas![0].estado, estado.id);
+  assert.equal(leerPlan('OPEN').tareas[0].pct, 25);
+  assert.deepEqual(leerPlan('OPEN').historial, seguimiento.historial);
 }
 assert.equal(tarjeta('foreign').status, 'backlog', 'No propaga estado a hermanos');
 assert.equal(tarjeta('a1').status, 'backlog', 'No propaga estado a actividades');
-assert.equal(tarjeta('e').status, 'review');
+assert.equal(tarjeta('e').status, 'backlog');
 assert.equal(tarjeta('s').status, 'done');
 assert.equal(arbol().entregables[0].descripcion, estructura.entregables[0].descripcion);
 assert.equal(arbol().entregables[0].notas, estructura.entregables[0].notas);
@@ -120,13 +116,14 @@ assert.equal(JSON.stringify(tarjetas()).includes('Notas locales'), false, 'Notas
 assert.ok(tarjetas().filter(t => t.tym).every(t => !t.startDate && !t.endDate));
 assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('a0'), status: 'review' }), /propios/);
 assert.equal(puedeMoverTym(ana, tarjeta('foreign')), false);
-assert.equal(puedeMoverTym(lt, tarjeta('e')), true);
+assert.equal(puedeMoverTym(lt, tarjeta('e')), false, 'Los padres tienen estado operativo derivado');
 assert.equal(puedeMoverTym(pm, tarjeta('empty')), false, 'Sin asignar no es editable');
 const matrix = currentMatrix();
 saveMatrix({ ...matrix, developer: [...matrix.developer, 'tym.developers.view_all'] });
 assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('a0'), status: 'review' }), /propios/);
 saveMatrix({ ...matrix, developer: matrix.developer.filter(p => p !== 'tasks.update_status') });
-assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('a0'), status: 'review' }), /permiso/);
+assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('foreign'), status: 'review' },
+  { alerta: 'Sin permiso', tipoIncidencia: 'alerta' }), /permiso/);
 saveMatrix(matrix);
 const documentada = { ...tarjeta('a0'), comments: [{
   id: 'comment', userId: 'ana', userName: 'ANA', userInitials: 'AN', userColor: '#0d9488', date: '2026-01-02', text: 'Evidencia',
@@ -141,7 +138,7 @@ assert.deepEqual(tarjeta('a0').assigneeIds, ['bob']);
 assert.equal(tarjeta('a0').title, 'Renombrada');
 assert.deepEqual(tarjeta('a0').comments, documentada.comments);
 assert.deepEqual(tarjeta('a0').links, documentada.links);
-assert.equal(tarjeta('a0').status, 'review');
+assert.equal(tarjeta('a0').status, 'backlog');
 assert.equal(tarjeta('e').assigneeIds[0], 'ana');
 assert.equal(tarjeta('s').assigneeIds[0], 'ana');
 actual = arbol();
@@ -250,10 +247,9 @@ try {
   await crear('Agregar etapa', project().querySelector('section[aria-label="Actividad 2.1"]')!);
   const etapa = arbol().entregables.at(-1)!.activities[0].etapas![0];
   assert.equal(tarjeta(etapa.id).status, 'review');
-  await change(select('Estado del entregable 2', project()), 'in-progress');
-  assert.equal(tarjeta(nuevo.id).status, 'in-progress');
-  assert.equal(tarjeta(nueva.id!).status, 'done', 'Sin cascada');
-  await change(select('Estado de la actividad 2.1', project()), 'in-progress');
+  assert.equal(project().querySelector('[aria-label="Estado del entregable 2"]')?.textContent, 'Revisión');
+  assert.equal(tarjeta(nuevo.id).status, 'review');
+  assert.equal(tarjeta(nueva.id!).status, 'done', 'Padre Finalizado permanece manual');
   assert.equal(closedBoard().querySelector('[data-rfd-draggable-id^="tym:"]'), null, 'Tablero cerrado no muestra tarjetas T&M');
   await click('Kanban T&M', project());
   const cardElement = board().querySelector<HTMLElement>(`[data-rfd-draggable-id="${tarjeta(etapa.id).id}"]`)!;
@@ -304,18 +300,18 @@ try {
   assert.ok(board().textContent?.includes('justificación de finalización con contenido'));
   await click('Cancelar', board());
   assert.equal(snapshot(), antesCierre, 'Cancelar cierre conserva estado y fechas');
-  assert.equal(arbol().entregables.at(-1)!.estado, 'in-progress', 'Finalizar todas las etapas no cierra entregable');
-  assert.equal(leerPlan('OPEN').tareas.find(t => t.id === nueva.id)?.estado, 'in-progress', 'Actividad sigue abierta manualmente');
+  assert.equal(arbol().entregables.at(-1)!.estado, 'review', 'Las etapas no cierran automáticamente el entregable');
+  assert.equal(leerPlan('OPEN').tareas.find(t => t.id === nueva.id)?.estado, 'done', 'Actividad finalizada permanece manual');
   await click('Tareas Activas', project());
   assert.equal(select('Estado de la etapa 2.1.1', project()).value, 'review', 'Cancelar cierre conserva Revisión');
-  await change(select('Estado del entregable 2', project()), 'done');
-  assert.equal(arbol().entregables.at(-1)!.estado, 'in-progress', 'Una actividad pendiente impide cerrar el entregable');
-  assert.ok(project().textContent?.includes('actividad(es) pendiente(s)'));
+  await click('Finalizar del entregable 2', project());
+  assert.equal(arbol().entregables.at(-1)!.estado, 'done', 'El cierre del entregable sigue siendo manual');
   await render();
-  assert.equal(select('Estado del entregable 2', project()).value, 'in-progress', 'El cierre rechazado no se guarda');
+  assert.equal(project().querySelector('[aria-label="Estado del entregable 2"]')?.textContent, 'Finalizado');
   await click('Reporte Histórico', project());
   const report = project().querySelector('#tym-panel-historico')!;
-  assert.equal(report.querySelectorAll('input,select,button,textarea').length, 0);
+  assert.equal(report.querySelectorAll('input,select,textarea,form').length, 0);
+  assert.ok(report.querySelector('button[aria-label^="Ver detalle"]'), 'Histórico permite abrir detalle de solo lectura');
   assert.ok(report.textContent?.includes('Finalizado'));
 
   await render(pm, true);
@@ -341,11 +337,14 @@ try {
       if (key === 'timia_kanban_tasks') throw new w.DOMException('Tablero lleno', 'QuotaExceededError');
       originalSet.call(this, key, value);
     };
-    await change(select('Estado del entregable 2', project()), 'backlog');
+    await click('Editar entregable 2', project());
+    await change(container.querySelector<HTMLInputElement>('[aria-label="Nombre del entregable 2"]')!, 'Entregable renombrado');
+    await click('Guardar cambios');
     assert.ok(project().querySelector('[role="alert"]')?.textContent?.includes('Tablero lleno'));
   } finally { storagePrototype.setItem = originalSet; }
   await click('Reintentar guardado', project());
-  assert.equal(tarjeta(nuevo.id).status, 'backlog');
+  assert.equal(tarjeta(nuevo.id).status, 'done');
+  assert.equal(tarjeta(nuevo.id).title, 'Entregable renombrado');
   assert.equal(new Set(tarjetas().map(t => t.id)).size, tarjetas().length);
   await click('Kanban T&M', project());
   try {

@@ -12,7 +12,7 @@ import { canInProject, effectiveRole } from '../../lib/permissions';
 import { accesoTym, developersDelProyecto } from './responsables';
 import { avisarCambioTym, reconciliarProyectoTym } from './tablero';
 import EliminarTym from './EliminarTym';
-import { esVisible, estructuraVisible, impedimentoActividad } from './visibilidad';
+import { esVisible, estructuraVisible, impedimentoActividad, normalizarEstadosPadres } from './visibilidad';
 import { ErrorOperacionTym } from './etapas';
 
 const SIN_BLOQUE = 'General';
@@ -77,14 +77,15 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
     setPendienteEstructura(propuesta);
     try {
       const nuevaEstructura = propuesta ?? leerEstructura(siguiente).entregables;
-      guardarEstructura(projectId, nuevaEstructura.map(e => ({
+      const normalizados = normalizarEstadosPadres(nuevaEstructura.map(e => ({
         ...e,
         ...(!estructura.entregables.some(anterior => anterior.id === e.id) && esEstado(estadoBloque) ? { estado: estadoBloque } : {}),
       })), siguiente);
-      guardarPlan(siguiente);
+      guardarEstructura(projectId, normalizados.entregables, normalizados.plan);
+      guardarPlan(normalizados.plan);
       reconciliarProyectoTym(projectId);
-      setPlan(siguiente);
-      setEstructura({ ...leerEstructura(siguiente), error: '' });
+      setPlan(normalizados.plan);
+      setEstructura({ ...leerEstructura(normalizados.plan), error: '' });
       setPendiente(null);
       setPendienteEstructura(undefined);
       avisarCambioTym();
@@ -236,12 +237,12 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
                     <span style={{ flex: '999 1 200px', minWidth: 0, fontSize: 13.5 }}>{t.nombre}</span>
                     <span style={{ flex: '0 1 auto', fontSize: 12.5, color: '#64748b' }}>{t.responsable ?? 'Sin asignar'}</span>
                     <span style={{ fontSize: 12 }}>{estadoDe(t.estado).label}</span>
-                    <button onClick={() => quitar(t.id)} aria-label={`Quitar ${t.nombre}`} style={{
+                    {!impedimentoActividad(ramasVisibles.flatMap(e => e.activities).find(a => a.id === t.id)!) && <button onClick={() => quitar(t.id)} aria-label={`Quitar ${t.nombre}`} style={{
                       flex: '0 0 auto', width: 44, height: 44, border: 0, background: 'transparent', cursor: 'pointer',
                       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                     }}>
-                      <X size={15} color="#94a3b8"/>
-                    </button>
+                      <X size={15} color="#b91c1c"/>
+                    </button>}
                   </div>
                 ))}
               </div>
@@ -270,7 +271,7 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
           </button>
         </div>
         {actividadEliminar && <EliminarTym tipo="actividad" nombre={actividadEliminar.label}
-          impedimento={impedimentoActividad(actividadEliminar)} error={errorGuardado} pendiente={!!pendiente}
+          error={errorGuardado} pendiente={!!pendiente}
           onCerrar={() => setEliminarId(null)}
           onConfirmar={() => {
             if (impedimentoActividad(actividadEliminar)) return;

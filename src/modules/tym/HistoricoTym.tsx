@@ -8,9 +8,10 @@ import SeguimientoTym from './SeguimientoTym';
 import { estadoDe, type EntregableTym, type EtapaTym, type PlanTym } from './tipos';
 import { esVisible } from './visibilidad';
 
-export default function HistoricoTym({ entregables, equipo, personaId, desde, hasta, usuario, projectId, umbralDias, plan }: {
+export default function HistoricoTym({ entregables, equipo, personaId, desde, hasta, usuario, projectId, umbralDias, plan, onVerDetalle }: {
   entregables: EntregableTym[]; equipo: AdminUser[]; personaId: string | null; desde: string; hasta: string;
   usuario: UsuarioTym; projectId: string; umbralDias: number; plan: PlanTym;
+  onVerDetalle?: (tipo: 'entregable' | 'actividad' | 'etapa', id: string) => void;
 }) {
   const error = errorRangoReporte(desde, hasta);
   if (error) return <p role="alert" className="text-sm text-red-700">{error}</p>;
@@ -24,6 +25,8 @@ export default function HistoricoTym({ entregables, equipo, personaId, desde, ha
       <span className="rounded-full border px-2 py-1 text-xs" style={{
         color: estadoDe(et.estado ?? 'backlog').texto, background: estadoDe(et.estado ?? 'backlog').fondo,
       }}>{estadoDe(et.estado ?? 'backlog').label}</span>
+      {onVerDetalle && <button type="button" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+        aria-label={`Ver detalle de la etapa ${et.label}`} onClick={() => onVerDetalle('etapa', et.id)}>Ver detalle</button>}
     </div>
     <p className="my-2 text-xs text-slate-600">Responsable: {equipo.find(u => u.id === et.responsableId)?.name ?? 'Sin asignación vigente'} · Peso: {et.peso}%</p>
     <FechasEtapa etapa={et}/>
@@ -48,7 +51,11 @@ export default function HistoricoTym({ entregables, equipo, personaId, desde, ha
       </h3>}
       {g.entregables.map((e, ei) => <section key={e.id} aria-label={`Entregable ${ei + 1}`} className="mb-4 min-w-0 rounded-xl border border-slate-200 border-l-4 bg-white p-4 sm:p-5"
         style={{ borderLeftColor: colorIncidencias(e.activities.flatMap(a => a.etapas)) }}>
-        <h3 className="m-0 text-base font-bold text-slate-900 [overflow-wrap:anywhere]">{e.label}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="m-0 text-base font-bold text-slate-900 [overflow-wrap:anywhere]">{e.label}</h3>
+          {onVerDetalle && <button type="button" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+            aria-label={`Ver detalle del entregable histórico ${ei + 1}`} onClick={() => onVerDetalle('entregable', e.id)}>Ver detalle</button>}
+        </div>
         <p className="my-2 text-xs text-slate-600">{estadoDe(e.estado ?? 'backlog').label} · Responsable: {equipo.find(u => u.id === e.responsableId)?.name ?? 'Sin asignar'}</p>
         {e.descripcion && <p className="mt-1 text-sm text-slate-600"><TextoTym>{e.descripcion}</TextoTym></p>}
         <ResumenIncidencias etapas={e.activities.flatMap(a => a.etapas)}/>
@@ -59,7 +66,11 @@ export default function HistoricoTym({ entregables, equipo, personaId, desde, ha
           const total = (completa?.etapas ?? []).filter(esVisible).reduce((s, et) => s + et.peso, 0);
           return <section key={a.id} aria-label={`Actividad ${ei + 1}.${ai + 1}`}
           className="mt-4 min-w-0 border-l-2 border-amber-300 pl-3 sm:ml-3 sm:pl-4">
-          <h4 className="text-sm font-semibold text-slate-800 [overflow-wrap:anywhere]"><TextoTym>{a.label}</TextoTym></h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm font-semibold text-slate-800 [overflow-wrap:anywhere]"><TextoTym>{a.label}</TextoTym></h4>
+            {onVerDetalle && <button type="button" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+              aria-label={`Ver detalle de la actividad histórica ${ei + 1}.${ai + 1}`} onClick={() => onVerDetalle('actividad', a.id!)}>Ver detalle</button>}
+          </div>
           <p className="text-xs text-slate-600">
             Responsable: {equipo.find(u => u.id === a.responsableId)?.name ?? 'Sin asignar'}
             {' · '}{estadoDe(tarea?.estado ?? 'backlog').label}

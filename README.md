@@ -150,6 +150,10 @@ mismos permisos de edición de cada elemento. Siempre solicita confirmación:
 cancelar no guarda cambios. Se escribe `visible: false`, sin borrar el registro,
 su historial, comentarios ni enlaces. Los elementos nuevos usan `visible: true`;
 en registros antiguos la ausencia del campo equivale a visible.
+La acción solo aparece cuando puede ejecutarse: las etapas Finalizadas y los
+padres con hijos pendientes no muestran Eliminar. El diálogo pregunta únicamente
+si se quiere eliminar el elemento; el guardado central vuelve a validar por si
+la estructura cambió mientras estaba abierto.
 
 Los elementos eliminados desaparecen de Tareas Activas, Histórico (también de su
 contexto ampliado), correo, Kanban e indicadores. Ocultar un padre oculta toda
@@ -165,6 +169,14 @@ todos los hijos, incluso los de otro responsable fuera del filtro actual.
 Los padres siguen cerrándose manualmente, sin cascadas ni recálculos de avance.
 Los cierres heredados no se reabren automáticamente.
 
+Los estados operativos de actividades y entregables se derivan de abajo hacia
+arriba. Se ignoran hijos eliminados y Finalizados: si alguno de los restantes
+está En Progreso, el padre queda En Progreso; si todos están en Revisión, queda
+en Revisión; las demás mezclas quedan en Backlog. Sin hijos operativos conserva
+su estado. Un padre Finalizado nunca se recalcula. La UI presenta estos estados
+como solo lectura y muestra **Finalizar** únicamente cuando el cierre manual es
+válido; no se pueden mover padres desde los tableros.
+
 Una etapa **Finalizada** sigue siendo completamente de solo lectura y no se
 puede eliminar. Sí puede quedar oculta al eliminar su actividad o entregable,
 sin cambiar su propia bandera, fecha o justificación.
@@ -173,14 +185,22 @@ etapas. No se redistribuyen pesos; si los restantes no suman 100%, se conserva
 la advertencia de distribución.
 
 Todos los formularios de alta preseleccionan **Backlog**, sin una opción vacía
-de estado. Editar o **Actualizar avance** conserva el estado actual.
-Comprobación enfocada: `npm run verif:tym-visible`.
+de estado. Un developer queda autoasignado y no necesita seleccionar Responsable;
+los perfiles de gestión conservan el selector. Editar conserva el estado actual.
+Comprobaciones enfocadas: `npm run verif:tym-visible` y
+`npm run verif:tym-detalle`.
 
 **Notas** permite consultar las notas locales de un entregable y editarlas si se
 puede editar ese entregable. Son texto independiente del historial de avance y de
 los comentarios del Kanban. En Reporte Histórico se muestran directamente, sin
 controles. Las descripciones y notas admiten enlaces HTTP/HTTPS, tanto directos
 como `[texto](https://ejemplo.com)`, sin interpretar HTML del usuario.
+
+**Ver detalle** reutiliza la tarjeta vinculada para consultar comentarios,
+enlaces seguros y evidencia desde Kanban, Tareas Activas y Reporte Histórico.
+En Tareas Activas conserva los permisos de comentar y adjuntar del Kanban; en
+Histórico es estrictamente de solo lectura. Los cambios se reflejan en todas las
+vistas porque no se crean copias de comentarios o enlaces.
 
 El **Nombre** de una etapa utiliza **TipTap** con párrafos, negrita, cursiva,
 subrayado, listas y enlaces HTTP/HTTPS, además de deshacer/rehacer. El formato
@@ -218,7 +238,7 @@ de peso ni elimina; sus comentarios y enlaces vinculados solo se consultan.
 La justificación se muestra en detalle e Histórico y en el correo únicamente si
 la etapa cumple sus filtros. Etapas ya finalizadas sin evidencia se conservan
 bloqueadas con **Cierre anterior sin justificación registrada**, sin inventar
-fechas ni permitir reapertura. El cierre no modifica porcentajes ni estados padre.
+fechas ni permitir reapertura. El cierre no modifica porcentajes ni cierra padres.
 
 Al seleccionar **Revisión** en una etapa aparecen dos campos obligatorios:
 **Tipo de incidencia** (Alerta/Bloqueante, sin preselección) y **Justificación**.
@@ -236,14 +256,11 @@ cuentan incidencias completas de etapas en Revisión; los registros pendientes
 se indican aparte. Esta criticidad no sustituye el estado del padre, no cambia
 pesos o avances y no es un semáforo de cronograma.
 
-**Eliminar** una etapa requiere los mismos permisos que editarla y una
-confirmación. Elimina también su tarjeta vinculada del Kanban, incluidos sus
-comentarios y enlaces; no permite eliminar entregables ni actividades. No
-redistribuye los pesos restantes: si dejan de sumar 100%, se conserva el aviso
-existente sin cambiar el avance. Los errores de guardado mantienen los datos
-visibles pendientes y ofrecen **Reintentar guardado**, también dentro del diálogo,
-sin crear duplicados. Se conservan los estados actuales del Kanban; no se añade
-un estado Detenido.
+Eliminar no redistribuye los pesos restantes: si dejan de sumar 100%, se
+conserva el aviso existente sin cambiar el avance. Los errores de guardado
+mantienen los datos visibles pendientes y ofrecen **Reintentar guardado**,
+sin crear duplicados. Se conservan las tarjetas, comentarios y enlaces como
+evidencia aunque la rama ya no se proyecte en las vistas.
 
 Esta estructura es **exclusiva de este navegador**: su backend está pendiente.
 No se envía en los snapshots de configuraciones cerradas ni se reemplaza al cargar
@@ -256,7 +273,7 @@ de Gestionar equipo:
 
 - **Developer:** por defecto ve y edita solo sus elementos. Los contenedores ajenos necesarios
   para llegar a sus actividades o etapas se muestran como contexto no editable.
-  Sus selectores de responsable únicamente permiten elegirse a sí mismo.
+  En altas se autoasigna sin mostrar un selector de responsable.
 - **Consulta ampliada:** quienes tengan `tym.developers.view_all` disponen de **Visualizar trabajo de**, con los developers
   activos asociados al proyecto. Seleccionar una persona permite editar lo suyo y
   asignar cada nivel a otro developer del mismo proyecto si su rol operativo es
@@ -270,15 +287,15 @@ de Gestionar equipo:
   Esta excepción no permite renombrar estructura ajena ni actualizar avances desde
   Panorama General. Reporte Histórico nunca permite editar o reasignar.
 
-Los elementos nuevos se preasignan al developer de la vista actual y requieren
-seleccionar un estado antes de crearlos; cancelar no guarda nada. Un responsable
+Los elementos nuevos se preasignan al developer de la vista actual y comienzan
+en Backlog; se puede elegir otro estado antes de crearlos. Cancelar no guarda nada. Un responsable
 distinto en una etapa no cambia el de su actividad ni concede acceso a su avance.
 Los contadores incluyen los contenedores visibles de contexto. La suma de pesos
 corresponde a todas las etapas de la actividad, aunque el filtro oculte algunas.
 Las asignaciones antiguas por nombre se reconocen solo si identifican de forma
 inequívoca a un developer del proyecto; los demás elementos quedan Sin asignar.
 
-**Actualizar avance** mantiene porcentaje, estado e historial por actividad en
+**Actualizar avance** mantiene porcentaje e historial por actividad en
 `timia_tym_planes`, con su sincronización actual si la API está activa. Las
 actividades nuevas nacen con avance 0% y seguimiento usando el mismo id de la
 estructura. Las actividades locales anteriores **Sin seguimiento** lo inicializan
@@ -323,14 +340,17 @@ El tablero de proyectos cerrados no muestra ni reconcilia tarjetas T&M, pero
 las conserva al guardar cambios en sus propias tarjetas. No se han migrado ni
 borrado las tarjetas existentes ni creado una nueva clave de almacenamiento.
 
-Cambiar un estado en **Tareas Activas** actualiza su tarjeta; moverla de columna
-o usar su selector de estado actualiza el elemento del proyecto, también si ambas
-pantallas están montadas. El movimiento requiere `tasks.update_status`, acceso
+Cambiar el estado de una **etapa** en Tareas Activas actualiza su tarjeta;
+moverla de columna o usar su selector actualiza el elemento del proyecto, también
+si ambas pantallas están montadas. Los estados de actividades y entregables se
+sincronizan como proyecciones derivadas y no se mueven desde el tablero.
+El movimiento requiere `tasks.update_status`, acceso
 al proyecto y capacidad de editar ese trabajo T&M. Un developer solo mueve sus
 propias tarjetas, aunque tenga consulta ampliada. Los nodos sin asignar no son
 trabajo de otro developer. Nombre, jerarquía, responsable y eliminación de
 tarjetas vinculadas se gestionan desde el proyecto, no desde el tablero.
-**Reporte Histórico** permanece de solo lectura y los contadores de estado del
+**Reporte Histórico** permanece de solo lectura, incluido su detalle de tarjeta,
+y los contadores de estado del
 Dashboard T&M siguen considerando únicamente actividades.
 
 Los registros anteriores se migran conservando IDs, porcentaje e historial:
