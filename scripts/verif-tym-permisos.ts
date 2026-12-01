@@ -55,5 +55,25 @@ ok(/!t\.responsable \|\| /.test(vista),
 ok(/puedeCrearAOtros \? t : \{ \.\.\.t, responsable: yo \}/.test(vista),
    'quien no puede crear a nombre de otro, crea a su nombre');
 
+console.log('\n── Texto con formato ──');
+const rico = readFileSync('src/modules/tym/TextoRico.tsx', 'utf8');
+ok(/from '\.\.\/\.\.\/lib\/markdownMini'/.test(rico),
+   'usa el markdown del repo, que escapa antes de pintar, en vez de meter HTML del usuario');
+ok(!/innerHTML: *valor|__html: *\{? *valor/.test(rico),
+   'y nunca pinta lo escrito sin pasarlo por ahí');
+ok(/descripcion/.test(panel) && /TextoRico/.test(panel),
+   'la descripción del entregable admite formato');
+ok(/VistaTextoRico texto=\{h\.nota\}/.test(panel),
+   'y el comentario del historial se pinta con formato, no en crudo');
+
+console.log('\n── Responsable del banco ──');
+const tipos = readFileSync('src/modules/tym/tipos.ts', 'utf8');
+ok(/responsableBanco\?: string/.test(tipos), 'el entregable guarda quién responde en BBVA');
+ok(/Texto libre a propósito/.test(tipos), 'y está escrito por qué es texto libre');
+ok(/id="tym-resp-banco"/.test(panel), 'se puede escribir desde el panel');
+ok(/disabled=\{!puedeReasignar\}/.test(panel.slice(panel.indexOf('tym-resp-banco') - 400, panel.indexOf('tym-resp-banco') + 400)),
+   'y cambiarlo pide el mismo permiso que reasignar: es parte de la asignación');
+ok(/Resp\. banco/.test(vista), 'y se ve en la tabla sin abrir la tarea');
+
 console.log(f ? `\n✗ ${f} fallo(s)` : '\npermisos T&M OK');
 process.exit(f ? 1 : 0);

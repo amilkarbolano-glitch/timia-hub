@@ -24,6 +24,14 @@ export interface TareaTym {
   /** Agrupación opcional. Cadena vacía = sin bloque. */
   bloque: string;
   responsable?: string;
+  /**
+   * Quién responde por esto del lado del banco. Texto libre a propósito: los
+   * contactos de BBVA no están en la herramienta y obligar a elegir de una
+   * lista que no existe sería dejar el campo vacío siempre.
+   */
+  responsableBanco?: string;
+  /** Markdown, el mismo subconjunto de las notas. */
+  descripcion?: string;
   estado: EstadoTarea;
   pct: number;
   creada: string;          // ISO
@@ -34,6 +42,7 @@ export interface CambioTym {
   de: number;
   a: number;
   quien: string;
+  /** Markdown, igual que la descripción. */
   nota?: string;
 }
 
