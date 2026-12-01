@@ -29,6 +29,15 @@ export const PERMISSIONS: PermissionDef[] = [
   { id: 'tasks.assign',        module: 'Tablero', label: 'Asignar tareas' },
   { id: 'tasks.comment',       module: 'Tablero', label: 'Comentar tareas' },
   { id: 'tasks.link',          module: 'Tablero', label: 'Adjuntar enlaces a una tarea' },
+  // ── T&M (proyectos abiertos) ──
+  // El módulo no tenía permisos: quien entraba podía todo. Se parte en cuatro
+  // porque son decisiones distintas —entrar, mover lo ajeno, crear para otro y
+  // leer el histórico del equipo— y confundirlas es lo que obliga a dar de más.
+  { id: 'tym.view',            module: 'T&M · proyectos abiertos', label: 'Entrar al módulo de proyectos abiertos' },
+  { id: 'tym.edit_own',        module: 'T&M · proyectos abiertos', label: 'Registrar avance y etapas de lo propio' },
+  { id: 'tym.reassign',        module: 'T&M · proyectos abiertos', label: 'Reasignar entregables, avances y etapas' },
+  { id: 'tym.create_for_others', module: 'T&M · proyectos abiertos', label: 'Crear entregables, avances y etapas a nombre de otro' },
+  { id: 'tym.history_all',     module: 'T&M · proyectos abiertos', label: 'Ver el historial de todo el equipo' },
   { id: 'fabrica.view',        module: 'Recursos', label: 'Ver el estatus de la fábrica' },
   { id: 'fabrica.edit',        module: 'Recursos', label: 'Actualizar el estatus de la fábrica' },
   { id: 'bitacora.view',       module: 'Tareas · cambios funcionales', label: 'Ver cambios funcionales' },
@@ -78,6 +87,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'fabrica.view',
     'tr.view', 'tr.load_own', 'tr.load_any', 'tr.manage_features',
     'bank_status.view', 'standup.generate',
+    // En T&M el líder lleva el proyecto: mueve lo de cualquiera y lee el
+    // historial completo, igual que hace en el plan de los cerrados.
+    'tym.view', 'tym.edit_own', 'tym.reassign', 'tym.create_for_others', 'tym.history_all',
   ],
   // Desarrollador: ve lo suyo, mueve sus tareas, reporta bloqueantes, carga su TR
   developer: [
@@ -86,6 +98,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'bitacora.view', 'bitacora.write', 'circuitos.view',
     'inventario.view', 'inventario.edit', 'fabrica.view',
     'tr.view', 'tr.load_own',
+    // Entra y registra lo suyo. Reasignar, crear a nombre de otro y leer el
+    // historial del equipo son de quien lleva el proyecto.
+    'tym.view', 'tym.edit_own',
   ],
 };
 

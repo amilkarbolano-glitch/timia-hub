@@ -11,11 +11,19 @@ const ATAJOS = [0, 25, 50, 75, 100];
 interface Props {
   plan: PlanTym;
   tarea: TareaTym;
+  /** Mover el avance de esta tarea: propio siempre, ajeno solo con permiso. */
+  puedeAvanzar: boolean;
+  /** Cambiar de responsable. */
+  puedeReasignar: boolean;
+  /** Ver el historial de otras personas; sin esto solo se ven los movimientos propios. */
+  puedeVerTodoElHistorial: boolean;
+  /** El nombre de quien mira, para filtrar el historial cuando no puede verlo todo. */
+  yo: string;
   onGuardar: (cambios: { pct: number; estado: EstadoTarea; responsable?: string }, nota: string) => void;
   onCerrar: () => void;
 }
 
-export default function PanelAvance({ plan, tarea, onGuardar, onCerrar }: Props) {
+export default function PanelAvance({ plan, tarea, puedeAvanzar, puedeReasignar, puedeVerTodoElHistorial, yo, onGuardar, onCerrar }: Props) {
   const [pct, setPct] = useState(tarea.pct);
   const [estado, setEstado] = useState<EstadoTarea>(tarea.estado);
   const [responsable, setResponsable] = useState(tarea.responsable ?? '');
@@ -25,7 +33,11 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar }: Props)
     () => adminStore.getUsers().filter(u => u.active && u.projectIds.includes(plan.projectId)),
     [plan.projectId],
   );
-  const historial = plan.historial[tarea.id] ?? [];
+  const todos = plan.historial[tarea.id] ?? [];
+  // Sin permiso, cada quien ve lo suyo. El historial dice quién movió qué y
+  // cuándo: enseñarlo entero es una decisión del proyecto, no del módulo.
+  const historial = puedeVerTodoElHistorial ? todos : todos.filter(h => h.quien === yo);
+  const ocultos = todos.length - historial.length;
 
   const campo: React.CSSProperties = {
     width: '100%', boxSizing: 'border-box', height: 44, padding: '0 12px',
@@ -62,7 +74,7 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar }: Props)
                 <legend style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', padding: '0 0 9px' }}>Porcentaje</legend>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9, alignItems: 'center' }}>
                   {ATAJOS.map(v => (
-                    <button key={v} onClick={() => setPct(v)} aria-pressed={v === pct} style={{
+                    <button key={v} onClick={() => setPct(v)} aria-pressed={v === pct} disabled={!puedeAvanzar} style={{
                       minHeight: 44, padding: '0 15px', borderRadius: 9, cursor: 'pointer', fontSize: 13.5, fontWeight: 600,
                       border: v === pct ? '1px solid #dc2626' : '1px solid #cbd5e1',
                       background: v === pct ? '#dc2626' : '#fff', color: v === pct ? '#fff' : '#334155',
@@ -70,7 +82,7 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar }: Props)
                   ))}
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 4 }}>
                     <label htmlFor="tym-pct" style={{ fontSize: 12.5, color: '#475569' }}>Exacto</label>
-                    <input id="tym-pct" type="number" min={0} max={100} value={pct}
+                    <input id="tym-pct" type="number" min={0} max={100} value={pct} disabled={!puedeAvanzar}
                       onChange={e => setPct(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
                       style={{ ...campo, width: 82, textAlign: 'right', fontWeight: 600 }}/>
                   </span>
@@ -83,13 +95,14 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar }: Props)
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 18 }}>
                 <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                   <label htmlFor="tym-estado" style={etiqueta}>Estado</label>
-                  <select id="tym-estado" value={estado} onChange={e => setEstado(e.target.value as EstadoTarea)} style={campo}>
+                  <select id="tym-estado" value={estado} disabled={!puedeAvanzar} onChange={e => setEstado(e.target.value as EstadoTarea)} style={campo}>
                     {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
                   </select>
                 </div>
                 <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                   <label htmlFor="tym-resp2" style={etiqueta}>Responsable</label>
-                  <select id="tym-resp2" value={responsable} onChange={e => setResponsable(e.target.value)} style={campo}>
+                  <select id="tym-resp2" value={responsable} disabled={!puedeReasignar} onChange={e => setResponsable(e.target.value)}
+                    title={puedeReasignar ? undefined : 'Reasignar requiere permiso'} style={campo}>
                     <option value="">Sin asignar</option>
                     {equipo.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
                     {responsable && !equipo.some(u => u.name === responsable) && <option value={responsable}>{responsable}</option>}
@@ -101,7 +114,7 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar }: Props)
                 <label htmlFor="tym-nota" style={etiqueta}>
                   Comentario <span style={{ fontWeight: 400, color: '#64748b' }}>· queda en el historial</span>
                 </label>
-                <textarea id="tym-nota" rows={2} value={nota} onChange={e => setNota(e.target.value)}
+                <textarea id="tym-nota" rows={2} value={nota} disabled={!puedeAvanzar} onChange={e => setNota(e.target.value)}
                   style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: 9, fontSize: 13.5, color: '#0f172a', resize: 'vertical', fontFamily: 'inherit' }}/>
               </div>
 
@@ -109,11 +122,13 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar }: Props)
                 <button onClick={onCerrar} style={{ minHeight: 44, padding: '0 18px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
                   Cancelar
                 </button>
-                <button onClick={() => onGuardar({ pct, estado, responsable: responsable || undefined }, nota)} style={{
-                  minHeight: 44, padding: '0 22px', borderRadius: 9, border: 0, background: '#dc2626', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer',
-                }}>
-                  Guardar avance
-                </button>
+                {(puedeAvanzar || puedeReasignar) && (
+                  <button onClick={() => onGuardar({ pct, estado, responsable: responsable || undefined }, nota)} style={{
+                    minHeight: 44, padding: '0 22px', borderRadius: 9, border: 0, background: '#dc2626', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer',
+                  }}>
+                    Guardar avance
+                  </button>
+                )}
               </div>
             </div>
           </section>
@@ -121,7 +136,14 @@ export default function PanelAvance({ plan, tarea, onGuardar, onCerrar }: Props)
           <section style={{ flex: '1 1 260px', minWidth: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '18px 20px 20px' }}>
             <h2 style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 700 }}>Historial de la tarea</h2>
             {!historial.length && (
-              <p style={{ margin: 0, fontSize: 12.5, color: '#94a3b8' }}>Sin movimientos todavía.</p>
+              <p style={{ margin: 0, fontSize: 12.5, color: '#94a3b8' }}>
+                {ocultos > 0 ? 'Los movimientos de esta tarea son de otras personas.' : 'Sin movimientos todavía.'}
+              </p>
+            )}
+            {ocultos > 0 && historial.length > 0 && (
+              <p style={{ margin: '0 0 8px', fontSize: 11.5, color: '#94a3b8' }}>
+                Se muestran solo tus movimientos; hay {ocultos} más de otras personas.
+              </p>
             )}
             <ol style={{ margin: 0, padding: 0, listStyle: 'none' }}>
               {historial.map((h, i) => (
