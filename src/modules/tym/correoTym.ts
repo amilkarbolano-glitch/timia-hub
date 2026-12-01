@@ -82,12 +82,8 @@ export function generarCorreoTym(seleccion: SeleccionCorreoTym, contexto: { proy
       ).join('')}</ul></li>`).join('')}</ul>`;
   }).join(''));
   return sanearCorreoTym(`
-    <p><strong>${escapar(contexto.proyecto)}</strong></p>
-    <p>Colaborador: ${escapar(contexto.colaborador)}<br>Período: ${escapar(contexto.desde)} — ${escapar(contexto.hasta)}</p>
-    <p>Estado actual de etapas sin fecha fin o con fecha fin dentro del período, incluidos ambos extremos; no reconstruye estados históricos.</p>
-    ${seleccion.revisionesIncompletas ? `<p>Revisiones pendientes de completar: ${seleccion.revisionesIncompletas}. No se clasifican como alertas o bloqueantes.</p>` : ''}
-    <p><strong>Avances Ejecutivos</strong></p>
     ${ejecutivos || '<p>No hay etapas que cumplan los criterios del reporte.</p>'}
+    ${seleccion.revisionesIncompletas ? `<p>Revisiones pendientes de completar: ${seleccion.revisionesIncompletas}. No se clasifican como alertas o bloqueantes.</p>` : ''}
     <hr>
     <p><strong>⚠️ Alertas</strong></p>${porIntegrante(entregables => consolidado(entregables, 'alerta')) || '<p>No se reportan alertas.</p>'}
     <p><strong>🔴 Bloqueantes</strong></p>${porIntegrante(entregables => consolidado(entregables, 'bloqueante')) || '<p>No se reportan bloqueantes.</p>'}
