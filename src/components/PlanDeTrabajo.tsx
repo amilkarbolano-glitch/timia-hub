@@ -54,7 +54,11 @@ interface WorkPlan {
   respBBVA: string; respTimia: string; pasos: string[]; alertas: string[]; bloqueantes: string[];
   entregables: PlanEntregable[]; startDate?: string; weekLabels?: string[];
   totalWeeks?: number;
-  /** Ponderación del avance: por actividad (defecto) o por actividad-semana (Excel del PM). */
+  /**
+   * Se conserva por los planes ya guardados, pero ya no decide nada: el avance
+   * —real y esperado— se mide siempre por casillas, como el Excel del PM. Dos
+   * formas de medir hacían que la diferencia entre ambos no significara nada.
+   */
   pesoModo?: PesoModo;
 }
 /** Etiqueta corta de un cronograma: "FICO" o "FICO · Input" */
@@ -797,12 +801,11 @@ function ActivityDrawer({ projectId, entregableId, actIdx, act, effectivePct, et
 
 // ─── EntregableSection ────────────────────────────────────────────────────────
 
-function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setActivityPct, esPctManual, onActivityClick, onGoEstimaciones, todayWeekIdx, diaHabil = 5, getDoneDate, getDoneDateISO, onDoneDateChange, getHilos, onHiloClick, planStartDate, holidays, weekLabels, issues, changes, planKey, pesoModo = PESO_MODO_DEFAULT, planWeeks }: {
+function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setActivityPct, esPctManual, onActivityClick, onGoEstimaciones, todayWeekIdx, diaHabil = 5, getDoneDate, getDoneDateISO, onDoneDateChange, getHilos, onHiloClick, planStartDate, holidays, weekLabels, issues, changes, planKey, planWeeks }: {
   block: PlanEntregable; projectId: string; sectionIdx: number;
   getActivityPct: (i: number) => number;
   setActivityPct: (i: number, pct: number) => void;
   esPctManual?: (i: number) => boolean;
-  pesoModo?: PesoModo;
   planWeeks?: number;
   onActivityClick: (i: number, act: PlanActivity) => void;
   onGoEstimaciones?: () => void;
@@ -863,9 +866,10 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
   };
   const effectivePctReal = block.activities.length === 0
     ? block.pctReal
-    : pesoModo === 'actividad-semana'
-      ? parseFloat(realFase(faseAvance, pesoModo).toFixed(1))
-      : parseFloat((effectiveActivities.reduce((s, a) => s + a.pct, 0) / effectiveActivities.length).toFixed(1));
+    // Real y esperado se miden igual: por casillas. Si no, la diferencia entre
+    // ambos no significa nada —era lo que pasaba en los planes con ponderación
+    // «por actividad», donde el esperado iba por casillas y el real no—.
+    : parseFloat(realFase(faseAvance, 'actividad-semana').toFixed(1));
   // pctExp dinámico: promedio de lo que debería estar completado hoy según el Gantt
   // Esperado sobre la línea base y esperado replanificado (fin corrido por cambios funcionales)
   // El esperado de la fase tiene que usar el mismo método que el resto del plan.
@@ -1790,8 +1794,6 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
   // 'actividad'       → cada actividad pesa igual (comportamiento histórico).
   // 'actividad-semana'→ cada semana marcada pesa igual, con factor estático por fase,
   //                     replicando el cálculo de las hojas "Plan de trabajo" del PM.
-  const pesoModo: PesoModo = plan.pesoModo ?? PESO_MODO_DEFAULT;
-  const porSemana = pesoModo === 'actividad-semana';
   // Una sola fuente para los números del encabezado: la pantalla, las tarjetas
   // de fase y el PPTX los sacaban por su cuenta y no coincidían entre sí.
   const kpis = kpisDelPlan(plan, getActivityPct, holidays, issues, changes, corte);
@@ -1825,10 +1827,8 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
   const porEntregable = plan.entregables.map(e => {
     const faseE = fasesAvance.find(f => f.id === e.id);
     const faseExtE = fasesAvanceExt.find(f => f.id === e.id);
-    const real = !e.activities.length ? e.pctReal
-      : porSemana && faseE
-        ? parseFloat(realFase(faseE, pesoModo).toFixed(1))
-        : parseFloat((e.activities.reduce((s, a, i) => s + getActivityPct(e.id, i, a), 0) / e.activities.length).toFixed(1));
+    const real = !e.activities.length || !faseE ? e.pctReal
+      : parseFloat(realFase(faseE, 'actividad-semana').toFixed(1));
     // Contra la línea base, igual que la insignia de la fase y que el KPI del
     // plan: es el compromiso, y es lo que se reporta. Aquí se calculaba contra
     // la fase replanificada, así que la tarjeta y la presentación daban un
@@ -2122,7 +2122,7 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
             getActivityPct={i => getActivityPct(e.id,i,e.activities[i])}
             setActivityPct={(i,pct) => setActivityPct(e.id,i,pct)}
             esPctManual={i => esPctManual?.(e.id,i) ?? false}
-            pesoModo={pesoModo} planWeeks={planWeeks} diaHabil={diaHoy}
+            planWeeks={planWeeks} diaHabil={diaHoy}
             onActivityClick={(i,a) => onActivityClick(e.id,i,a)}
             onGoEstimaciones={onGoEstimaciones}
             todayWeekIdx={todayWeekIdx}
@@ -2153,7 +2153,7 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
             real: overallReal,
             esperado: overallExpBase,
             fases: fasesAvance,
-            pesoModo,
+            pesoModo: 'actividad-semana' as const,
             // Solo las de este plan: `issues` trae las de todos, y el reporte
             // de un proyecto salía con las alertas y bloqueantes de otro.
             issues: issues.filter(i => i.planKey === plan.planKey),
@@ -2874,8 +2874,6 @@ function kpisDelPlan(
   changes: BitacoraEntry[] = [],
   corte?: Date,
 ): KpisPlan {
-  const pesoModo: PesoModo = plan.pesoModo ?? PESO_MODO_DEFAULT;
-  const porSemana = pesoModo === 'actividad-semana';
   const semana = computeCurrentWeekIdx(plan.startDate, holidays, corte) + 1;
   const dia = diaHabilDeSemana(plan.startDate, holidays, corte);
   const planWeeks = plan.totalWeeks ?? Math.max(1, ...plan.entregables.flatMap(e => e.activities.map(a => a.endWeek)));
@@ -2904,11 +2902,7 @@ function kpisDelPlan(
   const media = (f: (e: PlanEntregable) => number) =>
     r1(plan.entregables.reduce((s, e) => s + f(e), 0) / Math.max(1, plan.entregables.length));
 
-  const real = porSemana
-    ? r1(realPlan(fases, pesoModo))
-    : media(e => e.activities.length
-        ? e.activities.reduce((s, a, i) => s + getActivityPct(e.id, i, a), 0) / e.activities.length
-        : e.pctReal);
+  const real = r1(realPlan(fases, 'actividad-semana'));
   const esperadoBase = r1(enDia(seriePlanConsolidada(fases, horizonte), semana, dia));
   const esperadoReplan = r1(enDia(seriePlanConExtension(fases, fasesExt, horizonte), semana, dia));
 

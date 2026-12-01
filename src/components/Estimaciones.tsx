@@ -8,7 +8,7 @@ import { adminStore, makePlanKey, CRONO_MAIN_NAME, puedeVerPlantilla, alcanceDe,
 import type { View } from './Layout';
 import { FlowStepper } from './SetupProject';
 import { snapToBusinessDay, addBusinessDays } from '../lib/businessDays';
-import { marcasDe, factorFase, marcasFase, type PesoModo, PESO_MODO_DEFAULT } from '../lib/avance';
+import { marcasDe, factorFase, marcasFase } from '../lib/avance';
 import MatrizCronograma from './MatrizCronograma';
 import PreviewPlantilla, { type PreviewProps } from './PreviewPlantilla';
 import { PLANTILLAS, BLOQUES, generarDesdePlantilla, insertarBloque, resumenBloque } from '../lib/plantillas';
@@ -419,12 +419,11 @@ function conRango(act: PlanActivityConfig, desde: number, hasta: number): PlanAc
 // ─── ActivityCard ─────────────────────────────────────────────────────────────
 
 function ActivityCard({
-  act, actIdx, totalWeeks, porSemana, weekLabels,
+  act, actIdx, totalWeeks, weekLabels,
   onChange, onDelete,
 }: {
   act: PlanActivityConfig; actIdx: number; totalWeeks: number;
   /** true si el cronograma pondera por actividad-semana: se habilita la rejilla de casillas. */
-  porSemana?: boolean;
   weekLabels?: string[];
   onChange: (a: PlanActivityConfig) => void;
   onDelete: () => void;
@@ -511,7 +510,7 @@ function ActivityCard({
           </select>
         </div>
         {/* Casillas — nº de semanas marcadas; avisa si el tramo es discontinuo */}
-        {porSemana && (
+        {(
           <span title={discontinua ? `Tramo discontinuo: ${marcas.map(w => `S${w}`).join(', ')}` : `${marcas.length} semana(s) marcada(s)`}
             style={{ fontSize: 9, padding: '2px 7px', borderRadius: 10, background: discontinua ? '#faf5ff' : '#f1f5f9', color: discontinua ? '#7c3aed' : '#64748b', fontWeight: 600, flexShrink: 0 }}>
             {marcas.length} ⬚{discontinua ? ' ⤳' : ''}
@@ -540,7 +539,7 @@ function ActivityCard({
       {/* Expanded: casillas por semana + etapas editor */}
       {open && (
         <div style={{ padding: '10px 14px 12px', borderTop: '1px solid #f1f5f9', background: '#fafcff' }}>
-          {porSemana && (
+          {(
             <div style={{ marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid #f1f5f9' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                 <p style={{ margin: 0, fontSize: 10, fontWeight: 600, color: '#64748b', display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -617,11 +616,11 @@ function ActivityCard({
 // ─── EntregablePanel ──────────────────────────────────────────────────────────
 
 function EntregablePanel({
-  ent, entIdx, totalWeeks, porSemana, weekLabels,
+  ent, entIdx, totalWeeks, weekLabels,
   onChange, onDelete, onSaveTemplate, total, onMove, arrastrando, encima, dragProps,
 }: {
   ent: PlanEntregableConfig; entIdx: number; totalWeeks: number;
-  porSemana?: boolean; weekLabels?: string[];
+  weekLabels?: string[];
   onChange: (e: PlanEntregableConfig) => void;
   onDelete: () => void;
   onSaveTemplate?: () => void;
@@ -687,7 +686,7 @@ function EntregablePanel({
           <span style={{ fontSize: 9, padding: '2px 7px', borderRadius: 10, background: '#f1f5f9', color: '#64748b' }}>
             {totalActivities} actividades
           </span>
-          {porSemana && casillas > 0 && (
+          {casillas > 0 && (
             <span title={`Factor estático = 100 / ${casillas} casillas = ${factor.toFixed(3)}`}
               style={{ fontSize: 9, padding: '2px 7px', borderRadius: 10, background: '#f0fdfa', color: '#0f766e', fontWeight: 600 }}>
               {casillas} ⬚ · factor {factor.toFixed(3)}
@@ -728,7 +727,7 @@ function EntregablePanel({
         <div style={{ padding: '12px 14px', background: '#fafcff' }}>
           {ent.activities.map((act, i) => (
             <ActivityCard
-              key={i} act={act} actIdx={i} totalWeeks={totalWeeks} porSemana={porSemana} weekLabels={weekLabels}
+              key={i} act={act} actIdx={i} totalWeeks={totalWeeks} weekLabels={weekLabels}
               onChange={a => updateActivity(i, a)}
               onDelete={() => deleteActivity(i)}
             />
@@ -879,7 +878,7 @@ export default function Estimaciones({ onViewChange, onBack }: EstimacionesProps
   /** Aplica el resultado de una vista previa al cronograma actual. */
   function aplicarPreview(entregables: PlanEntregableConfig[], totalWeeks: number) {
     const labels = computeWeekLabels(currentConfig.startDate ?? startDate, totalWeeks, holidayDates);
-    updateConfig({ entregables, totalWeeks, weekLabels: labels, pesoModo: 'actividad-semana' });
+    updateConfig({ entregables, totalWeeks, weekLabels: labels });
     setPreview(null); setShowPlantillas(false); setVista('matriz');
   }
 
@@ -1156,30 +1155,24 @@ export default function Estimaciones({ onViewChange, onBack }: EstimacionesProps
               />
             </div>
 
-            {/* Modo de ponderación — 'actividad-semana' replica el cálculo del Excel del PM */}
+            {/* Cómo se pondera el avance. Ya no se elige: real y esperado se
+                miden siempre por casillas, como el Excel del PM. Antes esto
+                era un selector, y con «por actividad» el esperado iba por
+                casillas y el real no, así que la diferencia entre ambos no
+                significaba nada. Se deja el contador porque explica de dónde
+                sale el porcentaje. */}
             {(() => {
-              const modo: PesoModo = currentConfig.pesoModo ?? PESO_MODO_DEFAULT;
-              const porSemana = modo === 'actividad-semana';
               const fases = currentConfig.entregables.map(e => ({ id: e.id, label: e.label, activities: e.activities }));
               const casillas = fases.reduce((s, f) => s + marcasFase(f), 0);
+              if (!casillas) return null;
               return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', background: porSemana ? '#f0fdfa' : '#f8fafc', border: `1px solid ${porSemana ? '#99f6e4' : '#e2e8f0'}`, borderRadius: 8 }}>
-                  <BarChart3 size={12} color={porSemana ? '#0d9488' : '#64748b'}/>
-                  <label style={{ fontSize: 10, color: '#64748b' }}>Ponderación:</label>
-                  <select
-                    value={modo}
-                    onChange={e => updateConfig({ pesoModo: e.target.value as PesoModo })}
-                    style={{ fontSize: 10, fontWeight: 600, border: '1px solid #e2e8f0', borderRadius: 5, padding: '2px 5px', background: '#fff', cursor: 'pointer', color: porSemana ? '#0f766e' : '#475569' }}
-                  >
-                    <option value="actividad">Por actividad</option>
-                    <option value="actividad-semana">Por actividad-semana (Excel)</option>
-                  </select>
-                  {porSemana && casillas > 0 && (
-                    <span title={`Factor global = 100 / ${casillas} casillas`}
-                      style={{ fontSize: 9, color: '#0f766e', fontWeight: 600 }}>
-                      {casillas} ⬚ · {(100 / casillas).toFixed(4)}
-                    </span>
-                  )}
+                <div title={`El avance se reparte entre las ${casillas} casillas del cronograma: cada semana marcada vale ${(100 / casillas).toFixed(4)}%`}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 8 }}>
+                  <BarChart3 size={12} color="#0d9488"/>
+                  <span style={{ fontSize: 10, color: '#64748b' }}>Ponderación por actividad-semana:</span>
+                  <span style={{ fontSize: 9, color: '#0f766e', fontWeight: 600 }}>
+                    {casillas} ⬚ · {(100 / casillas).toFixed(4)}
+                  </span>
                 </div>
               );
             })()}
@@ -1623,7 +1616,6 @@ export default function Estimaciones({ onViewChange, onBack }: EstimacionesProps
             {currentConfig.entregables.map((ent, i) => (
               <EntregablePanel
                 key={ent.id} ent={ent} entIdx={i} totalWeeks={currentConfig.totalWeeks}
-                porSemana={(currentConfig.pesoModo ?? PESO_MODO_DEFAULT) === 'actividad-semana'}
                 weekLabels={currentConfig.weekLabels}
                 onChange={e => updateEntregable(i, e)}
                 onDelete={() => deleteEntregable(i)}

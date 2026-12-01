@@ -10,7 +10,7 @@
 // Gantt enseñaba 91.7%.
 
 import { readFileSync } from 'node:fs';
-import { seriePlanFase, enDia, esperadoFase, type AvanceFase } from '../src/lib/avance';
+import { seriePlanFase, enDia, esperadoFase, realFase, type AvanceFase } from '../src/lib/avance';
 import { computeBusinessWeekIdx, diaHabilDeSemana } from '../src/lib/businessDays';
 
 let f = 0;
@@ -56,6 +56,26 @@ const serie = seriePlanFase(fase, SEMANAS);
 const lunes = enDia(serie, 5, 1), viernes = enDia(serie, 5, 5);
 ok(lunes < viernes, 'el lunes no se exige lo que toca entregar el viernes');
 ok(Math.abs(enDia(serie, 6, 5) - 100) < 0.05, 'y al cerrar la semana 6 la fase debería estar al 100%');
+
+console.log('\n── El real se mide igual que el esperado ──');
+// Si uno va por casillas y el otro por actividad, la diferencia entre ambos
+// no significa nada. Pasó: el esperado quedó bien y el real siguió como antes.
+const realCasilla = realFase(fase, 'actividad-semana');
+const realActividad = realFase(fase, 'actividad');
+ok(Math.abs(realCasilla - 88.2) < 0.05, `el real por casillas da 88.2% (salió ${realCasilla.toFixed(1)}%)`);
+ok(Math.abs(realActividad - 83.3) < 0.05, `por actividad daba 83.3% (salió ${realActividad.toFixed(1)}%)`);
+ok(Math.abs(realCasilla - realActividad) > 1, 'no son lo mismo, por eso importa cuál se usa');
+
+const fuentePlan = readFileSync('src/components/PlanDeTrabajo.tsx', 'utf8');
+ok(!/realFase\([^,]+, *pesoModo\)|realPlan\([^,]+, *pesoModo\)/.test(fuentePlan),
+   'el real ya no consulta la ponderación del plan');
+ok((fuentePlan.match(/realFase\([^)]*'actividad-semana'\)|realPlan\([^)]*'actividad-semana'\)/g) ?? []).length >= 3,
+   'y se pide siempre por casillas, en la insignia, el entregable y los KPI');
+ok(!/const porSemana =/.test(fuentePlan), 'no queda la bifurcación por ponderación');
+
+const fuenteEst = readFileSync('src/components/Estimaciones.tsx', 'utf8');
+ok(!/<option value="actividad">/.test(fuenteEst),
+   'y el selector de ponderación no sigue ahí fingiendo que decide algo');
 
 console.log('\n── No queda ningún cálculo alterno ──');
 const fuente = readFileSync('src/components/PlanDeTrabajo.tsx', 'utf8');
