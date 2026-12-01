@@ -91,7 +91,7 @@ export function useDashboardData(recarga = 0) {
     const users = adminStore.getUsers().filter(u => u.active);
     const summaries = getPlanSummaries();
     const issues = adminStore.getPlanIssues().filter(i => !i.endDate);
-    const tasks = adminStore.getKanbanTasks();
+    const tasks = adminStore.getKanbanTasks().filter(t => t.tym?.visible !== false);
     const ultimas = ultimasActualizaciones();
     const rows: ProjectRow[] = projects.map(p => {
       const plans = summaries.filter(s => s.projectId === p.id);

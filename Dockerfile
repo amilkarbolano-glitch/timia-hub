@@ -2,7 +2,7 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm install --legacy-peer-deps
+RUN npm ci --include=dev --legacy-peer-deps
 COPY . .
 # VITE_API_URL vacío ⇒ mismo origen (/api) — nginx hace proxy al backend
 ARG VITE_API_URL=

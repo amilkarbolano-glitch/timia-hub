@@ -13,6 +13,7 @@ import RolesPermissions from './components/RolesPermissions';
 import ProjectTemplates from './components/ProjectTemplates';
 import PMDashboard, { ProyectosPage } from './components/PMDashboard';
 import { CrearTareas, ProyectoTym } from './modules/tym';
+import DashboardTym from './modules/tym/DashboardTym';
 import AdminPanel from './components/AdminPanel';
 import CircuitosBBVA from './components/CircuitosBBVA';
 import Bitacora, { TabLinks } from './components/Bitacora';
@@ -27,6 +28,9 @@ import Notas from './components/Notas';
 import { INITIAL_TEMPLATES } from './lib/templates';
 import { pathFor, parsePath } from './lib/routes';
 import { ProjectTemplate } from './types';
+import { canInProject } from './lib/permissions';
+import { proyectosDashboardTym, useCambiosTym } from './modules/tym/responsables';
+import { puedeTym, puedeVerTrabajoTym } from './modules/tym/permisosTym';
 
 // ─── Pantalla de acceso denegado ──────────────────────────────────────────────
 
@@ -54,6 +58,7 @@ function AccessDenied({ onBack }: { onBack: () => void }) {
 
 function AppInner() {
   const { user } = useAuth();
+  useCambiosTym();
   const role = (user?.role ?? 'developer') as UserRole;
 
   // Vista inicial: la URL manda (enlaces directos); si no, la landing del rol.
@@ -148,7 +153,11 @@ function AppInner() {
 
       case 'setup-tasks': {
         const id = proyectoAbierto();
-        if (!id) return <AccessDenied onBack={goHome}/>;
+        if (!id || !puedeTym(user, id, 'tym.projects.create')
+          || !canInProject(user, 'projects.create', id)
+          || (!puedeTym(user, id, 'tym.items.create_own') && !puedeTym(user, id, 'tym.items.create_any'))) {
+          return <AccessDenied onBack={goHome}/>;
+        }
         return (
           <CrearTareas
             projectId={id}
@@ -160,12 +169,17 @@ function AppInner() {
 
       case 'proyecto-tym': {
         const id = proyectoAbierto();
-        if (!id) return <AccessDenied onBack={goHome}/>;
+        if (!id || !puedeVerTrabajoTym(user, id)) return <AccessDenied onBack={goHome}/>;
         return <ProyectoTym projectId={id}/>;
       }
 
       case 'dashboard':
         return <KanbanBoard userRole={role} setUserRole={() => {}} />;
+
+      case 'dashboard-tym':
+        return proyectosDashboardTym(user).length
+          ? <DashboardTym onViewChange={navigate}/>
+          : <AccessDenied onBack={goHome}/>;
 
       case 'bank-status':
         return <BankStatus />;

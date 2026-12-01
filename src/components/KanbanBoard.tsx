@@ -8,6 +8,13 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useAuth, PROJECTS, canAccess, canInProject, effectiveRole, ROLE_LABEL } from '../contexts/AuthContext';
 import { adminStore, makePlanKey, type KanbanTask, type KanbanStatus, type AdminUser, type Priority } from '../lib/adminStore';
 import { sincronizarPlanDesdeTablero } from '../lib/planTablero';
+import { persist } from '../lib/persist';
+import { accesoTym, consultaAmpliadaTym } from '../modules/tym/responsables';
+import { TIPOS_TYM, disponibilidadTym, etapaDeTarjetaTym, guardarDesdeTableroTym, puedeMoverTym } from '../modules/tym/tablero';
+import { esTym } from '../modules/tym/almacen';
+import CierreEtapaTym, { EvidenciaCierre } from '../modules/tym/CierreEtapaTym';
+import { ErrorOperacionTym } from '../modules/tym/etapas';
+import type { EtapaTym } from '../modules/tym/tipos';
 
 // ─── Permisos por rol ─────────────────────────────────────────────────────────
 
@@ -83,12 +90,13 @@ interface DrawerProps {
   task: KanbanTask | null;
   allUsers: AdminUser[];
   role: string;
-  onSave: (t: KanbanTask) => void;
+  onSave: (t: KanbanTask) => boolean;
   onDelete: (id: string) => void;
   onClose: () => void;
+  bloqueado: boolean;
 }
 
-function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose }: DrawerProps) {
+function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose, bloqueado }: DrawerProps) {
   const [t, setT] = useState<KanbanTask | null>(task);
   const [userSearch, setUserSearch] = useState('');
   const [newComment, setNewComment] = useState('');
@@ -108,18 +116,22 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose }: DrawerP
 
   if (!t) return null;
 
-  const canEdit   = permIn(user, t.projectId, 'canEdit');
+  const canEdit   = !t.tym && permIn(user, t.projectId, 'canEdit');
+  const problemaTym = t.tym ? disponibilidadTym(t) : '';
+  const etapaTym = t.tym?.tipo === 'etapa' && !problemaTym ? etapaDeTarjetaTym(t) : undefined;
+  const soloConsultaTym = !!t.tym && (bloqueado || !!problemaTym || etapaTym?.estado === 'done');
+  const canMove = t.tym ? !soloConsultaTym && puedeMoverTym(user, t) : canEdit;
   // Adjuntar enlaces va aparte de editar la tarea: un developer documenta su
   // propio trabajo (PR, evidencia, Confluence) sin poder tocar título ni fechas.
-  const canLink   = permIn(user, t.projectId, 'canLink');
-  const canAssign = permIn(user, t.projectId, 'canAssign');
-  const canDelete = permIn(user, t.projectId, 'canDelete');
+  const canLink   = !soloConsultaTym && permIn(user, t.projectId, 'canLink');
+  const canAssign = !t.tym && permIn(user, t.projectId, 'canAssign');
+  const canDelete = !t.tym && permIn(user, t.projectId, 'canDelete');
   void role;
 
   function save(patch: Partial<KanbanTask>) {
+    if (soloConsultaTym) return;
     const updated = { ...t!, ...patch };
-    setT(updated);
-    onSave(updated);
+    if (onSave(updated)) setT(updated);
   }
 
   function toggleAssignee(uid: string) {
@@ -167,7 +179,7 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose }: DrawerP
   return (
     <>
       <div onClick={onClose} style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.35)', zIndex:998 }}/>
-      <div style={{ position:'fixed', right:0, top:0, height:'100vh', width:440, background:'#fff', boxShadow:'-4px 0 32px rgba(0,0,0,0.15)', zIndex:999, display:'flex', flexDirection:'column', overflow:'hidden', animation:'slideIn .18s ease-out' }}>
+      <div style={{ position:'fixed', right:0, top:0, height:'100vh', width:'min(440px, 100vw)', background:'#fff', boxShadow:'-4px 0 32px rgba(0,0,0,0.15)', zIndex:999, display:'flex', flexDirection:'column', overflow:'hidden', animation:'slideIn .18s ease-out' }}>
         <style>{`@keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}`}</style>
 
         {/* Header */}
@@ -179,6 +191,7 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose }: DrawerP
                   <div style={{ width:7, height:7, borderRadius:'50%', background:proj.color }}/>
                   <span style={{ fontSize:9, color:proj.color, fontWeight:700, textTransform:'uppercase' }}>{proj.id}</span>
                   {t.fromPlan && <span style={{ fontSize:8, padding:'1px 4px', borderRadius:3, background:'#f1f5f9', color:'#64748b', fontWeight:600 }}>Plan de Trabajo</span>}
+                  {t.tym && <span style={{ fontSize:10, color:'#0f766e' }}>{TIPOS_TYM[t.tym.tipo]} T&M</span>}
                 </div>
               )}
               {canEdit ? (
@@ -196,8 +209,8 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose }: DrawerP
 
           {/* Status + Priority */}
           <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
-            {canEdit ? (
-              <select value={t.status} onChange={e => save({ status: e.target.value as KanbanStatus })}
+            {canMove ? (
+              <select aria-label="Estado de la tarjeta" value={t.status} onChange={e => save({ status: e.target.value as KanbanStatus })}
                 style={{ fontSize:10, padding:'2px 6px', borderRadius:5, border:'1px solid #e2e8f0', background:'#f8fafc', color:'#374151', fontWeight:600, cursor:'pointer' }}>
                 {COLUMNS.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
               </select>
@@ -219,6 +232,8 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose }: DrawerP
 
         {/* Body */}
         <div style={{ flex:1, overflowY:'auto', padding:'14px 18px' }}>
+          {problemaTym && <p role="alert" style={{ fontSize:12, color:'#b91c1c' }}>{problemaTym}</p>}
+          {t.tym && <p style={{ fontSize:12, color:'#64748b' }}>Nombre, jerarquía y responsable se gestionan desde el proyecto abierto. El estado no modifica el avance.</p>}
 
           {/* Descripción */}
           <div style={{ marginBottom:16 }}>
@@ -251,7 +266,7 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose }: DrawerP
           <div style={{ marginBottom:16, display:'flex', alignItems:'center', gap:10, padding:'7px 10px', background:'#f8fafc', borderRadius:7, border:'0.5px solid #f1f5f9' }}>
             <ExternalLink size={11} color="#94a3b8" style={{ flexShrink:0 }}/>
             <span style={{ fontSize:10, color:'#64748b', fontWeight:600, flexShrink:0, width:60 }}>Ticket Jira</span>
-            {editJira ? (
+            {editJira && !t.tym ? (
               <input autoFocus value={jiraInput} onChange={e=>setJiraInput(e.target.value)}
                 onKeyDown={e=>{ if(e.key==='Enter')saveJira(); if(e.key==='Escape')setEditJira(false); }}
                 placeholder="FICO-123"
@@ -259,10 +274,10 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose }: DrawerP
             ) : t.jiraId ? (
               <a href={`https://jira.globaldevtools.bbva.com/browse/${t.jiraId}`} target="_blank" rel="noreferrer"
                 style={{ fontSize:11, color:'#2563eb', fontWeight:600, textDecoration:'none', flex:1 }}>{t.jiraId}</a>
-            ) : (
+            ) : t.tym ? <span style={{ fontSize:10, color:'#94a3b8' }}>Sin ticket</span> : (
               <button onClick={()=>setEditJira(true)} style={{ fontSize:10, color:'#94a3b8', background:'none', border:'none', cursor:'pointer', padding:0 }}>+ Vincular</button>
             )}
-            {t.jiraId && !editJira && (
+            {t.jiraId && !editJira && !t.tym && (
               <button onClick={()=>{ setEditJira(true); setJiraInput(t.jiraId??''); }}
                 style={{ fontSize:9, color:'#94a3b8', background:'none', border:'none', cursor:'pointer', padding:'1px 5px', borderRadius:4, marginLeft:'auto' }}>editar</button>
             )}
@@ -350,18 +365,20 @@ function TaskDrawer({ task, allUsers, role, onSave, onDelete, onClose }: DrawerP
             ))}
           </div>
 
+          {etapaTym && <EvidenciaCierre etapa={etapaTym}/>}
           {/* Comentarios */}
           <div>
             <p style={{ margin:'0 0 8px', fontSize:10, fontWeight:700, color:'#374151', textTransform:'uppercase', letterSpacing:'.04em' }}>Comentarios</p>
             <div style={{ display:'flex', gap:6, marginBottom:10 }}>
               <input
                 value={newComment}
+                disabled={!!t.tym && (soloConsultaTym || !permIn(user, t.projectId, 'canComment'))}
                 onChange={e=>setNewComment(e.target.value)}
                 onKeyDown={e=>{ if(e.key==='Enter')submitComment(); }}
                 placeholder="Escribe un comentario..."
                 style={{ flex:1, fontSize:11, padding:'6px 10px', border:'1px solid #e2e8f0', borderRadius:7, outline:'none', background:'#f8fafc' }}
               />
-              <button onClick={submitComment} style={{ padding:'6px 10px', background:'#111', color:'#fff', border:'none', borderRadius:7, cursor:'pointer', display:'flex', alignItems:'center' }}><Send size={11}/></button>
+              <button onClick={submitComment} disabled={!!t.tym && (soloConsultaTym || !permIn(user, t.projectId, 'canComment'))} style={{ padding:'6px 10px', background:'#111', color:'#fff', border:'none', borderRadius:7, cursor:'pointer', display:'flex', alignItems:'center' }}><Send size={11}/></button>
             </div>
             {(t.comments ?? []).length === 0 && <p style={{ margin:0, fontSize:11, color:'#94a3b8' }}>Sin comentarios</p>}
             <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
@@ -410,13 +427,34 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
 
   // Cargar tareas y usuarios desde adminStore
   const [tasks, setTasks] = useState<KanbanTask[]>(() => adminStore.getKanbanTasks());
+  const [errorCarga, setErrorCarga] = useState('');
+  const [errorGuardado, setErrorGuardado] = useState('');
+  const [pendienteTym, setPendienteTym] = useState<KanbanTask | null>(null);
+  const [cierreTym, setCierreTym] = useState<{ tarjeta: KanbanTask; etapa: EtapaTym } | null>(null);
+  const [cierrePendienteHtml, setCierrePendienteHtml] = useState<string | undefined>();
   const allUsers = adminStore.getUsers().filter(u => u.active);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function actualizar() {
+      setTasks(adminStore.getKanbanTasks());
+    }
+    function programar() { clearTimeout(timer); timer = setTimeout(actualizar, 0); }
+    function recargar() { clearTimeout(timer); timer = setTimeout(actualizar, 0); }
+    actualizar();
+    window.addEventListener('storage', programar);
+    const unsubscribe = persist.onChange(recargar);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('storage', programar);
+      unsubscribe();
+    };
+  }, [user]);
 
   // ── Ámbito de proyectos por rol ──────────────────────────────────────────────
   // pm ve todo; el resto, solo sus proyectos asignados
-  const userProjectIds: string[] = canAccess(role as any, 'projects.view_all')
+  const userProjectIds: string[] = (canAccess(role as any, 'projects.view_all')
     ? PROJECTS.map(p => p.id)
-    : (user?.projectIds ?? []);
+    : (user?.projectIds ?? [])).filter(id => !esTym(id));
 
   // ── Filtro de proyecto (dropdown) ────────────────────────────────────────────
   // Con un solo proyecto se selecciona directo; con varios arranca en "todos".
@@ -437,13 +475,21 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
     : tasks.filter(t => t.projectId === projectFilter);
 
   // Paso 2: donde soy developer (en ese proyecto) solo veo mis tareas asignadas
-  const visibleTasks = projectFiltered.filter(t => !isDevIn(t.projectId) || t.assigneeIds.includes(user?.id ?? ''));
+  const visibleTasks = projectFiltered.filter(t => {
+    if (t.tym || (t.projectId && esTym(t.projectId))) return false;
+    if (t.tym && (!t.projectId || !accesoTym(user, t.projectId))) return false;
+    if (t.tym && !consultaAmpliadaTym(user, t.projectId!)) return t.assigneeIds.includes(user?.id ?? '');
+    return !isDevIn(t.projectId) || t.assigneeIds.includes(user?.id ?? '');
+  });
 
   // Tareas por columna
   const byColumn = (col: KanbanStatus) => visibleTasks.filter(t => t.status === col);
 
   // Drawer de detalle de tarea
   const [drawer, setDrawer] = useState<KanbanTask | null>(null);
+  useEffect(() => {
+    setDrawer(actual => actual?.tym ? tasks.find(t => t.id === actual.id) ?? null : actual);
+  }, [tasks]);
 
   // Modal nueva tarea
   const [showNew, setShowNew] = useState(false);
@@ -453,19 +499,53 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
   const [newDate, setNewDate]     = useState('');
   const [newJira, setNewJira]     = useState('');
   // Proyectos visibles para el usuario y en cuáles puede crear tareas (rol en cada proyecto)
-  const userProjects = canAccess(role as any, 'projects.view_all')
+  const userProjects = (canAccess(role as any, 'projects.view_all')
     ? PROJECTS
-    : PROJECTS.filter(p => (user?.projectIds ?? []).includes(p.id));
+    : PROJECTS.filter(p => (user?.projectIds ?? []).includes(p.id))).filter(p => !esTym(p.id));
   const manageableProjects = userProjects.filter(p => permIn(user, p.id, 'canCreate'));
   const [newProject, setNewProject] = useState(() => manageableProjects[0]?.id ?? userProjects[0]?.id ?? '');
   const canCreateHere = projectFilter === 'all' ? manageableProjects.length > 0 : permIn(user, projectFilter, 'canCreate');
 
   function save(updated: KanbanTask[]) {
-    setTasks(updated);
-    adminStore.saveKanbanTasks(updated);
+    const conservadas = adminStore.getKanbanTasks().filter(t => t.tym || (t.projectId && esTym(t.projectId)));
+    const siguientes = [...updated.filter(t => !t.tym && (!t.projectId || !esTym(t.projectId))), ...conservadas];
+    setTasks(siguientes);
+    adminStore.saveKanbanTasks(siguientes);
   }
 
-  function saveTask(t: KanbanTask) {
+  function saveTask(t: KanbanTask, cierreHtml?: string) {
+    if (t.tym) {
+      if (pendienteTym && t !== pendienteTym) {
+        setErrorGuardado('Reintenta el guardado pendiente antes de realizar otro cambio T&M.'); return false;
+      }
+      if (t.tym.tipo === 'etapa' && t.status === 'done' && cierreHtml === undefined && t !== pendienteTym) {
+        try {
+          const etapa = etapaDeTarjetaTym(t);
+          if (etapa && etapa.estado !== 'done') {
+            setErrorGuardado(''); setCierreTym({ tarjeta: t, etapa }); return false;
+          }
+        } catch (error) {
+          setErrorGuardado(error instanceof Error ? error.message : 'No se pudo consultar la etapa.'); return false;
+        }
+      }
+      try {
+        if (!user) throw new Error('Inicia sesión para actualizar esta tarjeta.');
+        guardarDesdeTableroTym(user, t, undefined, cierreHtml);
+        const siguientes = adminStore.getKanbanTasks();
+        setTasks(siguientes);
+        setDrawer(siguientes.find(x => x.id === t.id) ?? null);
+        setPendienteTym(null);
+        setCierrePendienteHtml(undefined);
+        setCierreTym(null);
+        setErrorGuardado('');
+        return true;
+      } catch (error) {
+        setErrorGuardado(error instanceof Error ? error.message : 'No se pudo guardar la tarjeta T&M.');
+        if (!(error instanceof ErrorOperacionTym)) { setPendienteTym(t); setCierrePendienteHtml(cierreHtml); }
+        setDrawer(adminStore.getKanbanTasks().find(x => x.id === t.id) ?? null);
+        return false;
+      }
+    }
     const idx = tasks.findIndex(x => x.id === t.id);
     const updated = idx >= 0
       ? [...tasks.slice(0,idx), t, ...tasks.slice(idx+1)]
@@ -478,9 +558,13 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
       sincronizarPlanDesdeTablero(makePlanKey(t.projectId, t.cronoId), t.entregableId, t.actIdx, t.assigneeIds);
     }
     setDrawer(updated.find(x => x.id === t.id) ?? null);
+    return true;
   }
 
   function deleteTask(id: string) {
+    if (tasks.find(t => t.id === id)?.tym) {
+      setErrorGuardado('Los elementos T&M se gestionan desde el proyecto abierto.'); return;
+    }
     save(tasks.filter(t => t.id !== id));
   }
 
@@ -506,6 +590,7 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
     const t = tasks.find(x => x.id === draggableId);
     if (!t) return;
     if (!permIn(user, t.projectId, 'canMove')) return;
+    if (t.tym && (!puedeMoverTym(user, t) || pendienteTym)) return;
     saveTask({ ...t, status: destination.droppableId as KanbanStatus });
   };
 
@@ -515,7 +600,7 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
   // Proyectos disponibles para el filtro
   const filterProjects = userProjectIds.length > 0
     ? PROJECTS.filter(p => userProjectIds.includes(p.id))
-    : PROJECTS;
+    : PROJECTS.filter(p => !esTym(p.id));
 
   return (
     <div style={{ padding:'24px 28px' }}>
@@ -602,6 +687,10 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
         ))}
       </div>
 
+      {(errorCarga || errorGuardado) && <div role="alert" style={{ color:'#b91c1c', background:'#fef2f2', padding:12, marginBottom:14, borderRadius:8 }}>
+        {errorCarga} {errorGuardado}
+        {pendienteTym && <button type="button" onClick={() => saveTask(pendienteTym, cierrePendienteHtml)} style={{ marginLeft:8 }}>Reintentar guardado</button>}
+      </div>}
       {/* Kanban columns */}
       <DragDropContext onDragEnd={onDragEnd}>
         <div style={{ display:'flex', gap:14, overflowX:'auto', paddingBottom:16, minHeight:500 }}>
@@ -636,9 +725,11 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
                         {colTasks.map((task, index) => {
                           const proj = PROJECTS.find(p => p.id === task.projectId);
                           const assigned = allUsers.filter(u => task.assigneeIds.includes(u.id));
+                          const problemaTym = task.tym ? disponibilidadTym(task) : '';
                           return (
                             // @ts-ignore
-                            <Draggable key={task.id} draggableId={task.id} index={index}>
+                            <Draggable key={task.id} draggableId={task.id} index={index}
+                              isDragDisabled={!!task.tym && (!!pendienteTym || !puedeMoverTym(user, task) || !!problemaTym)}>
                               {(prov, snap) => (
                                 <div
                                   ref={prov.innerRef}
@@ -658,12 +749,14 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
                                       {proj && <span style={{ fontSize:8, fontWeight:700, padding:'1px 5px', borderRadius:4, background:proj.color+'18', color:proj.color }}>{proj.id}</span>}
                                       {task.jiraId && <span style={{ fontSize:8, fontWeight:600, padding:'1px 5px', borderRadius:4, background:'#dbeafe', color:'#1d4ed8' }}>{task.jiraId}</span>}
                                     </div>
-                                    {task.fromPlan && <Lock size={10} color="#94a3b8" title="Del Plan de Trabajo"/>}
+                                    {task.fromPlan && <span title="Del Plan de Trabajo"><Lock size={10} color="#94a3b8"/></span>}
+                                    {task.tym && <span style={{ fontSize:9, color:'#0f766e' }}>{TIPOS_TYM[task.tym.tipo]} T&M</span>}
                                   </div>
 
                                   {/* Title */}
                                   <h4 style={{ margin:'0 0 4px', fontSize:12, fontWeight:600, color:'#111', lineHeight:1.35 }}>{task.title}</h4>
                                   {task.description && <p style={{ margin:'0 0 8px', fontSize:10, color:'#64748b', lineHeight:1.4, display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden' }}>{task.description}</p>}
+                                  {problemaTym && <p style={{ fontSize:10, color:'#b91c1c' }}>{problemaTym}</p>}
 
                                   {/* Footer */}
                                   <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', paddingTop:6, borderTop:'1px solid #f1f5f9' }}>
@@ -762,14 +855,19 @@ export default function KanbanBoard({ userRole }: KanbanBoardProps) {
       </AnimatePresence>
 
       {/* Task Drawer */}
-      <TaskDrawer
+      {cierreTym && <CierreEtapaTym etapa={cierreTym.etapa} onCerrar={() => setCierreTym(null)}
+        pendiente={!!pendienteTym} errorExterno={errorGuardado}
+        onReintentar={() => { if (pendienteTym) saveTask(pendienteTym, cierrePendienteHtml); }}
+        onConfirmar={html => saveTask(cierreTym.tarjeta, html)}/>}
+      {!cierreTym && <TaskDrawer
         task={drawer}
+        bloqueado={!!pendienteTym}
         allUsers={allUsers}
         role={role}
         onSave={saveTask}
         onDelete={deleteTask}
         onClose={() => setDrawer(null)}
-      />
+      />}
     </div>
   );
 }

@@ -300,7 +300,7 @@ export default function TrPublico() {
             <input type="email" value={correo} inputMode="email" autoComplete="email"
               placeholder="nombre.apellido@timia.ai"
               onChange={e => { setCorreo(e.target.value); setPersona(null); setErrorCorreo(''); }}
-              onBlur={comprobarCorreo}
+              onBlur={() => { comprobarCorreo(); }}
               onKeyDown={e => { if (e.key === 'Enter') comprobarCorreo(); }}
               style={{ ...input, marginTop:5,
                        borderColor: errorCorreo ? '#fca5a5' : persona ? '#86efac' : '#cbd5e1' }}/>

@@ -32,9 +32,22 @@
     "verif:tr": "tsx scripts/verif-tr-publico.ts && tsx scripts/verif-tr-validacion.ts && tsx scripts/verif-tr-plantilla.ts",
     "verif:dashboard": "tsx scripts/verif-dashboard.ts",
     "verif:signo": "tsx scripts/verif-signo.ts",
-    "verif:esperado-unico": "tsx scripts/verif-esperado-unico.ts"
+    "verif:esperado-unico": "tsx scripts/verif-esperado-unico.ts",
+    "verif:tym": "tsx scripts/verif-tym.tsx",
+    "verif:dashboard-tym": "tsx scripts/verif-dashboard-tym.tsx",
+    "verif:tym-tablero": "tsx scripts/verif-tym-tablero.tsx",
+    "verif:tym-correo": "tsx scripts/verif-tym-correo.tsx",
+    "verif:tym-cierre": "tsx scripts/verif-tym-cierre.tsx",
+    "verif:tym-visible": "tsx scripts/verif-tym-visible.tsx",
+    "verif:tym-detalle": "tsx scripts/verif-tym-detalle.tsx",
+    "verif:tym-permisos": "tsx scripts/verif-tym-permisos.tsx"
   },
   "dependencies": {
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "dompurify": "^3.5.0",
     "@google/genai": "^1.29.0",
     "@hello-pangea/dnd": "^18.0.1",
     "@tailwindcss/vite": "^4.1.14",
@@ -58,6 +71,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "jsdom": "^30.0.1",
     "tailwindcss": "^4.1.14",
