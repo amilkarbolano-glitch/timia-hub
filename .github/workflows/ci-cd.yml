@@ -44,6 +44,33 @@ jobs:
           GITHUB_PAGES: 'true'
           VITE_API_URL: ${{ secrets.VITE_API_URL || '' }}
 
+      # ─── Tercer sitio: la rama de integración con el fork de Omar ─────────
+      # GitHub Pages es un solo sitio por repositorio, así que en vez de pelearse
+      # con develop por la raíz, esta rama se publica en /integracion/. Se
+      # construye aparte, con su propia base, y se copia dentro del mismo
+      # artefacto. Si falla, el sitio principal se publica igual: una rama de
+      # trabajo rota no puede tumbar el ambiente de pruebas.
+      - name: Build integracion/omar → /integracion/
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/develop')
+        continue-on-error: true
+        run: |
+          set -e
+          git fetch origin integracion/omar --depth=1
+          rm -rf /tmp/integracion && mkdir -p /tmp/integracion
+          git --work-tree=/tmp/integracion checkout FETCH_HEAD -- .
+          cd /tmp/integracion
+          npm install --legacy-peer-deps
+          npm run build:client
+          cp dist/index.html dist/404.html
+          SHA=$(git rev-parse --short FETCH_HEAD)
+          echo "window.TIMIA_BUILD = { branch: 'integracion/omar', sha: '$SHA', at: '$(date -u +%Y-%m-%dT%H:%MZ)' };" >> dist/config.js
+          mkdir -p "$GITHUB_WORKSPACE/dist/integracion"
+          cp -r dist/. "$GITHUB_WORKSPACE/dist/integracion/"
+        env:
+          GITHUB_PAGES: 'true'
+          GH_PAGES_BASE: '/timia-hub/integracion/'
+          VITE_API_URL: ${{ secrets.VITE_API_URL || '' }}
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
