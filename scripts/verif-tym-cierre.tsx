@@ -57,6 +57,7 @@ const { guardarEstructura, leerEstructura } = await import('../src/modules/tym/a
 const { datosCierre, fechaLocal } = await import('../src/modules/tym/etapas');
 const { guardarDesdeTableroTym, sincronizarTableroTym, puedeMoverTym } = await import('../src/modules/tym/tablero');
 const { adminStore } = await import('../src/lib/adminStore');
+const { hasPermission } = await import('../src/lib/permissions');
 const desde = '2026-11-01', hasta = '2026-11-30';
 const ids = (ramas: EntregableTym[]) => ramas.flatMap(e => e.activities).flatMap(a => a.etapas ?? []).map(et => et.id);
 const historial = seleccionarHistoricoTym(estructura, equipo, 'ana', desde, hasta, lt, 'CLOSE');
@@ -65,9 +66,13 @@ assert.deepEqual(historial.grupos[0].entregables[0].activities[0].contexto.map(e
   ['cerradaAnterior', 'otroResponsable', 'sinVigencia', 'otroEnRango']);
 assert.equal(historial.grupos[0].entregables[0].activities.length, 1, 'No amplía otras actividades');
 assert.ok(!ids(historial.entregables).includes('cerradaAnterior'), 'Contexto no contamina indicadores');
+// El contexto completo de lo bloqueado lo da un permiso, no el rol: quien no
+// lo tiene no ve nada de eso, y quien lo tiene sí. Se pregunta por el permiso
+// para que afinar los valores por defecto no rompa la prueba.
 for (const user of [ana, pm]) {
   const normal = seleccionarHistoricoTym(estructura, equipo, 'ana', desde, hasta, user, 'CLOSE');
-  assert.equal(normal.grupos[0].entregables[0].activities[0].contexto.length, 0, user.role);
+  const contexto = normal.grupos[0].entregables[0].activities[0].contexto;
+  assert.equal(contexto.length > 0, hasPermission(user.role, 'tym.history.full_blocked_context'), user.role);
 }
 const sinDisparador = seleccionarHistoricoTym(estructura, equipo, 'ana', '2026-11-16', hasta, lt, 'CLOSE');
 assert.equal(sinDisparador.grupos[0].entregables[0].activities[0].contexto.length, 0, 'Bloqueante debe cumplir fechas');

@@ -55,6 +55,13 @@ const { leerPlan, leerEstructura, guardarEstructura, guardarPlan } = await impor
 const { ESTADOS, migrarEstado } = await import('../src/modules/tym/tipos');
 const { reconciliarProyectoTym, sincronizarTableroTym, guardarDesdeTableroTym, disponibilidadTym, avisarCambioTym, puedeMoverTym } = await import('../src/modules/tym/tablero');
 const { currentMatrix, saveMatrix } = await import('../src/lib/permissions');
+const { persist } = await import('../src/lib/persist');
+// El espejo de permisos del servidor solo se consulta cuando se guarda contra
+// el API; en modo local no aplica, así que se finge para probarlo.
+const conApi = (fn: () => void) => {
+  Object.defineProperty(persist, 'mode', { get: () => 'api', configurable: true });
+  try { fn(); } finally { Object.defineProperty(persist, 'mode', { get: () => 'local', configurable: true }); }
+};
 const { AuthProvider, useAuth } = await import('../src/contexts/AuthContext');
 const ProyectoTym = (await import('../src/modules/tym/ProyectoTym')).default;
 const CrearTareas = (await import('../src/modules/tym/CrearTareas')).default;
@@ -114,16 +121,26 @@ assert.equal(arbol().entregables[0].activities[0].etapas![0].creada, estructura.
 assert.equal(arbol().entregables[0].activities[0].etapas![0].alerta, estructura.entregables[0].activities[0].etapas![0].alerta);
 assert.equal(JSON.stringify(tarjetas()).includes('Notas locales'), false, 'Notas locales no se copian al tablero');
 assert.ok(tarjetas().filter(t => t.tym).every(t => !t.startDate && !t.endDate));
-assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('a0'), status: 'review' }), /propios/);
+// Una actividad no se mueve ni siendo de quien la mueve: su estado sale de
+// las etapas que tiene debajo.
+assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('a0'), status: 'review' }),
+  /se calcula desde sus elementos asociados/);
+// Y una etapa ajena no se mueve aunque la etapa sí sea movible.
+assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('foreign'), status: 'review' }),
+  /cambiar este estado/);
 assert.equal(puedeMoverTym(ana, tarjeta('foreign')), false);
 assert.equal(puedeMoverTym(lt, tarjeta('e')), false, 'Los padres tienen estado operativo derivado');
 assert.equal(puedeMoverTym(pm, tarjeta('empty')), false, 'Sin asignar no es editable');
 const matrix = currentMatrix();
 saveMatrix({ ...matrix, developer: [...matrix.developer, 'tym.developers.view_all'] });
-assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('a0'), status: 'review' }), /propios/);
+// Ver el trabajo de todo el equipo no es moverlo.
+assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('foreign'), status: 'review' }),
+  /cambiar este estado/);
 saveMatrix({ ...matrix, developer: matrix.developer.filter(p => p !== 'tasks.update_status') });
-assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('foreign'), status: 'review' },
-  { alerta: 'Sin permiso', tipoIncidencia: 'alerta' }), /permiso/);
+// Sin el permiso que el servidor exige para escribir, mover la propia etapa
+// tiene que fallar aquí y no con un 403 al guardar.
+conApi(() => assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('foreign'), status: 'review' },
+  { alerta: 'Sin permiso', tipoIncidencia: 'alerta' }), /permiso/));
 saveMatrix(matrix);
 const documentada = { ...tarjeta('a0'), comments: [{
   id: 'comment', userId: 'ana', userName: 'ANA', userInitials: 'AN', userColor: '#0d9488', date: '2026-01-02', text: 'Evidencia',

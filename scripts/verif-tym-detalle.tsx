@@ -14,6 +14,12 @@ for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'HTM
 }
 Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, configurable: true });
 w.TIMIA_API_URL = 'none';
+// Si una comprobación falla, el desmontaje del final puede quedarse esperando y
+// el proceso muere sin decir nada. Con esto, un cuelgue falla con mensaje.
+const alarma = setTimeout(() => {
+  console.error('verif:tym-detalle se colgó: no terminó en 90s');
+  process.exit(1);
+}, 90_000);
 const ana: AdminUser = {
   id: 'ana', name: 'Ana', email: 'ana@example.test', role: 'developer', projectIds: ['DETAIL'], active: true,
   initials: 'AN', avatarColor: '#0d9488',
@@ -30,6 +36,12 @@ const { act } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { adminStore } = await import('../src/lib/adminStore');
 const { currentMatrix, saveMatrix } = await import('../src/lib/permissions');
+const { persist } = await import('../src/lib/persist');
+// El espejo de permisos del servidor solo pesa cuando se guarda contra el API.
+const conApi = async (fn: () => Promise<void> | void) => {
+  Object.defineProperty(persist, 'mode', { get: () => 'api', configurable: true });
+  try { await fn(); } finally { Object.defineProperty(persist, 'mode', { get: () => 'local', configurable: true }); }
+};
 const { sincronizarTableroTym } = await import('../src/modules/tym/tablero');
 const DetalleTarjetaTym = (await import('../src/modules/tym/DetalleTarjetaTym')).default;
 const matriz = currentMatrix();
@@ -113,14 +125,21 @@ try {
   saveMatrix({ ...matriz, developer: [...matriz.developer, 'tym.developers.view_all'] });
   await render({ usuario: bob });
   assert.equal(container.querySelector('form'), null, 'Consulta ampliada no autoriza a documentar trabajo ajeno');
+  // Comentar y enlazar también los exige el servidor, así que se comprueban
+  // como si se estuviera guardando contra el API: si no, la vista ofrecería
+  // formularios que mueren con un 403.
   saveMatrix({ ...matriz, developer: matriz.developer.filter(p => p !== 'tasks.comment') });
-  await render();
-  assert.equal(container.querySelector('[aria-label="Comentario T&M"]'), null);
-  assert.ok(container.querySelector('[aria-label="URL del enlace T&M"]'));
+  await conApi(async () => {
+    await render();
+    assert.equal(container.querySelector('[aria-label="Comentario T&M"]'), null);
+    assert.ok(container.querySelector('[aria-label="URL del enlace T&M"]'));
+  });
   saveMatrix({ ...matriz, developer: matriz.developer.filter(p => p !== 'tasks.link') });
-  await render();
-  assert.ok(container.querySelector('[aria-label="Comentario T&M"]'));
-  assert.equal(container.querySelector('[aria-label="URL del enlace T&M"]'), null);
+  await conApi(async () => {
+    await render();
+    assert.ok(container.querySelector('[aria-label="Comentario T&M"]'));
+    assert.equal(container.querySelector('[aria-label="URL del enlace T&M"]'), null);
+  });
   saveMatrix(matriz);
   await render();
   await escribir('Comentario T&M', 'Reintento sin duplicados');
@@ -146,4 +165,5 @@ try {
   saveMatrix(matriz);
   await act(async () => root.unmount());
   w.close();
+  clearTimeout(alarma);
 }

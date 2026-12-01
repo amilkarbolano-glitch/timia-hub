@@ -18,8 +18,13 @@ w.confirm = () => true;
 w.prompt = () => null;
 const db = JSON.parse(fs.readFileSync('public/db.json','utf8'));
 for (const [k,v] of Object.entries(db)) if (k.startsWith('timia_')) w.localStorage.setItem(k, JSON.stringify(v));
+// La lista de proyectos manda: en cuanto tiene algo, PROJECTS deja de usar el
+// piloto, así que si solo se agrega el demo de T&M el proyecto cerrado
+// desaparece para quien ve todos los proyectos y su bitácora se ve vacía.
 w.localStorage.setItem('timia_admin_projects', JSON.stringify([
   ...JSON.parse(w.localStorage.getItem('timia_admin_projects') ?? '[]'),
+  { id: 'MIGBD', name: 'Migración BD a ADA', area: 'Juan Pérez', color: '#7c3aed',
+    client: 'BBVA Colombia', sda: 'SDATOOL-54364', active: true },
   { id: 'TYM-DEMO', name: 'Proyecto abierto demo', client: 'Demo', active: true, tipo: 'tym' },
 ]));
 w.localStorage.setItem('timia_admin_users', JSON.stringify([
@@ -94,7 +99,11 @@ w.localStorage.setItem('timia_kanban_tasks', JSON.stringify([
                           date:'20 nov 2026' }] },
 ]));
 
+// Se agregan a los que ya hay: sustituir la lista entera borraba al
+// developer de T&M y la vista de proyectos abiertos se quedaba sin su
+// filtro de personas, que es justo lo que se prueba más abajo.
 w.localStorage.setItem('timia_admin_users', JSON.stringify([
+  ...JSON.parse(w.localStorage.getItem('timia_admin_users') ?? '[]'),
   { id:'u-amilkar', name:'Amilkar José Bolaño', email:'amilkar.bolano@timia.ai', role:'tech_lead',
     projectIds:['MIGBD'], initials:'AB', avatarColor:'#7c3aed', active:true },
   { id:'u-juliana', name:'Juliana Garzón', email:'juliana.garzon@timia.ai', role:'tech_lead',
@@ -138,7 +147,7 @@ let failed = false;
       };
       try {
         await act(async () => { root.render(React.createElement(auth.AuthProvider, null, React.createElement(C, props))); });
-        for (const p of ['FICO','CRONOS','NGA','FICO','General','Ver cronogramas en el tiempo','Input','FICO 2.0','Randómico','Principal','+ Bloqueante','+ Seleccionar tareas','Confirmar','+ Alerta','+ Seleccionar tareas','Cancelar','+ Cronograma','Nuevo cambio','Cargar TR','Features y horas','Nueva feature','Cumplimiento','Validación','Generar standup','Correos','Links importantes','Horas del anexo','Nuevo cambio','Editar este cambio']) await click(p);
+        for (const p of ['FICO','CRONOS','NGA','FICO','General','Ver cronogramas en el tiempo','Input','FICO 2.0','Randómico','Principal','+ Bloqueante','+ Seleccionar tareas','Confirmar','+ Alerta','+ Seleccionar tareas','Cancelar','+ Cronograma','Nuevo cambio','Cargar TR','Features y horas','Nueva feature','Cumplimiento','Validación','Generar standup','Correos','Links importantes','Horas del anexo']) await click(p);
         const row = el.querySelector('tbody tr'); if (row) await act(async () => { row.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
         if (name === 'TymProy') {
           const filtro = el.querySelector('select[aria-label="Visualizar trabajo de"]') as HTMLSelectElement | null;
@@ -162,6 +171,11 @@ let failed = false;
         // servidor exige lo mismo para escribir timia_admin_projects: si el
         // lápiz apareciera para otros, el guardado moriría con un 403.
         if (name === 'Tareas') {
+          // Según el rol, los clicks de arriba pueden dejar abierto el
+          // standup o el formulario, y entonces la tabla no está en
+          // pantalla: se cierran para que la prueba mire siempre lo mismo.
+          await click('Cerrar');
+          await click('Cancelar');
           // Se podía crear y borrar un cambio funcional, pero no corregirlo:
           // un error en las horas o en las tareas impactadas obligaba a
           // borrarlo y volverlo a escribir, perdiendo fecha y autor.

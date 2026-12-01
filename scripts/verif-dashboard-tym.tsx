@@ -118,15 +118,21 @@ try {
     [role, perms.filter(p => !p.startsWith('tym.'))]));
   w.localStorage.setItem('timia_role_permissions', JSON.stringify(legado));
   assert.ok(currentMatrix().developer.includes('tym.dashboard.view'));
-  assert.ok(currentMatrix().tech_lead.includes('tym.developers.view_all'));
-  assert.equal(currentMatrix().developer.includes('tym.developers.view_all'), false);
+  // El permiso se llama tym.work.view_all; tym.developers.view_all es el id
+  // viejo, y la matriz guardada se migra al nuevo al leerla (verif:tym-permisos),
+  // así que aquí se espera el nombre nuevo.
+  assert.ok(currentMatrix().tech_lead.includes('tym.work.view_all'));
+  assert.equal(currentMatrix().developer.includes('tym.work.view_all'), false);
   saveMatrix({ ...matrix, developer: matrix.developer.filter(p => !p.startsWith('tym.')) });
   assert.equal(proyectosDashboardTym(ana).length, 0);
   assert.equal(menuViews(ana).includes('dashboard-tym'), false);
   assert.ok(JSON.parse(w.localStorage.getItem('timia_role_permissions')!)._catalog.includes('tym.dashboard.view'));
   saveMatrix(matrix);
   w.localStorage.setItem('timia_custom_roles', JSON.stringify([{
-    id: 'visor_tym', name: 'Visor T&M', permissions: ['tym.dashboard.view', 'tym.developers.view_all'],
+    // Con el id viejo a propósito: customRoles() lo traduce al vigente.
+    // Lleva tym.access porque entrar al módulo es un permiso propio.
+    id: 'visor_tym', name: 'Visor T&M',
+    permissions: ['tym.access', 'tym.dashboard.view', 'tym.developers.view_all'],
   }]));
   const visor = usuario('visor', normalizeRole('visor_tym'), ['A']);
   assert.deepEqual(proyectosDashboardTym(visor).map(p => p.id), ['A']);
@@ -157,7 +163,9 @@ try {
   assert.equal(container.querySelectorAll('article').length, 1);
   await render(ana);
   await act(async () => { saveMatrix({ ...matrix, developer: [...matrix.developer, 'tym.developers.view_all'] }); });
-  assert.equal(container.querySelector<HTMLSelectElement>('select[aria-label="Integrante T&M"]')!.value, '__mio');
+  // Al conceder el permiso aparece el filtro, y arranca en Panorama General
+  // (valor ''): quien puede ver a todo el equipo lo ve completo de entrada.
+  assert.equal(container.querySelector<HTMLSelectElement>('select[aria-label="Integrante T&M"]')!.value, '');
   await change('Integrante T&M', 'bob');
   assert.equal(container.querySelectorAll('article').length, 1);
   await act(async () => { saveMatrix(matrix); });
@@ -188,16 +196,16 @@ try {
   assert.ok(container.querySelector('[role="alert"]'));
   await render(pm, true);
   assert.ok(container.textContent?.includes('Proyectos T&M'));
-  assert.ok(container.textContent?.includes('Ver todos los desarrolladores'));
+  assert.ok(container.textContent?.includes('Ver Panorama General y trabajo de cualquier integrante'));
   assert.equal(container.querySelectorAll('button[aria-pressed]').length, ALL_PERMISSIONS.length * 5);
   const permisoDeveloper = container.querySelector<HTMLButtonElement>(
-    'button[aria-label="Ver todos los desarrolladores (sin este permiso, solo lo propio) · Desarrollador"]',
+    'button[aria-label="Ver Panorama General y trabajo de cualquier integrante · Desarrollador"]',
   )!;
   assert.equal(permisoDeveloper.getAttribute('aria-pressed'), 'false');
   await act(async () => { permisoDeveloper.click(); });
   const guardar = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Guardar cambios'))!;
   await act(async () => { guardar.click(); });
-  assert.equal(currentMatrix().developer.includes('tym.developers.view_all'), true, 'Admin guarda permiso del nuevo modulo');
+  assert.equal(currentMatrix().developer.includes('tym.work.view_all'), true, 'Admin guarda permiso del nuevo modulo');
   assert.equal(errors.length, 0);
   console.log('OK: errores visibles por proyecto, sin sobrescritura, seccion Admin y limite frontend');
 } finally {

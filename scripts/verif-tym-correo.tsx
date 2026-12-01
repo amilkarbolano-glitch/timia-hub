@@ -38,6 +38,16 @@ function Reporte(props: Omit<React.ComponentProps<typeof ReporteBase>, 'desde' |
 }
 const Seguimiento = (await import('../src/modules/tym/SeguimientoTym')).default;
 const SetupProject = (await import('../src/components/SetupProject')).default;
+const { AuthProvider, MOCK_ACCOUNTS } = await import('../src/contexts/AuthContext');
+// Crear y configurar un proyecto abierto son permisos: la vista necesita saber
+// quién está dentro, así que se monta con sesión de PM, que es quien los tiene.
+// La sesión solo se restaura si el id existe entre las cuentas reales, así que
+// se toma de ahí en vez de inventar un usuario.
+const jefa = MOCK_ACCOUNTS.find(a => a.role === 'pm')!;
+const conSesion = (nodo: React.ReactElement) => {
+  w.localStorage.setItem('timia_hub_user', JSON.stringify(jefa));
+  return <AuthProvider>{nodo}</AuthProvider>;
+};
 const { adminStore } = await import('../src/lib/adminStore');
 
 const et = (id: string, patch: Partial<EtapaTym> = {}): EtapaTym => ({
@@ -206,7 +216,7 @@ try {
   assert.equal(w.getSelection()!.rangeCount, 0);
   await click('Cerrar reporte');
 
-  await act(async () => { root.render(<SetupProject templates={[]} selectedTemplateId="" onSelectTemplate={() => {}} onNext={() => {}}/>); });
+  await act(async () => { root.render(conSesion(<SetupProject templates={[]} selectedTemplateId="" onSelectTemplate={() => {}} onNext={() => {}}/>)); });
   const nombre = container.querySelector<HTMLInputElement>('input[placeholder^="Ej:"]')!;
   await cambiar(nombre, 'Configuración umbral');
   await click('Abierto · T&MPor tiempo y materiales. Sin estimación: se crean tareas.');
@@ -222,13 +232,13 @@ try {
   adminStore.saveProjects(adminStore.getProjects().map(p => p.id === proyecto.id ? { ...p, name: 'Editado' } : p));
   assert.equal(adminStore.getProjects().find(p => p.id === proyecto.id)?.diasSinCambioTym, 3);
   await act(async () => { root.render(null); });
-  await act(async () => { root.render(<SetupProject templates={[]} selectedTemplateId="" onSelectTemplate={() => {}} onNext={() => {}}/>); });
+  await act(async () => { root.render(conSesion(<SetupProject templates={[]} selectedTemplateId="" onSelectTemplate={() => {}} onNext={() => {}}/>)); });
   assert.equal(container.querySelector('[aria-label="Días sin cambio de estado"]'), null);
   await cambiar(container.querySelector<HTMLInputElement>('input[placeholder^="Ej:"]')!, 'Cerrado sin umbral');
   await click('Siguiente: Estimar plan');
   assert.equal(adminStore.getProjects().find(p => p.name === 'Cerrado sin umbral')?.diasSinCambioTym, undefined);
   await act(async () => { root.render(null); });
-  await act(async () => { root.render(<SetupProject templates={[]} selectedTemplateId="" onSelectTemplate={() => {}} onNext={() => {}}/>); });
+  await act(async () => { root.render(conSesion(<SetupProject templates={[]} selectedTemplateId="" onSelectTemplate={() => {}} onNext={() => {}}/>)); });
   await cambiar(container.querySelector<HTMLInputElement>('input[placeholder^="Ej:"]')!, 'Tym predeterminado');
   await click('Abierto · T&MPor tiempo y materiales. Sin estimación: se crean tareas.');
   await click('Crear proyecto');
