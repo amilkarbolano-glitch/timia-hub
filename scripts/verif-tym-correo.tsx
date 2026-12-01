@@ -157,7 +157,7 @@ try {
   await act(async () => { root.render(<Seguimiento entregables={ramas} equipo={[ana]} umbralDias={3}/>); });
   assert.ok(container.querySelector('[aria-label="Seguimiento: Sin cambio >3 días"]'));
   assert.ok(container.textContent?.includes('Más de 3 días sin cambio'));
-  assert.equal(container.querySelector('[aria-label="Seguimiento: Alertas"]'), null, 'Grupos vacíos ocultos aun con otro grupo poblado');
+  assert.equal(!!container.querySelector('[aria-label="Seguimiento: Alertas"]'), false, 'Grupos vacíos ocultos aun con otro grupo poblado');
   await act(async () => { root.render(<Seguimiento entregables={ramas} equipo={[ana]} umbralDias={7}/>); });
   assert.ok(container.textContent?.includes('Sin alertamientos.'), 'El mismo dato respeta un umbral diferente');
   const actual = et('actual', { estadoDesde: undefined });
@@ -202,7 +202,7 @@ try {
   await cambiar(container.querySelector<HTMLInputElement>('[aria-label="Fecha inicio del reporte"]')!, '2099-01-01');
   await click('📋 VER REPORTE PARA CORREO');
   assert.ok(container.querySelector('[role="alert"]')?.textContent?.includes('fecha fin'));
-  assert.equal(container.querySelector('[contenteditable]'), null);
+  assert.equal(!!container.querySelector('[contenteditable]'), false);
   await act(async () => { root.render(<Reporte projectId="MAIL" entregables={datosActuales} personaId="bob" usuario={ana} bloqueado={false}/>); });
   assert.equal(Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('VER REPORTE'))?.disabled, true,
     'No genera reportes ajenos sin consulta ampliada');
@@ -233,7 +233,7 @@ try {
   assert.equal(adminStore.getProjects().find(p => p.id === proyecto.id)?.diasSinCambioTym, 3);
   await act(async () => { root.render(null); });
   await act(async () => { root.render(conSesion(<SetupProject templates={[]} selectedTemplateId="" onSelectTemplate={() => {}} onNext={() => {}}/>)); });
-  assert.equal(container.querySelector('[aria-label="Días sin cambio de estado"]'), null);
+  assert.equal(!!container.querySelector('[aria-label="Días sin cambio de estado"]'), false);
   await cambiar(container.querySelector<HTMLInputElement>('input[placeholder^="Ej:"]')!, 'Cerrado sin umbral');
   await click('Siguiente: Estimar plan');
   assert.equal(adminStore.getProjects().find(p => p.name === 'Cerrado sin umbral')?.diasSinCambioTym, undefined);

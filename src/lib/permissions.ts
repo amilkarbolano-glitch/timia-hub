@@ -13,34 +13,16 @@ export const PERMISSIONS: PermissionDef[] = [
   { id: 'projects.view_all',   module: 'Proyectos', label: 'Ver todos los proyectos (no solo los asignados)' },
   { id: 'projects.create',     module: 'Proyectos', label: 'Crear proyectos (wizard) y plantillas' },
   { id: 'projects.manage',     module: 'Proyectos', label: 'Administrar proyectos (Panel Admin)' },
-  { id: 'tym.access', module: 'Proyectos T&M · Acceso', label: 'Acceder al módulo T&M' },
-  { id: 'tym.projects.create', module: 'Proyectos T&M · Acceso', label: 'Crear y configurar proyectos T&M' },
-  { id: 'tym.dashboard.view', module: 'Proyectos T&M · Acceso', label: 'Ver Dashboard T&M' },
-  { id: 'tym.work.participate', module: 'Proyectos T&M · Acceso', label: 'Participar como responsable de trabajo T&M' },
-  { id: 'tym.work.view_own', module: 'Proyectos T&M · Acceso', label: 'Ver trabajo propio y sus contenedores de contexto' },
-  { id: 'tym.work.view_all', module: 'Proyectos T&M · Acceso', label: 'Ver Panorama General y trabajo de cualquier integrante' },
-  { id: 'tym.kanban.view', module: 'Proyectos T&M · Acceso', label: 'Ver Kanban T&M' },
-  { id: 'tym.history.view', module: 'Proyectos T&M · Acceso', label: 'Ver Reporte Histórico' },
-  { id: 'tym.history.full_blocked_context', module: 'Proyectos T&M · Acceso', label: 'Ver contexto completo de actividades bloqueadas en Histórico' },
-  { id: 'tym.report.email', module: 'Proyectos T&M · Acceso', label: 'Generar y copiar reporte T&M para correo' },
-  { id: 'tym.project.configure', module: 'Proyectos T&M · Acceso', label: 'Configurar parámetros de seguimiento T&M' },
-  { id: 'tym.items.create_own', module: 'Proyectos T&M · Estructura', label: 'Crear Entregables, Actividades y Etapas propios' },
-  { id: 'tym.items.create_any', module: 'Proyectos T&M · Estructura', label: 'Crear Entregables, Actividades y Etapas para cualquier integrante' },
-  { id: 'tym.items.edit_own', module: 'Proyectos T&M · Estructura', label: 'Editar elementos propios' },
-  { id: 'tym.items.edit_any', module: 'Proyectos T&M · Estructura', label: 'Editar elementos de cualquier integrante' },
-  { id: 'tym.items.delete_own', module: 'Proyectos T&M · Estructura', label: 'Eliminar lógicamente elementos propios' },
-  { id: 'tym.items.delete_any', module: 'Proyectos T&M · Estructura', label: 'Eliminar lógicamente elementos de cualquier integrante' },
-  { id: 'tym.progress.update_own', module: 'Proyectos T&M · Seguimiento', label: 'Actualizar avance propio' },
-  { id: 'tym.progress.update_any', module: 'Proyectos T&M · Seguimiento', label: 'Actualizar avance de cualquier integrante' },
-  { id: 'tym.status.update_own', module: 'Proyectos T&M · Seguimiento', label: 'Cambiar estado de etapas propias' },
-  { id: 'tym.status.update_any', module: 'Proyectos T&M · Seguimiento', label: 'Cambiar estado de etapas de cualquier integrante' },
-  { id: 'tym.incidents.manage_own', module: 'Proyectos T&M · Seguimiento', label: 'Gestionar alertas y bloqueantes propios' },
-  { id: 'tym.incidents.manage_any', module: 'Proyectos T&M · Seguimiento', label: 'Gestionar alertas y bloqueantes de cualquier integrante' },
-  { id: 'tym.complete_own', module: 'Proyectos T&M · Seguimiento', label: 'Finalizar elementos propios' },
-  { id: 'tym.complete_any', module: 'Proyectos T&M · Seguimiento', label: 'Finalizar elementos de cualquier integrante' },
-  { id: 'tym.assign', module: 'Proyectos T&M · Seguimiento', label: 'Asignar y reasignar responsables T&M' },
-  { id: 'tym.documentation.own', module: 'Proyectos T&M · Documentación', label: 'Comentar, enlazar y registrar notas en elementos propios' },
-  { id: 'tym.documentation.any', module: 'Proyectos T&M · Documentación', label: 'Documentar elementos de cualquier integrante' },
+  // T&M quedó con cuatro permisos, acordado con Omar por correo el 1 de
+  // diciembre de 2026: entrar al módulo, reasignar, ver el trabajo del equipo
+  // y borrar lo ajeno. Todo lo demás lo puede hacer cualquiera que tenga
+  // acceso al módulo, y cada uno borra lo propio sin permiso aparte. Las
+  // reglas de integridad (estado derivado de las etapas, etapa finalizada de
+  // solo lectura, etapas que suman 100%) no son permisos y se quedan.
+  { id: 'tym.access', module: 'Proyectos T&M', label: 'Acceder al módulo T&M' },
+  { id: 'tym.assign', module: 'Proyectos T&M', label: 'Reasignar entregables, actividades y etapas' },
+  { id: 'tym.work.view_all', module: 'Proyectos T&M', label: 'Ver el trabajo y los datos de cualquier integrante' },
+  { id: 'tym.items.delete_any', module: 'Proyectos T&M', label: 'Eliminar entregables, actividades y etapas ajenos' },
   { id: 'team.manage',         module: 'Equipo',    label: 'Gestionar usuarios y su asignación a proyectos' },
   { id: 'roles.manage',        module: 'Equipo',    label: 'Editar la matriz de roles y permisos' },
   { id: 'config.manage',       module: 'Equipo',    label: 'Configurar ANS, festivos y parámetros' },
@@ -94,14 +76,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   // Gerente de cuenta: todo, sobre todos los proyectos del cliente
   account_manager: ALL_PERMISSIONS,
   // PM: todo sobre sus proyectos
-  pm: ALL_PERMISSIONS.filter(p => p !== 'projects.view_all' && p !== 'tym.work.participate'),
+  pm: ALL_PERMISSIONS.filter(p => p !== 'projects.view_all'),
   // Líder / Referente técnico: apoya al PM
   tech_lead: [
-    'tym.access', 'tym.dashboard.view', 'tym.work.view_own', 'tym.work.view_all',
-    'tym.kanban.view', 'tym.history.view', 'tym.history.full_blocked_context', 'tym.report.email',
-    'tym.items.create_any', 'tym.items.edit_any', 'tym.items.delete_any',
-    'tym.progress.update_any', 'tym.status.update_any', 'tym.incidents.manage_any',
-    'tym.complete_any', 'tym.assign', 'tym.documentation.any',
+    'tym.access', 'tym.assign', 'tym.work.view_all', 'tym.items.delete_any',
     'plan.view', 'plan.edit_progress', 'plan.manage_issues', 'plan.export',
     'estimaciones.view', 'estimaciones.edit',
     'tasks.view', 'tasks.manage', 'tasks.update_status', 'tasks.assign', 'tasks.comment', 'tasks.link',
@@ -115,11 +93,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ],
   // Desarrollador: ve lo suyo, mueve sus tareas, reporta bloqueantes, carga su TR
   developer: [
-    'tym.access', 'tym.dashboard.view', 'tym.work.participate', 'tym.work.view_own', 'tym.kanban.view',
-    'tym.history.view', 'tym.report.email',
-    'tym.items.create_own', 'tym.items.edit_own', 'tym.items.delete_own',
-    'tym.progress.update_own', 'tym.status.update_own', 'tym.incidents.manage_own',
-    'tym.complete_own', 'tym.documentation.own',
+    'tym.access',
     'plan.manage_issues',
     'tasks.view', 'tasks.update_status', 'tasks.comment', 'tasks.link',
     'bitacora.view', 'bitacora.write', 'circuitos.view',

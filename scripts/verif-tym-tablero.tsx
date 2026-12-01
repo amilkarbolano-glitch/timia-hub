@@ -125,17 +125,20 @@ assert.ok(tarjetas().filter(t => t.tym).every(t => !t.startDate && !t.endDate));
 // las etapas que tiene debajo.
 assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('a0'), status: 'review' }),
   /se calcula desde sus elementos asociados/);
-// Y una etapa ajena no se mueve aunque la etapa sí sea movible.
+// tym.status.update_own/any desaparecieron: mover una etapa ajena ya no se
+// bloquea por dueño. Lo que sigue en pie es la regla de contenido: pasar a
+// Revisión exige alerta o bloqueante con justificación.
 assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('foreign'), status: 'review' }),
-  /cambiar este estado/);
-assert.equal(puedeMoverTym(ana, tarjeta('foreign')), false);
+  /Alerta o Bloqueante/);
+assert.equal(puedeMoverTym(ana, tarjeta('foreign')), true);
 assert.equal(puedeMoverTym(lt, tarjeta('e')), false, 'Los padres tienen estado operativo derivado');
 assert.equal(puedeMoverTym(pm, tarjeta('empty')), false, 'Sin asignar no es editable');
 const matrix = currentMatrix();
 saveMatrix({ ...matrix, developer: [...matrix.developer, 'tym.developers.view_all'] });
-// Ver el trabajo de todo el equipo no es moverlo.
+// Con o sin ese permiso de lectura, mover lo ajeno ya está permitido: la que
+// manda es la regla de contenido de Revisión.
 assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('foreign'), status: 'review' }),
-  /cambiar este estado/);
+  /Alerta o Bloqueante/);
 saveMatrix({ ...matrix, developer: matrix.developer.filter(p => p !== 'tasks.update_status') });
 // Sin el permiso que el servidor exige para escribir, mover la propia etapa
 // tiene que fallar aquí y no con un 403 al guardar.

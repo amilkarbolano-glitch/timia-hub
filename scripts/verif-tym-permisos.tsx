@@ -55,22 +55,31 @@ const coord = users[0] as any;
 const qa = users[1] as any;
 const sinPuerta = users[2] as any;
 
-assert.ok(TYM_PERMISSIONS.includes('tym.access'));
-assert.ok(TYM_PERMISSIONS.includes('tym.work.participate'));
+// El catálogo T&M quedó en cuatro permisos; participate, dashboard.view y los
+// pares propio/ajeno de estructura y seguimiento ya no existen.
+assert.deepEqual([...TYM_PERMISSIONS].sort(),
+  ['tym.access', 'tym.assign', 'tym.items.delete_any', 'tym.work.view_all']);
 assert.equal(puedeAccederTym(sinPuerta, 'PERMISOS'), false, 'La puerta base es obligatoria');
-assert.equal(puedeTym(sinPuerta, 'PERMISOS', 'tym.dashboard.view'), false);
+assert.equal(puedeTym(sinPuerta, 'PERMISOS', 'tym.access'), false);
 assert.deepEqual(proyectosDashboardTym(sinPuerta), []);
 
 assert.equal(puedeAccederTym(coord, 'PERMISOS'), true);
 assert.equal(puedeAsignarTym(coord, 'PERMISOS'), true, 'Rol personalizado puede reasignar sin llamarse tech_lead');
 assert.equal(puedeTym(coord, 'PERMISOS', 'tym.history.full_blocked_context'), true);
-assert.equal(puedeOperarTym(coord, 'PERMISOS', 'qa', 'tym.items.edit_own', 'tym.items.edit_any'), false,
-  'Reasignar no concede edición estructural');
+// Editar dejó de ser un permiso: con acceso al módulo se edita lo propio y lo
+// ajeno. Lo único que sigue pidiendo permiso sobre elementos de otros es
+// borrarlos.
+assert.equal(puedeOperarTym(coord, 'PERMISOS', 'qa', 'tym.items.edit_own', 'tym.items.edit_any'), true);
+assert.equal(puedeOperarTym(coord, 'PERMISOS', 'qa', 'tym.items.delete_own', 'tym.items.delete_any'), false,
+  'Borrar lo ajeno sigue detrás de tym.items.delete_any');
+assert.equal(puedeOperarTym(coord, 'PERMISOS', 'coord', 'tym.items.delete_own', 'tym.items.delete_any'), true,
+  'Lo propio se borra sin permiso aparte');
 
 assert.equal(puedeOperarTym(qa, 'PERMISOS', 'qa', 'tym.items.edit_own', 'tym.items.edit_any'), true);
-assert.equal(puedeOperarTym(qa, 'PERMISOS', 'coord', 'tym.items.edit_own', 'tym.items.edit_any'), false);
-assert.deepEqual(integrantesAsignablesTym('PERMISOS').map(u => u.id), ['qa'],
-  'Ser responsable depende del permiso de participación, no del nombre del rol');
+assert.equal(puedeOperarTym(qa, 'PERMISOS', 'coord', 'tym.items.edit_own', 'tym.items.edit_any'), true,
+  'Editar lo ajeno dejó de pedir permiso');
+assert.deepEqual(integrantesAsignablesTym('PERMISOS').map(u => u.id), ['coord', 'qa'],
+  'Ser responsable solo pide acceso al módulo: tym.work.participate desapareció');
 
 const menu = menuDe('coordinador_tym', coord);
 const planeacion = menu.find(item => esGrupo(item) && item.label === 'Planeación');
@@ -86,9 +95,11 @@ assert.equal(migrada.developer.includes('tym.work.view_all'), true);
 assert.equal(migrada.developer.includes('tym.developers.view_all'), false);
 assert.equal(hasPermission('developer', 'tym.developers.view_all'), true, 'Alias antiguo sigue resolviendo');
 
-assert.equal(currentMatrix().developer.includes('tym.work.participate'), true, 'Developer conserva participación por defecto');
+// participate y projects.create desaparecieron del catálogo: lo que queda por
+// defecto es el acceso al módulo para todos y la reasignación para el líder.
+assert.equal(currentMatrix().developer.includes('tym.access'), true, 'Developer conserva acceso al módulo');
 assert.equal(currentMatrix().tech_lead.includes('tym.assign'), true, 'Líder conserva reasignación por defecto');
-assert.equal(currentMatrix().pm.includes('tym.projects.create'), true, 'PM conserva creación T&M');
+assert.equal(currentMatrix().developer.includes('tym.items.delete_any'), false, 'Developer no borra lo ajeno');
 
 dom.window.close();
 console.log('OK: permisos T&M granulares, puerta obligatoria, roles personalizados, propiedad y migración');

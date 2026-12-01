@@ -117,7 +117,9 @@ try {
   const legado = Object.fromEntries(Object.entries(DEFAULT_ROLE_PERMISSIONS).map(([role, perms]) =>
     [role, perms.filter(p => !p.startsWith('tym.'))]));
   w.localStorage.setItem('timia_role_permissions', JSON.stringify(legado));
-  assert.ok(currentMatrix().developer.includes('tym.dashboard.view'));
+  // Antes se comprobaba con tym.dashboard.view, que ya no existe: ver el
+  // dashboard dejó de ser un permiso.
+  assert.ok(currentMatrix().developer.includes('tym.access'));
   // El permiso se llama tym.work.view_all; tym.developers.view_all es el id
   // viejo, y la matriz guardada se migra al nuevo al leerla (verif:tym-permisos),
   // así que aquí se espera el nombre nuevo.
@@ -126,7 +128,7 @@ try {
   saveMatrix({ ...matrix, developer: matrix.developer.filter(p => !p.startsWith('tym.')) });
   assert.equal(proyectosDashboardTym(ana).length, 0);
   assert.equal(menuViews(ana).includes('dashboard-tym'), false);
-  assert.ok(JSON.parse(w.localStorage.getItem('timia_role_permissions')!)._catalog.includes('tym.dashboard.view'));
+  assert.ok(JSON.parse(w.localStorage.getItem('timia_role_permissions')!)._catalog.includes('tym.access'));
   saveMatrix(matrix);
   w.localStorage.setItem('timia_custom_roles', JSON.stringify([{
     // Con el id viejo a propósito: customRoles() lo traduce al vigente.
@@ -143,7 +145,7 @@ try {
   console.log('OK: resumen personal/multiproyecto, rol efectivo, matriz heredada/revocada y rutas/menu');
 
   await render(ana);
-  assert.equal(container.querySelector('select[aria-label="Integrante T&M"]'), null);
+  assert.equal(!!container.querySelector('select[aria-label="Integrante T&M"]'), false);
   const before = snapshot();
   await change('Proyecto T&M', 'A');
   assert.ok(container.textContent?.includes('Mi trabajo'));
@@ -159,7 +161,7 @@ try {
   await change('Integrante T&M', 'bob');
   assert.equal(container.querySelectorAll('article').length, 2);
   await change('Proyecto T&M', 'B');
-  assert.equal(container.querySelector('select[aria-label="Integrante T&M"]'), null);
+  assert.equal(!!container.querySelector('select[aria-label="Integrante T&M"]'), false);
   assert.equal(container.querySelectorAll('article').length, 1);
   await render(ana);
   await act(async () => { saveMatrix({ ...matrix, developer: [...matrix.developer, 'tym.developers.view_all'] }); });
@@ -169,7 +171,7 @@ try {
   await change('Integrante T&M', 'bob');
   assert.equal(container.querySelectorAll('article').length, 1);
   await act(async () => { saveMatrix(matrix); });
-  assert.equal(container.querySelector('select[aria-label="Integrante T&M"]'), null);
+  assert.equal(!!container.querySelector('select[aria-label="Integrante T&M"]'), false);
   assert.equal(container.querySelectorAll('article').length, 2, 'Revocar vuelve a propios proyectos sin filtro ajeno');
   await act(async () => { saveMatrix({ ...matrix, developer: [] }); });
   assert.ok(container.querySelector('[role="alert"]'));
@@ -196,10 +198,10 @@ try {
   assert.ok(container.querySelector('[role="alert"]'));
   await render(pm, true);
   assert.ok(container.textContent?.includes('Proyectos T&M'));
-  assert.ok(container.textContent?.includes('Ver Panorama General y trabajo de cualquier integrante'));
+  assert.ok(container.textContent?.includes('Ver el trabajo y los datos de cualquier integrante'));
   assert.equal(container.querySelectorAll('button[aria-pressed]').length, ALL_PERMISSIONS.length * 5);
   const permisoDeveloper = container.querySelector<HTMLButtonElement>(
-    'button[aria-label="Ver Panorama General y trabajo de cualquier integrante · Desarrollador"]',
+    'button[aria-label="Ver el trabajo y los datos de cualquier integrante · Desarrollador"]',
   )!;
   assert.equal(permisoDeveloper.getAttribute('aria-pressed'), 'false');
   await act(async () => { permisoDeveloper.click(); });

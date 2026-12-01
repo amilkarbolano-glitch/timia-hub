@@ -64,9 +64,13 @@ interface SetupProjectProps {
 
 export default function SetupProject({ onNext, templates, selectedTemplateId, onSelectTemplate }: SetupProjectProps) {
   const { user } = useAuth();
+  // tym.projects.create dejó de existir: crear un proyecto T&M lo rige el
+  // permiso general de crear proyectos más el acceso al módulo.
   const puedeCrearTym = !!user && hasPermission(user.role, 'projects.create')
-    && hasPermission(user.role, 'tym.access') && hasPermission(user.role, 'tym.projects.create');
-  const puedeConfigurarTym = !!user && hasPermission(user.role, 'tym.project.configure');
+    && hasPermission(user.role, 'tym.access');
+  // tym.project.configure dejó de existir: quien puede crear el proyecto T&M
+  // configura sus parámetros de seguimiento.
+  const puedeConfigurarTym = puedeCrearTym;
   const [banco, setBanco] = useState('bbva-co');
   const [name, setName]   = useState(() => localStorage.getItem('timia_setup_draft_name') ?? '');
   const [desc, setDesc]   = useState(() => localStorage.getItem('timia_setup_draft_desc') ?? '');

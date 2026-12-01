@@ -66,13 +66,13 @@ assert.deepEqual(historial.grupos[0].entregables[0].activities[0].contexto.map(e
   ['cerradaAnterior', 'otroResponsable', 'sinVigencia', 'otroEnRango']);
 assert.equal(historial.grupos[0].entregables[0].activities.length, 1, 'No amplía otras actividades');
 assert.ok(!ids(historial.entregables).includes('cerradaAnterior'), 'Contexto no contamina indicadores');
-// El contexto completo de lo bloqueado lo da un permiso, no el rol: quien no
-// lo tiene no ve nada de eso, y quien lo tiene sí. Se pregunta por el permiso
-// para que afinar los valores por defecto no rompa la prueba.
+// tym.history.full_blocked_context desapareció: el contexto completo de lo
+// bloqueado lo ve cualquiera que entre al módulo. Lo que sigue filtrando son
+// las fechas del bloqueante, no el permiso (se comprueba justo debajo).
 for (const user of [ana, pm]) {
   const normal = seleccionarHistoricoTym(estructura, equipo, 'ana', desde, hasta, user, 'CLOSE');
   const contexto = normal.grupos[0].entregables[0].activities[0].contexto;
-  assert.equal(contexto.length > 0, hasPermission(user.role, 'tym.history.full_blocked_context'), user.role);
+  assert.ok(contexto.length > 0, `contexto visible para ${user.role}`);
 }
 const sinDisparador = seleccionarHistoricoTym(estructura, equipo, 'ana', '2026-11-16', hasta, lt, 'CLOSE');
 assert.equal(sinDisparador.grupos[0].entregables[0].activities[0].contexto.length, 0, 'Bloqueante debe cumplir fechas');
@@ -156,7 +156,7 @@ async function editarHtml(label: string, html: string) {
 try {
   await act(async () => { root.render(<Detalle plan={plan} onGuardarPlan={() => {}} equipo={equipo} personaId="ana" personal usuario={ana} onPendiente={() => {}}/>); });
   await click('Desplegar actividad 1.1');
-  assert.equal(container.querySelector('[aria-label="Editar etapa 1.1.3"]'), null, 'Cierre heredado bloqueado');
+  assert.equal(!!container.querySelector('[aria-label="Editar etapa 1.1.3"]'), false, 'Cierre heredado bloqueado');
   assert.ok(container.textContent?.includes('Cierre anterior sin justificación registrada.'));
   await change(select('Estado de la etapa 1.1.1'), 'done');
   await click('Finalizar etapa');
@@ -172,11 +172,11 @@ try {
     assert.ok(container.querySelector('[role="dialog"] [role="alert"]')?.textContent?.includes('Tarjetas llenas'));
   } finally { w.Storage.prototype.setItem = originalSet; }
   await click('Reintentar guardado');
-  assert.equal(container.querySelector('[role="dialog"]'), null);
-  assert.equal(container.querySelector('[aria-label="Estado de la etapa 1.1.1"]'), null);
-  assert.equal(container.querySelector('[aria-label="Editar etapa 1.1.1"]'), null);
-  assert.equal(container.querySelector('[aria-label="Responsable de la etapa 1.1.1"]'), null);
-  assert.equal(container.querySelector('[aria-label="Eliminar etapa 1.1.1"]'), null);
+  assert.equal(!!container.querySelector('[role="dialog"]'), false);
+  assert.equal(!!container.querySelector('[aria-label="Estado de la etapa 1.1.1"]'), false);
+  assert.equal(!!container.querySelector('[aria-label="Editar etapa 1.1.1"]'), false);
+  assert.equal(!!container.querySelector('[aria-label="Responsable de la etapa 1.1.1"]'), false);
+  assert.equal(!!container.querySelector('[aria-label="Eliminar etapa 1.1.1"]'), false);
   assert.ok(container.textContent?.includes('Entrega verificada'));
   await click('Reporte Histórico');
   await change(container.querySelector<HTMLInputElement>('[aria-label="Fecha inicio del reporte"]')!, desde);
@@ -189,7 +189,7 @@ try {
   await click('Cerrar reporte');
   await change(container.querySelector<HTMLInputElement>('[aria-label="Fecha inicio del reporte"]')!, '2027-01-01');
   assert.ok(container.querySelector('#tym-panel-historico [role="alert"]'));
-  assert.equal(container.querySelector('#tym-panel-historico [aria-label^="Histórico de"]'), null);
+  assert.equal(!!container.querySelector('#tym-panel-historico [aria-label^="Histórico de"]'), false);
   await click('Tareas Activas');
   await click('Editar etapa 1.1.2');
   await change(select('Estado de la etapa en formulario'), 'done');
@@ -197,9 +197,9 @@ try {
   assert.ok(container.querySelector('[role="dialog"] [role="alert"]')?.textContent?.includes('justificación'));
   await editarHtml('Justificación de finalización', '<p>Bloqueo <em>resuelto</em></p>');
   await click('Guardar cambios');
-  assert.equal(container.querySelector('[role="dialog"]'), null);
+  assert.equal(!!container.querySelector('[role="dialog"]'), false);
   assert.equal(leerEstructura(plan).entregables[0].activities[0].etapas![1].fin, fechaLocal());
-  assert.equal(container.querySelector('[aria-label="Editar etapa 1.1.2"]'), null);
+  assert.equal(!!container.querySelector('[aria-label="Editar etapa 1.1.2"]'), false);
   await click('Agregar etapa');
   await change(select('Estado de la etapa en formulario'), 'done');
   await click('Crear elemento');

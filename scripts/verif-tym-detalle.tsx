@@ -40,7 +40,13 @@ const { persist } = await import('../src/lib/persist');
 // El espejo de permisos del servidor solo pesa cuando se guarda contra el API.
 const conApi = async (fn: () => Promise<void> | void) => {
   Object.defineProperty(persist, 'mode', { get: () => 'api', configurable: true });
-  try { await fn(); } finally { Object.defineProperty(persist, 'mode', { get: () => 'local', configurable: true }); }
+  try { await fn(); } catch (error) {
+  // Sin esto, una comprobación fallida muere en silencio. Y se imprime solo el
+  // mensaje y la pila: si la aserción llevaba un nodo del DOM dentro, imprimir
+  // el objeto recorre medio árbol y mata el proceso antes de decir nada.
+  console.error(error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error));
+  process.exit(1);
+} finally { Object.defineProperty(persist, 'mode', { get: () => 'local', configurable: true }); }
 };
 const { sincronizarTableroTym } = await import('../src/modules/tym/tablero');
 const DetalleTarjetaTym = (await import('../src/modules/tym/DetalleTarjetaTym')).default;
@@ -111,34 +117,39 @@ try {
   tarjeta = adminStore.getKanbanTasks().find(t => t.id === tarjeta.id)!;
   assert.equal(tarjeta.links.some(l => l.id === 'safe'), false);
   base.tarjeta = tarjeta;
+  // { usuario: bob } salió de esta lista: tym.documentation.own/any
+  // desaparecieron y documentar un elemento ajeno ya está permitido. Lo que
+  // sigue ocultando el formulario es el estado del elemento, no quién lo mira.
   for (const patch of [
-    { soloLectura: true }, { bloqueado: true }, { pendiente: true }, { usuario: bob },
+    { soloLectura: true }, { bloqueado: true }, { pendiente: true },
     { tarjeta: { ...tarjeta, status: 'done' as const } },
     { tarjeta: { ...tarjeta, tym: { ...tarjeta.tym!, visible: false } } },
     { etapa: { ...etapa, visible: false } },
   ]) {
     await render(patch);
-    assert.equal(container.querySelector('form'), null, JSON.stringify(patch));
-    assert.equal(container.querySelector('[aria-label^="Quitar enlace"]'), null);
+    assert.equal(!!container.querySelector('form'), false, JSON.stringify(patch));
+    assert.equal(!!container.querySelector('[aria-label^="Quitar enlace"]'), false);
     assert.ok(container.textContent?.includes('Comentario canónico'));
   }
+  await render({ usuario: bob });
+  assert.ok(container.querySelector('form'), 'Documentar lo ajeno ya no pide permiso');
   saveMatrix({ ...matriz, developer: [...matriz.developer, 'tym.developers.view_all'] });
   await render({ usuario: bob });
-  assert.equal(container.querySelector('form'), null, 'Consulta ampliada no autoriza a documentar trabajo ajeno');
+  assert.ok(container.querySelector('form'), 'Documentar lo ajeno está permitido con o sin consulta ampliada');
   // Comentar y enlazar también los exige el servidor, así que se comprueban
   // como si se estuviera guardando contra el API: si no, la vista ofrecería
   // formularios que mueren con un 403.
   saveMatrix({ ...matriz, developer: matriz.developer.filter(p => p !== 'tasks.comment') });
   await conApi(async () => {
     await render();
-    assert.equal(container.querySelector('[aria-label="Comentario T&M"]'), null);
+    assert.equal(!!container.querySelector('[aria-label="Comentario T&M"]'), false);
     assert.ok(container.querySelector('[aria-label="URL del enlace T&M"]'));
   });
   saveMatrix({ ...matriz, developer: matriz.developer.filter(p => p !== 'tasks.link') });
   await conApi(async () => {
     await render();
     assert.ok(container.querySelector('[aria-label="Comentario T&M"]'));
-    assert.equal(container.querySelector('[aria-label="URL del enlace T&M"]'), null);
+    assert.equal(!!container.querySelector('[aria-label="URL del enlace T&M"]'), false);
   });
   saveMatrix(matriz);
   await render();
@@ -152,7 +163,7 @@ try {
   try {
     await click('Agregar comentario');
     assert.ok(container.textContent?.includes('Cuota agotada'));
-    assert.equal(container.querySelector('form'), null, 'Bloquea documentación mientras hay guardado pendiente');
+    assert.equal(!!container.querySelector('form'), false, 'Bloquea documentación mientras hay guardado pendiente');
     assert.equal(pendientes.at(-1), true);
     fallo = false;
     await click('Reintentar guardado');

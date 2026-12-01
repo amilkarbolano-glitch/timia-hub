@@ -67,8 +67,13 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
     setSeleccion(actual => actual.habilitada === consultaAmpliada ? actual : { valor: '', habilitada: consultaAmpliada });
   }, [consultaAmpliada]);
   const valorSeleccion = seleccion.habilitada === consultaAmpliada ? seleccion.valor : '';
+  // Quien puede ver a todo el equipo arranca en Panorama General, aunque él
+  // mismo sea integrante del proyecto. Antes se distinguía por el permiso de
+  // participación; al desaparecer ese permiso, un PM o un líder quedaban
+  // mirando "Mi trabajo" vacío al entrar. "Mi trabajo" ahora es un valor
+  // propio ('__mio') en vez de la ausencia de selección.
   const personaId = !consultaAmpliada ? user!.id
-    : personal && valorSeleccion === '' ? user!.id
+    : valorSeleccion === '__mio' ? user!.id
     : equipo.some(u => u.id === valorSeleccion) ? valorSeleccion : null;
   const [bloqueado, setBloqueado] = useState(false);
 
@@ -93,15 +98,15 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
 
         {consultaAmpliada ? <label style={{ display: 'block', marginBottom: 20, fontSize: 13, color: '#334155' }}>
           Visualizar trabajo de
-          <select aria-label="Visualizar trabajo de" value={personal && personaId === user!.id ? '' : personaId ?? (personal ? '__todos' : '')} disabled={bloqueado}
+          <select aria-label="Visualizar trabajo de" value={personaId === null ? '' : personal && personaId === user!.id ? '__mio' : personaId} disabled={bloqueado}
             onChange={ev => {
-              if (!bloqueado && (!ev.target.value || ev.target.value === '__todos' || equipo.some(u => u.id === ev.target.value))) {
+              if (!bloqueado && (!ev.target.value || ev.target.value === '__mio' || equipo.some(u => u.id === ev.target.value))) {
                 setSeleccion({ valor: ev.target.value, habilitada: consultaAmpliada });
               }
             }}
             style={{ display: 'block', width: '100%', maxWidth: 400, minHeight: 44, marginTop: 6, padding: 10, border: '1px solid #cbd5e1', borderRadius: 8 }}>
-            {personal && <option value="">Mi trabajo</option>}
-            <option value={personal ? '__todos' : ''}>Panorama General</option>
+            <option value="">Panorama General</option>
+            {personal && <option value="__mio">Mi trabajo</option>}
             {equipo.filter(u => !personal || u.id !== user!.id).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </label> : <p style={{ fontSize: 14, fontWeight: 600 }}>Mi trabajo · {user?.name}</p>}

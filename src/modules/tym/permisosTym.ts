@@ -35,24 +35,18 @@ export const PARES_PERMISOS_TYM: ReadonlyArray<readonly [PermisoPropioTym, Permi
   ['tym.documentation.own', 'tym.documentation.any'],
 ];
 
+/**
+ * Los únicos permisos T&M que siguen existiendo, acordado con Omar por correo
+ * el 1 de diciembre de 2026. Cualquier otro id 'tym.*' que llegue aquí dejó de
+ * ser un permiso: lo puede hacer cualquiera que tenga acceso al módulo.
+ */
+export const PERMISOS_TYM_VIGENTES: ReadonlySet<string> = new Set([
+  'tym.access', 'tym.assign', 'tym.work.view_all', 'tym.items.delete_any',
+]);
+
 export const REQUISITOS_API_TYM: Readonly<Record<string, string[]>> = {
-  'tym.items.create_own': ['plan.edit_progress', 'tasks.manage'],
-  'tym.items.create_any': ['plan.edit_progress', 'tasks.manage'],
-  'tym.items.edit_own': ['plan.edit_progress', 'tasks.manage'],
-  'tym.items.edit_any': ['plan.edit_progress', 'tasks.manage'],
-  'tym.items.delete_own': ['plan.edit_progress', 'tasks.manage'],
   'tym.items.delete_any': ['plan.edit_progress', 'tasks.manage'],
-  'tym.progress.update_own': ['plan.edit_progress'],
-  'tym.progress.update_any': ['plan.edit_progress'],
-  'tym.status.update_own': ['plan.edit_progress', 'tasks.update_status'],
-  'tym.status.update_any': ['plan.edit_progress', 'tasks.update_status'],
-  'tym.incidents.manage_own': ['plan.edit_progress', 'tasks.update_status'],
-  'tym.incidents.manage_any': ['plan.edit_progress', 'tasks.update_status'],
-  'tym.complete_own': ['plan.edit_progress', 'tasks.update_status'],
-  'tym.complete_any': ['plan.edit_progress', 'tasks.update_status'],
   'tym.assign': ['tasks.assign'],
-  'tym.documentation.own': ['tasks.comment', 'tasks.link'],
-  'tym.documentation.any': ['tasks.comment', 'tasks.link'],
 };
 
 function proyectoTym(projectId: string) {
@@ -68,12 +62,17 @@ export function puedeTym(
   projectId: string,
   permiso: string,
 ): boolean {
-  return puedeAccederTym(usuario, projectId) && canInProject(usuario, permiso, projectId);
+  if (!puedeAccederTym(usuario, projectId)) return false;
+  // Ver el Kanban, el histórico, el dashboard, generar el reporte o configurar
+  // el seguimiento dejaron de ser permisos: basta con estar dentro del módulo.
+  if (permiso.startsWith('tym.') && !PERMISOS_TYM_VIGENTES.has(permiso)) return true;
+  return canInProject(usuario, permiso, projectId);
 }
 
 export function puedeVerTrabajoTym(usuario: UsuarioPermisosTym | null | undefined, projectId: string): boolean {
-  return puedeTym(usuario, projectId, 'tym.work.view_own')
-    || puedeTym(usuario, projectId, 'tym.work.view_all');
+  // Quien entra al módulo ve su propio trabajo; tym.work.view_all es lo que
+  // además le deja ver el de los demás (consultaAmpliadaPorPermisoTym).
+  return puedeAccederTym(usuario, projectId);
 }
 
 export function consultaAmpliadaPorPermisoTym(
@@ -87,12 +86,16 @@ export function puedeOperarTym(
   usuario: UsuarioPermisosTym | null | undefined,
   projectId: string,
   responsableId: string | undefined,
-  permisoPropio: PermisoPropioTym,
+  _permisoPropio: PermisoPropioTym,
   permisoCualquiera: PermisoCualquieraTym,
 ): boolean {
   if (!usuario || !puedeAccederTym(usuario, projectId)) return false;
-  if (canInProject(usuario, permisoCualquiera, projectId)) return true;
-  return responsableId === usuario.id && canInProject(usuario, permisoPropio, projectId);
+  // Crear, editar, avanzar, cambiar estado, gestionar incidencias, finalizar y
+  // documentar ya no se controlan: quien entra al módulo puede hacerlo, propio
+  // o ajeno. Lo único que sobrevive es borrar lo de otra persona.
+  if (permisoCualquiera !== 'tym.items.delete_any') return true;
+  if (responsableId === usuario.id) return true;
+  return canInProject(usuario, 'tym.items.delete_any', projectId);
 }
 
 export function puedeCrearParaTym(
@@ -125,8 +128,7 @@ export function integrantesAsignablesTym(projectId: string): AdminUser[] {
   return adminStore.getUsers().filter(usuario =>
     usuario.active
     && usuario.projectIds.includes(projectId)
-    && puedeAccederTym(usuario, projectId)
-    && puedeTym(usuario, projectId, 'tym.work.participate'));
+    && puedeAccederTym(usuario, projectId));
 }
 
 export function proyectosAccesiblesTym(usuario: UsuarioPermisosTym | null | undefined) {

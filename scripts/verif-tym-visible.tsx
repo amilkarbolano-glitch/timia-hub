@@ -172,16 +172,16 @@ try {
   await click('Cerrar');
   await click('Reporte Histórico');
   await click('Ver detalle de la etapa Pendiente');
-  assert.equal(container.querySelector('form'), null, 'Histórico abre el mismo detalle en solo lectura');
+  assert.equal(!!container.querySelector('form'), false, 'Histórico abre el mismo detalle en solo lectura');
   await click('Cerrar');
   await click('Tareas Activas');
-  assert.equal(container.querySelector('[aria-label="Eliminar actividad 1.1"]'), null, 'No muestra eliminar si hay etapas pendientes');
-  assert.equal(container.querySelector('[aria-label="Finalizar de la actividad 1.1"]'), null, 'No muestra finalizar si hay etapas pendientes');
-  assert.equal(container.querySelector('select[aria-label^="Responsable "]'), null, 'Developer no reasigna desde la jerarquía');
+  assert.equal(!!container.querySelector('[aria-label="Eliminar actividad 1.1"]'), false, 'No muestra eliminar si hay etapas pendientes');
+  assert.equal(!!container.querySelector('[aria-label="Finalizar de la actividad 1.1"]'), false, 'No muestra finalizar si hay etapas pendientes');
+  assert.equal(!!container.querySelector('select[aria-label^="Responsable "]'), false, 'Developer no reasigna desde la jerarquía');
   await click('Actualizar avance de Actividad');
   assert.equal(container.querySelector('[aria-label="Estado actual de la actividad"]')?.textContent, 'En Progreso');
-  assert.equal(container.querySelector('#tym-estado'), null, 'Actualizar avance no cambia el estado derivado');
-  assert.equal(container.querySelector('#tym-resp2'), null, 'Developer no selecciona responsable al actualizar avance');
+  assert.equal(!!container.querySelector('#tym-estado'), false, 'Actualizar avance no cambia el estado derivado');
+  assert.equal(!!container.querySelector('#tym-resp2'), false, 'Developer no selecciona responsable al actualizar avance');
   assert.equal(container.querySelector('[aria-label="Responsable actual de la actividad"]')?.textContent, 'ana');
   await click('Cancelar');
   await click('Eliminar etapa 1.1.1');
@@ -203,9 +203,12 @@ try {
   await click('Agregar etapa');
   assert.equal(select('Estado de la etapa en formulario').value, 'backlog');
   assert.equal(container.querySelector<HTMLInputElement>('[aria-label="Peso de la nueva etapa"]')!.value, '40');
-  assert.equal(container.querySelector('[aria-label="Responsable del nuevo elemento"]'), null, 'Developer se autoasigna');
-  assert.ok(container.querySelector('[role="dialog"]')?.textContent?.includes('Responsable:'));
-  assert.ok(container.querySelector('[role="dialog"]')?.textContent?.includes('ana'));
+  // tym.items.create_own/any desaparecieron: un developer ya puede crear a
+  // nombre de otra persona, así que el selector de responsable sí aparece.
+  assert.ok(container.querySelector('[aria-label="Responsable del nuevo elemento"]'), 'Developer puede crear para otros');
+  // Antes el responsable salía fijo ("Responsable: ana") porque no se podía
+  // elegir; ahora se elige, y el propio usuario viene preseleccionado.
+  assert.equal(select('Responsable del nuevo elemento').value, 'ana');
   assert.ok(!container.textContent?.includes('Selecciona un estado'));
   await click('Cancelar');
   await click('Finalizar de la actividad 1.1');
@@ -214,8 +217,8 @@ try {
   assert.ok(container.querySelector('[role="dialog"]')?.textContent?.includes('¿Quieres eliminar Actividad?'));
   await click('Eliminar actividad');
   assert.equal(tree()[0].activities[0].visible, false);
-  assert.equal(container.querySelector('[aria-label="Actualizar avance de Actividad"]'), null);
-  assert.equal(container.querySelector('[aria-label="Eliminar entregable 1"]'), null, 'Actividad vacía pendiente impide eliminar entregable');
+  assert.equal(!!container.querySelector('[aria-label="Actualizar avance de Actividad"]'), false);
+  assert.equal(!!container.querySelector('[aria-label="Eliminar entregable 1"]'), false, 'Actividad vacía pendiente impide eliminar entregable');
   await click('Eliminar actividad 1.1');
   await click('Eliminar actividad');
   await click('Eliminar entregable 1');
@@ -223,6 +226,12 @@ try {
   assert.equal(tree()[0].visible, false);
   assert.ok(!container.textContent?.includes('Pendiente de acceso'));
   console.log('OK: borrado lógico, confirmación, inmutabilidad, cierre jerárquico, pesos, reportes, tarjetas y Backlog');
+} catch (error) {
+  // Sin esto, una comprobación fallida muere en silencio. Y se imprime solo el
+  // mensaje y la pila: si la aserción llevaba un nodo del DOM dentro, imprimir
+  // el objeto recorre medio árbol y mata el proceso antes de decir nada.
+  console.error(error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error));
+  process.exit(1);
 } finally {
   await act(async () => { root.unmount(); });
   dom.window.close();

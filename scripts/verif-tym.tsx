@@ -271,7 +271,9 @@ try {
     invalida[0].activities[0].etapas![0].estadoDesde = '2026-02-30T00:00:00.000Z';
     assert.throws(() => guardarEstructura('CLOCK', invalida), /fechas/);
   } finally { w.localStorage.setItem('timia_plan_configs', configuracionesAntes); }
-  assert.deepEqual(developersDelProyecto('DEMO').map(u => u.id), ['ana', 'bob']);
+  // tym.work.participate desapareció: ahora es responsable asignable cualquiera
+  // del proyecto que tenga acceso al módulo, no solo quien tenía ese permiso.
+  assert.deepEqual(developersDelProyecto('DEMO').map(u => u.id), ['ana', 'bob', 'pm', 'lt', 'elevado']);
   const ambiguous = estructuraConResponsables(inicial.entregables, original, [ana, dev('duplicada', 'Ana'), bob]);
   assert.equal(ambiguous[0].activities[0].responsableId, undefined, 'Nombre duplicado no inventa responsable');
   await render();
@@ -280,7 +282,11 @@ try {
   assert.equal(container.textContent?.includes('Almacenamiento local.'), false);
   assert.ok(seguimiento().querySelector('[aria-label="Seguimiento: Bloqueantes"]')?.textContent?.includes('Etapa Bob'));
   assert.equal(select('Visualizar trabajo de').value, '');
-  assert.deepEqual(Array.from(select('Visualizar trabajo de').options).map(o => o.textContent), ['Panorama General', 'Ana', 'Bob']);
+  // Al desaparecer tym.work.participate, el propio PM es integrante del
+  // proyecto: aparece como "Mi trabajo" y el resto del equipo detrás. Y la
+  // vista arranca en Panorama General, no en lo suyo.
+  assert.deepEqual(Array.from(select('Visualizar trabajo de').options).map(o => o.textContent),
+    ['Panorama General', 'Mi trabajo', 'Ana', 'Bob', 'LT', 'Elevado']);
   const before = snapshot();
   assert.equal(container.querySelectorAll('#tym-panel-activas input').length, 0, 'Panorama sin edición de nombres/pesos');
   assert.equal(section('Entregable 1').style.borderLeftColor, 'rgb(220, 38, 38)', 'Bloqueante domina a alerta en panorama');
@@ -354,14 +360,14 @@ try {
   console.log('OK: equipo por rol efectivo, panorama, regularización, filtros y contenedores mixtos');
 
   await render(ana);
-  assert.equal(container.querySelector('select[aria-label="Visualizar trabajo de"]'), null);
+  assert.equal(!!container.querySelector('select[aria-label="Visualizar trabajo de"]'), false);
   assert.equal(boton('Editar entregable 1'), null);
   await click('Notas del entregable 1');
-  assert.equal(container.querySelector('textarea[aria-label="Notas del entregable"]'), null, 'Notas de contexto solo lectura');
-  assert.equal(container.querySelector('[role="dialog"] button[type="submit"]'), null);
+  assert.equal(!!container.querySelector('textarea[aria-label="Notas del entregable"]'), false, 'Notas de contexto solo lectura');
+  assert.equal(!!container.querySelector('[role="dialog"] button[type="submit"]'), false);
   await click('Cerrar');
   assert.ok(section('Actividad 1.1').textContent?.includes('Trabajo Ana renombrado'));
-  assert.equal(container.querySelector('select[aria-label="Responsable de la actividad 1.1"]'), null, 'Developer no ve selector de responsable');
+  assert.equal(!!container.querySelector('select[aria-label="Responsable de la actividad 1.1"]'), false, 'Developer no ve selector de responsable');
   assert.ok(section('Actividad 1.1').textContent?.includes('Responsable: Ana'));
   assert.equal(section('Actividad 1.2').querySelector('[aria-label^="Actualizar avance"]'), null, 'Etapa propia no permite avance de actividad ajena');
   await click('Desplegar actividad 1.2');
@@ -430,7 +436,7 @@ try {
   assert.equal(tracking().tareas.find(t => t.id === actNueva.id)?.responsable, 'Ana');
   await click('Agregar etapa', section('Actividad 4.1'), false);
   assert.ok(input('Fecha de inicio de la etapa').value);
-  assert.equal(container.querySelector('textarea[aria-label="Justificación de Revisión"]'), null, 'Incidencia solo en Revisión');
+  assert.equal(!!container.querySelector('textarea[aria-label="Justificación de Revisión"]'), false, 'Incidencia solo en Revisión');
   const antesRevision = snapshot();
   await change(select('Estado de la etapa en formulario'), 'review');
   assert.equal(select('Tipo de incidencia').value, '', 'No se inventa el tipo de incidencia');
@@ -508,7 +514,7 @@ try {
     assert.ok(adminStore.getKanbanTasks().some(t => t.tym?.nodoId === etapaExtra.id));
   } finally { protoBorrado.setItem = guardarAntesBorrado; }
   await click('Reintentar guardado', container.querySelector('[role="dialog"]')!);
-  assert.equal(container.querySelector('[role="dialog"]'), null);
+  assert.equal(!!container.querySelector('[role="dialog"]'), false);
   assert.equal(stored().entregables.at(-1)!.activities[0].etapas!.length, 2);
   assert.equal(stored().entregables.at(-1)!.activities[0].etapas![1].visible, false);
   assert.equal(adminStore.getKanbanTasks().find(t => t.tym?.nodoId === etapaExtra.id)?.tym?.visible, false);
@@ -555,7 +561,7 @@ try {
   await change(select('Responsable de la actividad 1.1'), 'ana');
   assert.equal(stored().entregables[0].activities[1].responsableId, 'ana');
   assert.equal(tracking().tareas.find(t => t.id === 'b1')?.responsable, 'Ana');
-  assert.equal(container.querySelector('section[aria-label="Actividad 1.1"]'), null);
+  assert.equal(!!container.querySelector('section[aria-label="Actividad 1.1"]'), false);
   await waitWrites();
   assert.ok(requests.every(r => r.url.endsWith('timia_tym_planes') || r.url.endsWith('timia_kanban_tasks')));
   requests.length = 0;
@@ -630,7 +636,7 @@ try {
     assert.equal(snapshot(), backup);
   } finally { storagePrototype.setItem = originalSet; }
   await click('Reintentar guardado');
-  assert.equal(container.querySelector('[role="alert"]'), null);
+  assert.equal(!!container.querySelector('[role="alert"]'), false);
   assert.equal(stored().entregables[0].activities[0].label, 'Edición pendiente');
   assert.equal(tracking().tareas.find(t => t.id === 'a1')?.nombre, 'Edición pendiente');
 
@@ -694,7 +700,7 @@ try {
     w.localStorage.setItem('timia_plan_configs', corrupto);
     await render(pm);
     assert.ok(container.querySelector('[role="alert"]'));
-    assert.equal(container.querySelector('input'), null);
+    assert.equal(!!container.querySelector('input'), false);
     assert.equal(snapshot(), corrupto);
     await report();
     assert.equal(snapshot(), corrupto);
@@ -718,7 +724,7 @@ try {
   await render(pm, 'INEXISTENTE');
   assert.ok(container.querySelector('[role="alert"]'));
   await render({ ...pm, role: 'developer' });
-  assert.equal(container.querySelector('select[aria-label="Visualizar trabajo de"]'), null);
+  assert.equal(!!container.querySelector('select[aria-label="Visualizar trabajo de"]'), false);
   assert.equal(container.querySelectorAll('section[aria-label^="Entregable "]').length, 0);
   await act(async () => { root.render(null); });
   sesion = bob;
@@ -729,7 +735,9 @@ try {
   sesion = pm;
   await act(async () => { root.render(<AuthProvider><CrearTareas projectId="DEMO" onListo={() => {}}/></AuthProvider>); });
   const opcionesIniciales = Array.from(container.querySelectorAll<HTMLOptionElement>('#tym-resp option')).map(o => o.value);
-  assert.deepEqual(opcionesIniciales, ['', 'Ana', 'Bob']);
+  // Responsables asignables: cualquiera del proyecto con acceso al módulo,
+  // ya no solo quien tenía tym.work.participate.
+  assert.deepEqual(opcionesIniciales, ['', 'Ana', 'Bob', 'PM', 'LT', 'Elevado']);
   await render(lt);
   assert.equal(select('Visualizar trabajo de').value, '');
   const ultima = stored().entregables[0].activities[0];
@@ -743,7 +751,7 @@ try {
   assert.equal(stored().entregables[0].activities[0].etapas![1].responsableId, ultima.etapas![1].responsableId, 'Reasignacion no propaga a hermanos');
   assert.equal(tracking().tareas.find(t => t.id === 'a1')?.responsable, 'Bob');
   assert.equal(container.querySelectorAll('#tym-panel-activas input').length, 0, 'LT en panorama no edita nombres o pesos');
-  assert.equal(container.querySelector('[aria-label^="Actualizar avance"]'), null);
+  assert.equal(!!container.querySelector('[aria-label^="Actualizar avance"]'), false);
   await report();
   await click('Tareas Activas');
   await waitWrites();
@@ -754,14 +762,22 @@ try {
   await act(async () => { saveMatrix(conConsulta); });
   assert.ok(select('Visualizar trabajo de'));
   await change(select('Visualizar trabajo de'), 'bob');
-  assert.equal(container.querySelectorAll('#tym-panel-activas input').length, 0, 'Developer no edita trabajo ajeno aunque pueda consultarlo');
-  assert.equal(container.querySelector('select[aria-label^="Responsable"]'), null);
-  assert.equal(Array.from(container.querySelectorAll('button')).some(b => b.textContent?.includes('Agregar')), false);
-  await change(select('Visualizar trabajo de'), '__todos');
-  assert.equal(container.querySelectorAll('#tym-panel-activas input, select[aria-label^="Responsable"]').length, 0);
+  // Los pares propio/ajeno de estructura desaparecieron: un developer que puede
+  // consultar el trabajo de otra persona también puede editarlo. Lo que sigue
+  // siendo de solo consulta es Panorama General, por ser una vista agregada y
+  // no el trabajo de alguien en concreto.
+  const acciones = () => [...container.querySelectorAll('#tym-panel-activas button')]
+    .map(b => b.textContent?.trim() ?? '');
+  assert.ok(acciones().some(t => t.includes('Editar')), 'Editar trabajo ajeno ya está permitido');
+  assert.ok(acciones().some(t => t.includes('Actualizar avance')), 'Y avanzarlo');
+  assert.ok(acciones().some(t => t.includes('Agregar actividad')), 'Y crear dentro de lo ajeno');
+  await change(select('Visualizar trabajo de'), '');
+  assert.equal(container.querySelectorAll('#tym-panel-activas input, select[aria-label^="Responsable"]').length, 0,
+    'Panorama General sigue siendo de consulta');
   await report();
   await click('Tareas Activas');
-  await change(select('Visualizar trabajo de'), '');
+  // '' es Panorama General desde que "Mi trabajo" tiene su propio valor.
+  await change(select('Visualizar trabajo de'), '__mio');
   assert.ok(boton('Editar entregable 1'), 'Regresa a Mi trabajo editable');
   await change(select('Visualizar trabajo de'), 'bob');
   await act(async () => { saveMatrix(matrix); });
@@ -772,7 +788,7 @@ try {
   await waitWrites();
   const matrixWrite = requests.filter(r => r.url.endsWith('timia_role_permissions') && r.method === 'PUT').at(-1)!;
   assert.ok(JSON.parse(String(matrixWrite.body)).value.developer.includes('tym.work.view_all'));
-  assert.ok(JSON.parse(String(matrixWrite.body)).value._catalog.includes('tym.dashboard.view'));
+  assert.ok(JSON.parse(String(matrixWrite.body)).value._catalog.includes('tym.access'));
 
   await render(pm);
   await change(select('Visualizar trabajo de'), 'bob');
