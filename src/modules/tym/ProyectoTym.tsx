@@ -131,7 +131,6 @@ export default function ProyectoTym({ projectId }: { projectId: string }) {
                   <tr style={{ background: '#f8fafc' }}>
                     <th scope="col" style={th}>Tarea</th>
                     <th scope="col" style={{ ...th, width: 160 }}>Responsable</th>
-                    <th scope="col" style={{ ...th, width: 150 }}>Resp. banco</th>
                     <th scope="col" style={{ ...th, width: 125 }}>Estado</th>
                     <th scope="col" style={{ ...th, width: 180 }}>Avance</th>
                   </tr>
@@ -140,7 +139,7 @@ export default function ProyectoTym({ projectId }: { projectId: string }) {
                   {porBloque.map(([bloque, tareas]) => (
                     <React.Fragment key={bloque}>
                       <tr>
-                        <th colSpan={5} scope="colgroup" style={{ ...th, background: '#f1f5f9' }}>{bloque}</th>
+                        <th colSpan={4} scope="colgroup" style={{ ...th, background: '#f1f5f9' }}>{bloque}</th>
                       </tr>
                       {tareas.map(t => {
                         const e = estadoDe(t.estado);
@@ -148,7 +147,6 @@ export default function ProyectoTym({ projectId }: { projectId: string }) {
                           <tr key={t.id} onClick={() => setAbierta(t.id)} style={{ borderTop: '1px solid #f1f5f9', cursor: 'pointer' }}>
                             <td style={{ padding: '12px 20px' }}>{t.nombre}</td>
                             <td style={{ padding: '12px 14px', color: '#334155' }}>{t.responsable ?? 'Sin asignar'}</td>
-                            <td style={{ padding: '12px 14px', color: t.responsableBanco ? '#334155' : '#94a3b8' }}>{t.responsableBanco ?? '—'}</td>
                             <td style={{ padding: '12px 14px' }}>
                               <span style={{ background: e.fondo, color: e.texto, border: `1px solid ${e.borde}`, borderRadius: 999, padding: '3px 10px', fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap' }}>
                                 {e.label}

@@ -5,7 +5,6 @@ import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { adminStore } from '../../lib/adminStore';
 import { ESTADOS, type EstadoTarea, type PlanTym, type TareaTym } from './tipos';
-import TextoRico, { VistaTextoRico } from './TextoRico';
 
 const ATAJOS = [0, 25, 50, 75, 100];
 
@@ -20,7 +19,7 @@ interface Props {
   puedeVerTodoElHistorial: boolean;
   /** El nombre de quien mira, para filtrar el historial cuando no puede verlo todo. */
   yo: string;
-  onGuardar: (cambios: { pct: number; estado: EstadoTarea; responsable?: string; responsableBanco?: string; descripcion?: string }, nota: string) => void;
+  onGuardar: (cambios: { pct: number; estado: EstadoTarea; responsable?: string }, nota: string) => void;
   onCerrar: () => void;
 }
 
@@ -28,8 +27,6 @@ export default function PanelAvance({ plan, tarea, puedeAvanzar, puedeReasignar,
   const [pct, setPct] = useState(tarea.pct);
   const [estado, setEstado] = useState<EstadoTarea>(tarea.estado);
   const [responsable, setResponsable] = useState(tarea.responsable ?? '');
-  const [responsableBanco, setResponsableBanco] = useState(tarea.responsableBanco ?? '');
-  const [descripcion, setDescripcion] = useState(tarea.descripcion ?? '');
   const [nota, setNota] = useState('');
 
   const equipo = useMemo(
@@ -111,33 +108,14 @@ export default function PanelAvance({ plan, tarea, puedeAvanzar, puedeReasignar,
                     {responsable && !equipo.some(u => u.name === responsable) && <option value={responsable}>{responsable}</option>}
                   </select>
                 </div>
-                <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-                  <label htmlFor="tym-resp-banco" style={etiqueta}>
-                    Responsable banco <span style={{ fontWeight: 400, color: '#64748b' }}>· opcional</span>
-                  </label>
-                  <input id="tym-resp-banco" value={responsableBanco} disabled={!puedeReasignar}
-                    onChange={e => setResponsableBanco(e.target.value)} placeholder="Quién responde en BBVA"
-                    title={puedeReasignar ? undefined : 'Reasignar requiere permiso'} style={campo}/>
-                </div>
-              </div>
-
-              <div style={{ marginBottom: 18 }}>
-                <label style={etiqueta}>
-                  Descripción <span style={{ fontWeight: 400, color: '#64748b' }}>· admite formato</span>
-                </label>
-                {puedeAvanzar
-                  ? <TextoRico valor={descripcion} onCambio={setDescripcion} filas={4}
-                      placeholder="Qué incluye este entregable, criterios de aceptación…"/>
-                  : <div style={{ padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 9, background: '#f8fafc' }}>
-                      <VistaTextoRico texto={descripcion} vacio="Sin descripción."/>
-                    </div>}
               </div>
 
               <div style={{ marginBottom: 20 }}>
                 <label htmlFor="tym-nota" style={etiqueta}>
-                  Comentario <span style={{ fontWeight: 400, color: '#64748b' }}>· queda en el historial, admite formato</span>
+                  Comentario <span style={{ fontWeight: 400, color: '#64748b' }}>· queda en el historial</span>
                 </label>
-                <TextoRico id="tym-nota" valor={nota} onCambio={setNota} filas={2} disabled={!puedeAvanzar}/>
+                <textarea id="tym-nota" rows={2} value={nota} disabled={!puedeAvanzar} onChange={e => setNota(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: 9, fontSize: 13.5, color: '#0f172a', resize: 'vertical', fontFamily: 'inherit' }}/>
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 11, justifyContent: 'flex-end' }}>
@@ -145,9 +123,7 @@ export default function PanelAvance({ plan, tarea, puedeAvanzar, puedeReasignar,
                   Cancelar
                 </button>
                 {(puedeAvanzar || puedeReasignar) && (
-                  <button onClick={() => onGuardar({ pct, estado, responsable: responsable || undefined,
-                    responsableBanco: responsableBanco.trim() || undefined,
-                    descripcion: descripcion.trim() || undefined }, nota)} style={{
+                  <button onClick={() => onGuardar({ pct, estado, responsable: responsable || undefined }, nota)} style={{
                     minHeight: 44, padding: '0 22px', borderRadius: 9, border: 0, background: '#dc2626', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer',
                   }}>
                     Guardar avance
@@ -175,8 +151,9 @@ export default function PanelAvance({ plan, tarea, puedeAvanzar, puedeReasignar,
                   <p style={{ margin: 0, fontSize: 13 }}>
                     <strong>{h.de}% → {h.a}%</strong> <span style={{ color: '#64748b' }}>· {h.quien}</span>
                   </p>
-                  <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748b' }}>{fecha(h.fecha)}</p>
-                  {h.nota && <VistaTextoRico texto={h.nota} style={{ fontSize: 12.5, marginTop: 3 }}/>}
+                  <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748b' }}>
+                    {fecha(h.fecha)}{h.nota ? ` · ${h.nota}` : ''}
+                  </p>
                 </li>
               ))}
             </ol>

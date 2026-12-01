@@ -62,7 +62,7 @@ export function nuevaTarea(nombre: string, bloque: string, responsable?: string)
  */
 export function conAvance(
   plan: PlanTym, tareaId: string,
-  cambios: Partial<Pick<TareaTym, 'pct' | 'estado' | 'responsable' | 'responsableBanco' | 'descripcion' | 'nombre' | 'bloque'>>,
+  cambios: Partial<Pick<TareaTym, 'pct' | 'estado' | 'responsable' | 'nombre' | 'bloque'>>,
   quien: string, nota?: string,
 ): PlanTym {
   const antes = plan.tareas.find(t => t.id === tareaId);
