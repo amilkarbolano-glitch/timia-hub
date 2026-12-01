@@ -39,6 +39,21 @@ jobs:
         run: |
           npm run build:client
           cp dist/index.html dist/404.html   # SPA: GitHub Pages sirve 404.html para rutas profundas
+          # Pages solo usa el 404.html de la raíz, así que las rutas profundas de
+          # los sitios en subcarpeta caen aquí y cargarían el bundle equivocado.
+          # Se reenvían a su propia carpeta con la ruta en ?ruta=, que main.tsx
+          # devuelve a la barra antes de montar.
+          python3 - <<'PY'
+          import re
+          p = 'dist/404.html'
+          html = open(p, encoding='utf-8').read()
+          script = (
+            '<script>(function(){var p=location.pathname,s="/timia-hub/integracion/";'
+            'if(p.indexOf(s)===0&&p!==s){location.replace(s+"?ruta="+encodeURIComponent(p)'
+            '+(location.search?"&"+location.search.slice(1):"")+location.hash);}})();</script>'
+          )
+          open(p, 'w', encoding='utf-8').write(html.replace('<head>', '<head>' + script, 1))
+          PY
           echo "window.TIMIA_BUILD = { branch: '${GITHUB_REF_NAME}', sha: '${GITHUB_SHA::7}', at: '$(date -u +%Y-%m-%dT%H:%MZ)' };" >> dist/config.js
         env:
           GITHUB_PAGES: 'true'
