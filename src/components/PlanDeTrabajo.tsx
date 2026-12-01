@@ -880,11 +880,12 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
     todayWeekIdx === undefined ? block.pctExp
       : esperadoFase(fase, Math.max(semanasFase, todayWeekIdx + 1), todayWeekIdx + 1, diaHabil);
 
+  // El esperado siempre por casillas, sea cual sea la ponderación elegida.
+  // «Cuánto debería llevar a esta altura del calendario» es una pregunta de
+  // tiempo transcurrido, no de cómo se reparte el peso entre actividades.
   const basePctExp = block.activities.length === 0 || todayWeekIdx === undefined
     ? block.pctExp
-    : pesoModo === 'actividad-semana'
-      ? esperadoPorCasillas(faseAvance)
-      : parseFloat((block.activities.reduce((s, a) => s + computeActExpPct(a.startWeek, a.endWeek, todayWeekIdx), 0) / block.activities.length).toFixed(1));
+    : esperadoPorCasillas(faseAvance);
   const extsFase = block.activities.map((a, i) => extensionFor(changes, planKey, block.id, i, a.endWeek, issues, holidays));
   const sectionHasExt = extsFase.some(e => e.days > 0);
   // Cuánto se corre el fin de la fase: el de la tarea que más tarde acaba ahora
@@ -1824,10 +1825,8 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
     // la fase replanificada, así que la tarjeta y la presentación daban un
     // esperado más bajo que la pantalla del entregable —83,3 contra 59— y con
     // él una diferencia que no era la que se estaba reportando.
-    const esp = !e.activities.length ? e.pctExp
-      : porSemana && faseE
-        ? esperadoFase(faseE, Math.max(planWeeks, semanaHoy), semanaHoy, diaHoy)
-        : parseFloat((e.activities.reduce((s, a) => s + computeActExpPct(a.startWeek, a.endWeek, todayWeekIdx), 0) / e.activities.length).toFixed(1));
+    const esp = !e.activities.length || !faseE ? e.pctExp
+      : esperadoFase(faseE, Math.max(planWeeks, semanaHoy), semanaHoy, diaHoy);
     return {
       id: e.id,
       real, esp,
@@ -2174,15 +2173,57 @@ function LeyendaPlan() {
   );
 }
 
-// ─── computeActExpPct — % esperado de una actividad a la semana actual ──────
-// Una tarea "debería estar completa" SOLO si su semana de fin ya pasó (endWeek ≤ hoy).
-// Si está en curso o no ha arrancado → NO cuenta como esperada todavía.
-// Esto permite que el esperado sea "¿cuántas tareas deberían estar 100% hechas?"
-// y da diferencias positivas (adelantado) o negativas (atrasado) según sección.
-function computeActExpPct(startWeek: number, endWeek: number, todayWeekIdx: number): number {
-  const todayWeek = todayWeekIdx + 1; // pasar a 1-indexed
-  return todayWeek >= endWeek ? 100 : 0;
+/**
+ * Las fases de un plan en el idioma de `avance.ts`: la de línea base y la
+ * replanificada, que añade a cada actividad las semanas que le corrió un
+ * bloqueo o un cambio funcional.
+ */
+function fasesDePlan(
+  plan: WorkPlan,
+  pct: (eid: string, i: number, a: PlanActivity) => number,
+  holidays: Set<string>, issues: PlanIssue[], changes: BitacoraEntry[],
+): { fases: AvanceFase[]; fasesExt: AvanceFase[] } {
+  const fases = plan.entregables.map(e => ({
+    id: e.id, label: e.name,
+    activities: e.activities.map((a, i) => ({
+      weeks: a.weeks, startWeek: a.startWeek, endWeek: a.endWeek, pct: pct(e.id, i, a),
+    })),
+  }));
+  const fasesExt = plan.entregables.map(e => ({
+    id: e.id, label: e.name,
+    activities: e.activities.map((a, i) => {
+      const eff = extensionFor(changes, plan.planKey, e.id, i, a.endWeek, issues, holidays).effEndWeek;
+      const base = marcasDe({ weeks: a.weeks, startWeek: a.startWeek, endWeek: a.endWeek });
+      const extra: number[] = [];
+      for (let w = a.endWeek + 1; w <= eff; w++) extra.push(w);
+      return { weeks: [...base, ...extra], startWeek: a.startWeek, endWeek: eff, pct: pct(e.id, i, a) };
+    }),
+  }));
+  return { fases, fasesExt };
 }
+
+/**
+ * El esperado consolidado de un plan, por casillas e interpolado al día hábil.
+ *
+ * Es el mismo cálculo que la estimación y que la insignia de cada entregable.
+ * Antes los resúmenes —tablero, standup, línea de tiempo— promediaban
+ * `computeActExpPct`, que es todo o nada por actividad, y daban un esperado
+ * más bajo que la pantalla del plan sobre los mismos datos.
+ */
+function esperadoPlan(
+  plan: WorkPlan,
+  pct: (eid: string, i: number, a: PlanActivity) => number,
+  holidays: Set<string>, issues: PlanIssue[], changes: BitacoraEntry[],
+  corte?: Date,
+): number {
+  if (!plan.entregables.some(e => e.activities.length)) return 0;
+  const semana = computeCurrentWeekIdx(plan.startDate, holidays, corte) + 1;
+  const dia = diaHabilDeSemana(plan.startDate, holidays, corte);
+  const planWeeks = plan.totalWeeks ?? Math.max(1, ...plan.entregables.flatMap(e => e.activities.map(a => a.endWeek)));
+  const { fases, fasesExt } = fasesDePlan(plan, pct, holidays, issues, changes);
+  return parseFloat(enDia(seriePlanConExtension(fases, fasesExt, Math.max(planWeeks, semana)), semana, dia).toFixed(1));
+}
+
 
 // ─── Extensión por cambios funcionales ───────────────────────────────────────
 // 8 h = 1 día hábil. La línea base (endWeek) no se toca; el fin efectivo es
@@ -2603,18 +2644,19 @@ function ConsolidadoView({ plans, holidays, getActivityPct, onOpen, openIssues =
   type Row = { p: WorkPlan; real: number; exp: number; n: number; start: Date | null; end: Date | null; weeks: number; todayIdx: number; extDays: number; weeksShift: number };
   const rows: Row[] = plans.map(p => {
     const todayIdx = computeCurrentWeekIdx(p.startDate, holidays);
-    let sr = 0, se = 0, n = 0;
+    let sr = 0, n = 0;
     let extDays = 0, baseEndW = 0, effEndW = 0;
     p.entregables.forEach(e => e.activities.forEach((a, i) => {
       const ex = extensionFor(changes, p.planKey, e.id, i, a.endWeek, allIssues, holidays);
-      sr += getActivityPct(p.planKey, e.id, i, a); se += computeActExpPct(a.startWeek, ex.effEndWeek, todayIdx); n++;
+      sr += getActivityPct(p.planKey, e.id, i, a); n++;
       extDays += ex.days; baseEndW = Math.max(baseEndW, a.endWeek); effEndW = Math.max(effEndW, ex.effEndWeek);
     }));
+    const se = esperadoPlan(p, (eid, i, a) => getActivityPct(p.planKey, eid, i, a), holidays, allIssues, changes);
     const weeks = Math.max(weeksOf(p), effEndW);
     const weeksShift = Math.max(0, effEndW - baseEndW);
     const start = weekToActualDate(p.startDate, 1, holidays);
     const end   = weekToActualDate(p.startDate, weeks + 1, holidays);
-    return { p, real: n ? sr / n : 0, exp: n ? se / n : 0, n, start, end, weeks, todayIdx, extDays, weeksShift };
+    return { p, real: n ? sr / n : 0, exp: se, n, start, end, weeks, todayIdx, extDays, weeksShift };
   });
   const totalExtDays = rows.reduce((s, r) => s + r.extDays, 0);
   const totalN = rows.reduce((s, r) => s + r.n, 0);
@@ -2848,17 +2890,8 @@ function kpisDelPlan(
     : media(e => e.activities.length
         ? e.activities.reduce((s, a, i) => s + getActivityPct(e.id, i, a), 0) / e.activities.length
         : e.pctReal);
-  const esperadoBase = porSemana
-    ? r1(enDia(seriePlanConsolidada(fases, horizonte), semana, dia))
-    : media(e => e.activities.length
-        ? e.activities.reduce((s, a) => s + computeActExpPct(a.startWeek, a.endWeek, semana - 1), 0) / e.activities.length
-        : e.pctExp);
-  const esperadoReplan = porSemana
-    ? r1(enDia(seriePlanConExtension(fases, fasesExt, horizonte), semana, dia))
-    : media(e => e.activities.length
-        ? e.activities.reduce((s, a, i) => s + computeActExpPct(a.startWeek,
-            extensionFor(changes, plan.planKey, e.id, i, a.endWeek, issues, holidays).effEndWeek, semana - 1), 0) / e.activities.length
-        : e.pctExp);
+  const esperadoBase = r1(enDia(seriePlanConsolidada(fases, horizonte), semana, dia));
+  const esperadoReplan = r1(enDia(seriePlanConExtension(fases, fasesExt, horizonte), semana, dia));
 
   return {
     real, esperadoBase, esperadoReplan,
@@ -3263,19 +3296,20 @@ export function getPlanSummaries(): PlanSummary[] {
   const today = new Date(); today.setHours(12, 0, 0, 0);
   return buildEffectivePlans().map(p => {
     const todayIdx = computeCurrentWeekIdx(p.startDate, holidays);
-    let sr = 0, se = 0, n = 0, done = 0, late = 0, inProg = 0, cd = 0, bd = 0, maxEnd = 0;
+    let sr = 0, n = 0, done = 0, late = 0, inProg = 0, cd = 0, bd = 0, maxEnd = 0;
     p.entregables.forEach(e => e.activities.forEach((a, i) => {
       const pct = purePct(p.planKey, e.id, i, a, etapaStates, pcts);
       const ex = extensionFor(changes, p.planKey, e.id, i, a.endWeek, issues, holidays);
-      sr += pct; se += computeActExpPct(a.startWeek, ex.effEndWeek, todayIdx); n++;
+      sr += pct; n++;
       cd += ex.changeDays; bd += ex.blockDays; maxEnd = Math.max(maxEnd, ex.effEndWeek);
       const end = effectiveEndDate(p.startDate, a.endWeek, ex.days, holidays);
       if (pct >= 100) done++; else if (end && end < today) late++; else if (todayIdx + 1 >= a.startWeek) inProg++;
     }));
     const mine = issues.filter(x => !x.endDate && issueImpacts(x).some(m => m.planKey === p.planKey) || (!x.endDate && x.planKey === p.planKey));
     const weeks = Math.max(weeksOf(p), maxEnd);
+    const se = esperadoPlan(p, (eid, i, a) => purePct(p.planKey, eid, i, a, etapaStates, pcts), holidays, issues, changes);
     return { planKey: p.planKey, projectId: p.projectId, cronoName: p.cronoId ? (p.cronoName ?? p.cronoId) : CRONO_MAIN_NAME, startDate: p.startDate,
-      real: n ? sr / n : 0, exp: n ? se / n : 0, nActs: n, done, late, inProgress: inProg,
+      real: n ? sr / n : 0, exp: se, nActs: n, done, late, inProgress: inProg,
       openBloq: mine.filter(x => x.type === 'bloqueante').length, openAlert: mine.filter(x => x.type === 'alerta').length,
       changeDays: cd, blockDays: bd, start: weekToActualDate(p.startDate, 1, holidays), end: weekToActualDate(p.startDate, weeks + 1, holidays), todayIdx, weeks };
   });
@@ -3504,14 +3538,16 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
   // % real / esperado ponderado por actividades sobre uno o varios cronogramas (modelo del Excel:
   // cada actividad pesa igual sin importar el cronograma al que pertenece).
   function aggregatePlans(plans: WorkPlan[]): { real: number; exp: number; nActs: number } {
-    let sumReal = 0, sumExp = 0, n = 0;
+    let sumReal = 0, sumExp = 0, n = 0, nPlanes = 0;
     plans.forEach(p => {
-      const todayIdx = computeCurrentWeekIdx(p.startDate, holidays);
+      let nP = 0;
       p.entregables.forEach(e => e.activities.forEach((a, i) => {
-        sumReal += getActivityPct(p.planKey, e.id, i, a);
-        sumExp  += computeActExpPct(a.startWeek, extensionFor(changes, p.planKey, e.id, i, a.endWeek, issues, holidays).effEndWeek, todayIdx);
-        n++;
+        sumReal += getActivityPct(p.planKey, e.id, i, a); n++; nP++;
       }));
+      // El esperado es del plan entero —por casillas e interpolado al día—, no
+      // la suma de un esperado por actividad: al consolidar varios cronogramas
+      // se promedian esos esperados, cada uno ya consolidado sobre el suyo.
+      if (nP) { sumExp += esperadoPlan(p, (eid, i, a) => getActivityPct(p.planKey, eid, i, a), holidays, issues, changes); nPlanes++; }
     });
     if (n === 0) {
       // Sin actividades: promedio de pctReal/pctExp estáticos de entregables
@@ -3519,7 +3555,7 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
       if (!ents.length) return { real: 0, exp: 0, nActs: 0 };
       return { real: ents.reduce((s,e)=>s+e.pctReal,0)/ents.length, exp: ents.reduce((s,e)=>s+e.pctExp,0)/ents.length, nActs: 0 };
     }
-    return { real: sumReal / n, exp: sumExp / n, nActs: n };
+    return { real: sumReal / n, exp: nPlanes ? sumExp / nPlanes : 0, nActs: n };
   }
 
   // ── Effective pct: fallback to act.pct if no etapa states set yet ──────────
