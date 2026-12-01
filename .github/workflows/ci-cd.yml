@@ -2,11 +2,15 @@ name: CI/CD — Timia Hub
 
 # main → Amplify (producción, DevOps). GitHub Pages = ambiente de pruebas: publica develop
 # en cada push, o cualquier rama a mano (Actions → Run workflow → elegir rama).
+#
+# integracion/omar entra en los disparadores para que las PR que llegan del fork
+# pasen por build, lint y smoke; no despliega, porque GitHub Pages es un solo
+# sitio por repositorio y publicarla pisaría el ambiente de pruebas de develop.
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, integracion/omar]
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, integracion/omar]
   workflow_dispatch:
 
 # Permisos para GitHub Pages
