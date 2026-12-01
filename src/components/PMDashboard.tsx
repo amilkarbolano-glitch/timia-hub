@@ -3,11 +3,12 @@
 // riesgo por proyecto y standup generado desde el estado actual.
 import React, { useMemo, useState } from 'react';
 import { Mail, AlertTriangle, TrendingUp, Users, Briefcase, CheckSquare, X, Copy, Check, Plus, ClipboardList } from 'lucide-react';
-import { useAuth, canAccess } from '../contexts/AuthContext';
+import { useAuth, canAccess, canInProject } from '../contexts/AuthContext';
 import { esTym } from '../modules/tym';
 import { adminStore, issueImpacts, type AdminProject, type AdminUser, type PlanIssue } from '../lib/adminStore';
 import { getPlanSummaries, getStandupDetalle, type PlanSummary, type ActividadStandup, type DetalleStandup } from './PlanDeTrabajo';
 import { difTexto } from '../lib/utils';
+import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
 
 /**
  * Abrir un proyecto lleva a su vista: los cerrados al plan de trabajo y los
@@ -82,7 +83,7 @@ function textoActualizado(iso: string | null): { txt: string; color: string } {
   return { txt: `Actualizado ${cuando} · ${fecha}`, color: dias <= 3 ? '#047857' : dias <= 10 ? '#b45309' : '#b91c1c' };
 }
 
-export function useDashboardData() {
+export function useDashboardData(recarga = 0) {
   const { user } = useAuth();
   return useMemo(() => {
     const all = canAccess(user?.role ?? 'developer', 'projects.view_all');
@@ -117,7 +118,7 @@ export function useDashboardData() {
         start: starts.length ? new Date(Math.min(...starts.map(d => d.getTime()))) : null, end: ends.length ? new Date(Math.max(...ends.map(d => d.getTime()))) : null, risk: Math.min(100, risk), riskWhy: why, ultima: ultimas.get(p.id) ?? null };
     });
     return { rows, users, issues, summaries };
-  }, [user]);
+  }, [user, recarga]);
 }
 
 const KPI = ({ icon, label, value, sub, color, onClick }: { icon: React.ReactNode; label: string; value: string | number; sub?: string; color: string; onClick?: () => void }) => (
@@ -133,14 +134,18 @@ const Avatar = ({ u, size = 24 }: { u: AdminUser; size?: number }) => (
   <div title={`${u.name} · ${u.role}`} style={{ width: size, height: size, borderRadius: '50%', background: u.avatarColor + '20', color: u.avatarColor, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * .36, fontWeight: 700, border: '2px solid #fff', marginLeft: -6 }}>{u.initials}</div>
 );
 
-function ProjectCard({ r, onOpen }: { r: ProjectRow; onOpen?: () => void }) {
+function ProjectCard({ r, onOpen, onRenombrar }: { r: ProjectRow; onOpen?: () => void; onRenombrar?: () => void }) {
   return (
     <div onClick={onOpen}
       title={onOpen ? `Abrir el plan de trabajo de ${r.p.name}` : undefined}
       style={{ background: '#fff', border: '0.5px solid #e2e8f0', borderLeft: `4px solid ${r.p.color}`, borderRadius: 12, padding: '12px 16px', cursor: onOpen ? 'pointer' : 'default' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>{r.p.name} <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 500 }}>{r.p.id}</span></div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#111', display: 'flex', alignItems: 'center', gap: 5 }}>
+            <span>{r.p.name}</span>
+            <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 500 }}>{r.p.id}</span>
+            {onRenombrar && <BotonRenombrar onClick={onRenombrar} size={11}/>}
+          </div>
           <div style={{ fontSize: 10, color: '#64748b' }}>{r.p.sda ? `SDA ${r.p.sda} · ` : ''}{r.p.client} · PM {r.pm?.name ?? r.p.area}{r.leads.length ? ` · Líder ${r.leads.map(l => l.name.split(' ')[0]).join(', ')}` : ''}</div>
         </div>
         <span title="Riesgo" style={{ fontSize: 10, fontWeight: 700, color: riskColor(r.risk), background: `${riskColor(r.risk)}15`, borderRadius: 10, padding: '2px 8px' }}>riesgo {r.risk}</span>
@@ -534,9 +539,12 @@ export function StandupModal({ rows, issues, onClose }: { rows: ProjectRow[]; is
 
 export default function PMDashboard({ onViewChange }: PMDashboardProps) {
   const { user } = useAuth();
-  const { rows, users, issues } = useDashboardData();
+  const [recarga, setRecarga] = useState(0);
+  const { rows, users, issues } = useDashboardData(recarga);
   const [showStandup, setShowStandup] = useState(false);
   const [showAlertas, setShowAlertas] = useState(false);
+  const [renombrar, setRenombrar] = useState<AdminProject | null>(null);
+  const puedeRenombrar = (pid: string) => !!user && canInProject(user, 'projects.manage', pid);
   const totalActs = rows.reduce((s, r) => s + r.nActs, 0);
   const globalReal = totalActs ? rows.reduce((s, r) => s + r.real * r.nActs, 0) / totalActs : 0;
   const globalExp = totalActs ? rows.reduce((s, r) => s + r.exp * r.nActs, 0) / totalActs : 0;
@@ -601,7 +609,11 @@ export default function PMDashboard({ onViewChange }: PMDashboardProps) {
               <span style={{ fontSize: 10, color: '#94a3b8' }}>· {prs.length} proyecto{prs.length !== 1 ? 's' : ''} · {avg.toFixed(0)}% prom.</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 10 }}>
-              {prs.map(r => <ProjectCard key={r.p.id} r={r} onOpen={onViewChange ? () => abrirProyecto(r.p.id, onViewChange) : undefined} />)}
+              {prs.map(r => (
+                <ProjectCard key={r.p.id} r={r}
+                  onOpen={onViewChange ? () => abrirProyecto(r.p.id, onViewChange) : undefined}
+                  onRenombrar={puedeRenombrar(r.p.id) ? () => setRenombrar(r.p) : undefined}/>
+              ))}
             </div>
           </div>
         );
@@ -617,6 +629,10 @@ export default function PMDashboard({ onViewChange }: PMDashboardProps) {
             </div>
           ))}
         </div>
+      )}
+      {renombrar && (
+        <RenombrarProyecto proyecto={renombrar} onCerrar={() => setRenombrar(null)}
+          onGuardado={() => setRecarga(n => n + 1)}/>
       )}
       {showAlertas && (
         <AlertasModal rows={rows} issues={issues} onClose={() => setShowAlertas(false)}

@@ -11,6 +11,7 @@ import { HiloBadge, HiloPanel, HiloForm, hilosDeActividad, ResponsableInput, Res
 import GenerarCorreo from './GenerarCorreo';
 import { persistSet } from '../lib/persist';
 import { pathFor } from '../lib/routes';
+import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
 import { snapToBusinessDay, addBusinessDays, computeBusinessWeekIdx, dateToBusinessWeekIdx, businessDaysBetween, diaHabilDeSemana } from '../lib/businessDays';
 import { sincronizarAsignados, reconciliarTablero, tarjetaDesdeActividad, type MetaActividad } from '../lib/planTablero';
 import {
@@ -1693,6 +1694,14 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
   pctsActuales?: Record<string, number>;
 }) {
   const color = PROJECTS.find(p => p.id === plan.projectId)?.color ?? '#64748b';
+  // El nombre se relee del store en cada render, así que al renombrar la
+  // cabecera cambia sola sin recargar.
+  const { user: usuarioActual } = useAuth();
+  const [renombrando, setRenombrando] = useState(false);
+  const [renombrado, setRenombrado] = useState<string | null>(null);
+  const proyectoAdmin = adminStore.getProjects().find(p => p.id === plan.projectId);
+  const nombreProyecto = renombrado ?? proyectoAdmin?.name?.trim() ?? plan.projectId;
+  const puedeRenombrar = !!usuarioActual && canInProject(usuarioActual, 'projects.manage', plan.projectId);
   const linksProyecto = useMemo(
     () => leerLinks().filter(l => l.projectId === plan.projectId), [plan.projectId]);
   // ── Extra notes (persisted) ─────────────────────────────────────────────────
@@ -1884,15 +1893,25 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
 
   return (
     <div>
+      {renombrando && proyectoAdmin && (
+        <RenombrarProyecto proyecto={proyectoAdmin} onCerrar={() => setRenombrando(false)}
+          onGuardado={setRenombrado}/>
+      )}
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:14, padding:'14px 18px', background:'#fff', border:'0.5px solid #e2e8f0', borderRadius:10, flexWrap:'wrap', gap:12 }}>
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
           <div style={{ width:42, height:42, borderRadius:10, background:color+'20', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
             <span style={{ fontSize:15, fontWeight:700, color }}>{plan.projectId.slice(0,2)}</span>
           </div>
           <div>
-            <h3 style={{ margin:0, fontSize:15, fontWeight:600, color:'#111' }}>
-              Proyecto {plan.projectId}
-              {plan.cronoId && <span style={{ marginLeft:8, fontSize:11, fontWeight:600, color, background:`${color}15`, border:`0.5px solid ${color}40`, borderRadius:12, padding:'2px 9px' }}>Cronograma · {plan.cronoName ?? plan.cronoId}</span>}
+            <h3 style={{ margin:0, fontSize:15, fontWeight:600, color:'#111', display:'flex', alignItems:'center', gap:7, flexWrap:'wrap' }}>
+              {/* El nombre manda y el identificador queda al lado: es el que
+                  enlaza todo, así que tiene que seguir a la vista. */}
+              <span>{nombreProyecto}</span>
+              {nombreProyecto !== plan.projectId && (
+                <span style={{ fontSize:10.5, fontWeight:600, color:'#94a3b8' }}>{plan.projectId}</span>
+              )}
+              {puedeRenombrar && <BotonRenombrar onClick={() => setRenombrando(true)} size={13}/>}
+              {plan.cronoId && <span style={{ fontSize:11, fontWeight:600, color, background:`${color}15`, border:`0.5px solid ${color}40`, borderRadius:12, padding:'2px 9px' }}>Cronograma · {plan.cronoName ?? plan.cronoId}</span>}
             </h3>
             <p style={{ margin:0, fontSize:10, color:'#94a3b8' }}>
               Resp. Timia: <strong style={{ color:'#64748b' }}>{plan.respTimia}</strong>

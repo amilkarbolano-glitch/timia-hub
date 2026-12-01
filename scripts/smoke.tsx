@@ -120,6 +120,16 @@ let failed = false;
         for (const t of debe[name] ?? []) {
           if (!el.innerHTML.includes(t)) errors.push(`falta en ${name}: ${t}`);
         }
+        // Renombrar un proyecto lo pueden quienes lo administran, y el
+        // servidor exige lo mismo para escribir timia_admin_projects: si el
+        // lápiz apareciera para otros, el guardado moriría con un 403.
+        if (name === 'Plan' || name === 'Dash') {
+          const lapiz = el.innerHTML.includes('Renombrar proyecto');
+          const administra = auth.canAccess(acc.role, 'projects.manage');
+          if (lapiz !== administra) {
+            errors.push(`${name}: el lápiz de renombrar ${lapiz ? 'aparece' : 'falta'} para ${acc.role}`);
+          }
+        }
         console.log(acc.role.padEnd(13), name, errors.length ? 'ERRORS' : 'OK', el.innerHTML.length);
       } catch (e:any) { errors.push('act: ' + e.stack); console.log(acc.role, name, 'THROW'); }
       if (errors.length) { failed = true; console.log(errors.map(e => e.split('\n').slice(0,6).join('\n')).join('\n---\n')); errors.length = 0; }
