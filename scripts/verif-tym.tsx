@@ -597,6 +597,21 @@ try {
   assert.equal(reconciliada.entregables.flatMap(e => e.activities).filter(a => a.id === 'posterior').length, 1);
   guardarEstructura('DEMO', reconciliada.entregables);
   assert.deepEqual(leerEstructura(leerPlan('DEMO')), reconciliada);
+
+  // El responsable del banco viaja con el entregable: es texto libre porque la
+  // contraparte no es un usuario de la herramienta.
+  const conBanco = reconciliada.entregables.map((e, i) => i ? e : { ...e, responsableBanco: 'Juan Pablo Arévalo' });
+  guardarEstructura('DEMO', conBanco);
+  assert.equal(leerEstructura(leerPlan('DEMO')).entregables[0].responsableBanco, 'Juan Pablo Arévalo');
+  // Y si lo que hay guardado no es texto, se rechaza la estructura entera en
+  // vez de llegar a la vista con un objeto donde se espera un nombre.
+  const planes = JSON.parse(w.localStorage.getItem('timia_plan_configs') ?? '{}');
+  const sucia = JSON.parse(JSON.stringify(planes.DEMO));
+  sucia.entregables[0].responsableBanco = { nombre: 'no es texto' };
+  w.localStorage.setItem('timia_plan_configs', JSON.stringify({ ...planes, DEMO: sucia }));
+  assert.throws(() => leerEstructura(leerPlan('DEMO')), /no es válida/);
+  w.localStorage.setItem('timia_plan_configs', JSON.stringify(planes));
+  guardarEstructura('DEMO', reconciliada.entregables);
   console.log('OK: API activa, refresh, guardado cerrado, beacon y recuperación 403 conservan estructura local');
 
   await render(ana);

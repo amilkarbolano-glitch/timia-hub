@@ -20,6 +20,7 @@ function esEstructuraTym(value: unknown): value is EstructuraTym {
   const visibilidadValida = (nodo: object) => Reflect.get(nodo, 'visible') === undefined || typeof Reflect.get(nodo, 'visible') === 'boolean';
   return value.entregables.every(e =>
     visibilidadValida(e) && textoOpcional(e, 'descripcion') && textoOpcional(e, 'notas')
+    && textoOpcional(e, 'responsableBanco')
     && e.activities.every(a => visibilidadValida(a) && (a.etapas ?? []).every(et => {
       if (!visibilidadValida(et)) return false;
       if (!['alerta', 'creada', 'inicio', 'fin', 'nombreHtml', 'estadoDesde', 'justificacionCierreHtml'].every(c => textoOpcional(et, c))) return false;

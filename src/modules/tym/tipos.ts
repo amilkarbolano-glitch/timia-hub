@@ -34,6 +34,9 @@ export interface EntregableTym extends PlanEntregableStructure<ActividadTym> {
   estado?: KanbanStatus;
   descripcion?: string;
   notas?: string;
+  /** Contraparte del banco a la que se le entrega. Texto libre: no es un
+   *  usuario de la herramienta y cambia de nombre según el área. */
+  responsableBanco?: string;
 }
 export interface EstructuraTym { projectId: string; entregables: EntregableTym[] }
 

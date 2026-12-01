@@ -81,6 +81,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   const [creacion, setCreacion] = useState<{
     tipo: 'entregable' | 'actividad' | 'etapa'; entId?: string; actId?: string;
     nombre: string; estado: string; responsableId: string; peso: number; descripcion?: string; alerta?: string;
+    responsableBanco?: string;
   } | null>(null);
   const vacioEtapa = (): BorradorEtapa => ({ nombreHtml: htmlDeTexto('Nueva etapa'), inicio: fechaLocal(), fin: '', estado: 'backlog', alerta: '', tipoIncidencia: '', justificacionCierreHtml: '' });
   const [camposEtapa, setCamposEtapa] = useState<BorradorEtapa>(vacioEtapa);
@@ -91,6 +92,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     tipo: 'entregable' | 'actividad' | 'etapa' | 'notas';
     entId: string; actId?: string; etapaId?: string; etiqueta: string;
     nombre: string; descripcion: string; notas: string; alerta: string; peso: number;
+    responsableBanco: string;
   } | null>(null);
   const [eliminacion, setEliminacion] = useState<{ entId: string; actId?: string; etapaId?: string; tipo: 'entregable' | 'actividad' | 'etapa'; nombre: string } | null>(null);
   const [detalleTarjeta, setDetalleTarjeta] = useState<KanbanTask | null>(null);
@@ -274,7 +276,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     let exito: boolean;
     if (creacion.tipo === 'entregable') {
       exito = aplicar([...entregables, { ...comun, estado: estadoCreacion, activities: [],
-        ...(creacion.descripcion?.trim() ? { descripcion: creacion.descripcion.trim() } : {}) }]);
+        ...(creacion.descripcion?.trim() ? { descripcion: creacion.descripcion.trim() } : {}),
+        ...(creacion.responsableBanco?.trim() ? { responsableBanco: creacion.responsableBanco.trim() } : {}) }]);
       abrir(id);
     } else {
       const ent = entregables.find(e => e.id === creacion.entId);
@@ -311,7 +314,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       fin: etapa.fin ?? '', estado: etapa.estado ?? 'backlog', alerta: etapa.alerta ?? '', tipoIncidencia: etapa.tipoIncidencia ?? '',
       justificacionCierreHtml: etapa.justificacionCierreHtml ?? '' });
     setEdicion({ tipo, entId, actId, etapaId, etiqueta, nombre: nodo.label,
-      descripcion: ent.descripcion ?? '', notas: ent.notas ?? '', alerta: etapa?.alerta ?? '', peso: etapa?.peso ?? 0 });
+      descripcion: ent.descripcion ?? '', notas: ent.notas ?? '', alerta: etapa?.alerta ?? '', peso: etapa?.peso ?? 0,
+      responsableBanco: ent.responsableBanco ?? '' });
   }
 
   function guardarEdicion(ev: React.FormEvent) {
@@ -335,7 +339,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     }
     const siguientes = entregables.map(e => {
       if (e.id !== ent.id) return e;
-      if (edicion.tipo === 'entregable') return { ...e, label: edicion.nombre.trim(), descripcion: edicion.descripcion.trim() };
+      if (edicion.tipo === 'entregable') return { ...e, label: edicion.nombre.trim(), descripcion: edicion.descripcion.trim(),
+        responsableBanco: edicion.responsableBanco.trim() || undefined };
       if (edicion.tipo === 'notas') return { ...e, notas: edicion.notas.trim() };
       return { ...e, activities: e.activities.map(a => {
         if (a.id !== edicion.actId) return a;
@@ -549,6 +554,9 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                 </span>
               </div>
               {ent.descripcion && <p className="mt-1 mb-0 text-sm leading-relaxed text-slate-600"><TextoTym>{ent.descripcion}</TextoTym></p>}
+              {ent.responsableBanco && <p className="mt-1 mb-0 text-sm text-slate-600">
+                <strong className="font-semibold">Responsable banco:</strong> <span className="[overflow-wrap:anywhere]">{ent.responsableBanco}</span>
+              </p>}
               <div className="mt-2"><ResumenIncidencias etapas={ent.activities.flatMap(a => a.etapas ?? [])}/></div>
             </div>
             <div className="ml-auto flex max-w-full flex-wrap gap-2">
@@ -703,6 +711,13 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
               style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
             <span className="text-xs text-slate-500">Se mostrará como subtítulo bajo el nombre.</span>
           </label>}
+          {creacion.tipo === 'entregable' && <label>Responsable banco <span className="text-xs text-slate-500">(opcional)</span>
+            <input aria-label="Responsable banco del entregable" value={creacion.responsableBanco ?? ''} disabled={!!pendiente}
+              placeholder="Nombre de la contraparte en el banco"
+              onChange={ev => setCreacion({ ...creacion, responsableBanco: ev.target.value })}
+              style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
+            <span className="text-xs text-slate-500">A quién se le entrega del lado del banco.</span>
+          </label>}
           {creacion.tipo !== 'etapa' && <label>Estado
             <select aria-label="Estado del nuevo elemento" required value={creacion.estado} disabled={!!pendiente}
               onChange={ev => setCreacion({ ...creacion, estado: ev.target.value })} style={{ ...campo, width: '100%', marginTop: 6 }}>
@@ -751,6 +766,12 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
               <textarea aria-label="Descripción del entregable" rows={3} value={edicion.descripcion} disabled={!!pendiente}
                 onChange={ev => setEdicion({ ...edicion, descripcion: ev.target.value })}
                 style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
+            </label>}
+            {edicion.tipo === 'entregable' && <label>Responsable banco (opcional)
+              <input aria-label="Responsable banco del entregable" value={edicion.responsableBanco} disabled={!!pendiente}
+                placeholder="Nombre de la contraparte en el banco"
+                onChange={ev => setEdicion({ ...edicion, responsableBanco: ev.target.value })}
+                style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6 }}/>
             </label>}
             {edicion.tipo === 'etapa' && <>
               <label>Peso (%)
