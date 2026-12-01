@@ -4,7 +4,7 @@
 // mentiría.
 import React, { useMemo, useState } from 'react';
 import { Plus, Info } from 'lucide-react';
-import { useAuth, canInProject } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { adminStore } from '../../lib/adminStore';
 import { ChipTym } from './PasosTym';
 import { leerPlan, guardarPlan, conAvance, nuevaTarea } from './almacen';
@@ -15,14 +15,6 @@ const SIN_BLOQUE = 'General';
 
 export default function ProyectoTym({ projectId }: { projectId: string }) {
   const { user } = useAuth();
-  // Cuatro decisiones distintas, no una. Entrar al módulo no es poder mover lo
-  // ajeno, y poder mover lo ajeno no es poder leer el historial del equipo.
-  const puedeEntrar     = !!user && canInProject(user, 'tym.view', projectId);
-  const puedeEditarSuyo = !!user && canInProject(user, 'tym.edit_own', projectId);
-  const puedeReasignar  = !!user && canInProject(user, 'tym.reassign', projectId);
-  const puedeCrearAOtros = !!user && canInProject(user, 'tym.create_for_others', projectId);
-  const verHistorialAjeno = !!user && canInProject(user, 'tym.history_all', projectId);
-  const yo = user?.name ?? '';
   const proyecto = useMemo(() => adminStore.getProjects().find(p => p.id === projectId), [projectId]);
   const [plan, setPlan] = useState<PlanTym>(() => leerPlan(projectId));
   const [abierta, setAbierta] = useState<string | null>(null);
@@ -48,10 +40,7 @@ export default function ProyectoTym({ projectId }: { projectId: string }) {
     const nombre = window.prompt('Nombre de la tarea');
     if (!nombre?.trim()) return;
     const bloque = plan.tareas.length ? (plan.tareas[plan.tareas.length - 1].bloque || SIN_BLOQUE) : SIN_BLOQUE;
-    const t = nuevaTarea(nombre, bloque);
-    // Quien no puede crear a nombre de otro, crea a su nombre: así la tarea
-    // nace con dueño en vez de quedar suelta esperando que alguien la reclame.
-    aplicar({ ...plan, tareas: [...plan.tareas, puedeCrearAOtros ? t : { ...t, responsable: yo }] });
+    aplicar({ ...plan, tareas: [...plan.tareas, nuevaTarea(nombre, bloque)] });
   }
 
   const tarjeta: React.CSSProperties = {
@@ -61,19 +50,6 @@ export default function ProyectoTym({ projectId }: { projectId: string }) {
     padding: '11px 20px', fontSize: 11, fontWeight: 700, color: '#475569',
     textTransform: 'uppercase', letterSpacing: .6, textAlign: 'left',
   };
-
-  if (!puedeEntrar) {
-    return (
-      <div style={{ minHeight: '100%', background: '#f8fafc', padding: '60px 24px', textAlign: 'center' }}>
-        <p style={{ margin: 0, fontSize: 14, color: '#64748b' }}>
-          No tienes acceso a los proyectos abiertos de {proyecto?.name ?? projectId}.
-        </p>
-        <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#94a3b8' }}>
-          Pídele a quien lleva el proyecto el permiso «Entrar al módulo de proyectos abiertos».
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div style={{ minHeight: '100%', background: '#f8fafc', padding: '34px 24px 56px' }}>
@@ -110,12 +86,12 @@ export default function ProyectoTym({ projectId }: { projectId: string }) {
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 13 }}>
           <h2 style={{ margin: 0, fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: 1 }}>Tareas</h2>
-          {(puedeEditarSuyo || puedeCrearAOtros) && <button onClick={nueva} style={{
+          <button onClick={nueva} style={{
             minHeight: 44, padding: '0 17px', borderRadius: 12, border: 0, background: '#dc2626', color: '#fff',
             fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8,
           }}>
             <Plus size={15}/> Nueva tarea
-          </button>}
+          </button>
         </div>
 
         <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, overflow: 'hidden' }}>
@@ -177,13 +153,7 @@ export default function ProyectoTym({ projectId }: { projectId: string }) {
         if (!t) return null;
         return (
           <PanelAvance
-            plan={plan} tarea={t} yo={yo}
-            // Lo propio lo mueve quien lo tiene; lo de otro, quien puede
-            // reasignar. Un responsable vacío cuenta como propio: alguien
-            // tiene que poder tomarla.
-            puedeAvanzar={(puedeEditarSuyo && (!t.responsable || t.responsable === yo)) || puedeReasignar}
-            puedeReasignar={puedeReasignar}
-            puedeVerTodoElHistorial={verHistorialAjeno}
+            plan={plan} tarea={t}
             onCerrar={() => setAbierta(null)}
             onGuardar={(cambios, nota) => {
               aplicar(conAvance(plan, t.id, cambios, user?.name ?? 'Alguien', nota));
