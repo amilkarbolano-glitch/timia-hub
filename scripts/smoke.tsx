@@ -10,6 +10,9 @@ Object.defineProperty(globalThis, 'navigator', { value: w.navigator, configurabl
 // Sin esto, Estimaciones reventaba en cada corrida y el fallo se daba por
 // normal, que es la peor forma de tener una prueba.
 w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+// jsdom tampoco implementa scrollTo, y alguna vista lo usa al abrir un formulario.
+w.scrollTo = () => {};
+w.HTMLElement.prototype.scrollIntoView = () => {};
 (globalThis as any).ResizeObserver = w.ResizeObserver;
 w.confirm = () => true;
 w.prompt = () => null;
@@ -82,6 +85,20 @@ w.localStorage.setItem('timia_kanban_tasks', JSON.stringify([
                           date:'20 nov 2026' }] },
 ]));
 
+w.localStorage.setItem('timia_admin_users', JSON.stringify([
+  { id:'u-amilkar', name:'Amilkar José Bolaño', email:'amilkar.bolano@timia.ai', role:'tech_lead',
+    projectIds:['MIGBD'], initials:'AB', avatarColor:'#7c3aed', active:true },
+  { id:'u-juliana', name:'Juliana Garzón', email:'juliana.garzon@timia.ai', role:'tech_lead',
+    projectIds:['MIGBD'], initials:'JG', avatarColor:'#0891b2', active:true },
+]));
+w.localStorage.setItem('timia_bitacora', JSON.stringify([
+  { id:'b1', fecha:'2026-11-20', quien:'Juan Pérez', projectId:'MIGBD', tipo:'Modelo',
+    descripcion:'Eliminación de escritura en ruta temporal', motivo:'Lo pidió gobierno',
+    tablasAfectadas:'t_do8w_nps', jira:'DECRONOS-1537', responsable:'Amilkar José Bolaño',
+    horasEstimadas:16, modo:'extiende',
+    impacts:[{ planKey:'MIGBD', entregableId:'e2', actIdx:1 }] },
+]));
+
 const errors: string[] = [];
 let failed = false;
 (async () => {
@@ -110,7 +127,7 @@ let failed = false;
       };
       try {
         await act(async () => { root.render(React.createElement(auth.AuthProvider, null, React.createElement(C, props))); });
-        for (const p of ['FICO','CRONOS','NGA','FICO','General','Ver cronogramas en el tiempo','Input','FICO 2.0','Randómico','Principal','+ Bloqueante','+ Seleccionar tareas','Confirmar','+ Alerta','+ Seleccionar tareas','Cancelar','+ Cronograma','Nuevo cambio','Cargar TR','Features y horas','Nueva feature','Cumplimiento','Validación','Generar standup','Correos','Links importantes','Horas del anexo']) await click(p);
+        for (const p of ['FICO','CRONOS','NGA','FICO','General','Ver cronogramas en el tiempo','Input','FICO 2.0','Randómico','Principal','+ Bloqueante','+ Seleccionar tareas','Confirmar','+ Alerta','+ Seleccionar tareas','Cancelar','+ Cronograma','Nuevo cambio','Cargar TR','Features y horas','Nueva feature','Cumplimiento','Validación','Generar standup','Correos','Links importantes','Horas del anexo','Nuevo cambio','Editar este cambio']) await click(p);
         const row = el.querySelector('tbody tr'); if (row) await act(async () => { row.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
         // Que la vista monte no basta: lo que se agregó tiene que estar ahí.
         const debe: Record<string, string[]> = {
@@ -123,6 +140,50 @@ let failed = false;
         // Renombrar un proyecto lo pueden quienes lo administran, y el
         // servidor exige lo mismo para escribir timia_admin_projects: si el
         // lápiz apareciera para otros, el guardado moriría con un 403.
+        if (name === 'Tareas') {
+          // Se podía crear y borrar un cambio funcional, pero no corregirlo:
+          // un error en las horas o en las tareas impactadas obligaba a
+          // borrarlo y volverlo a escribir, perdiendo fecha y autor.
+          const lapiz = el.innerHTML.includes('Editar este cambio');
+          const escribe = auth.canAccess(acc.role, 'write_bitacora');
+          if (lapiz !== escribe) errors.push(`Tareas: el lápiz de editar ${lapiz ? 'aparece' : 'falta'} para ${acc.role}`);
+
+          // Y que al corregir no se pierda de quién era ni de cuándo.
+          if (escribe) {
+            const btn = [...el.querySelectorAll('button')].find(b => b.getAttribute('title') === 'Editar este cambio');
+            if (!btn) errors.push('Tareas: no se encontró el botón de editar');
+            else {
+              await act(async () => { btn.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
+              const campo = [...el.querySelectorAll('textarea')]
+                .find(i => (i as HTMLTextAreaElement).value === 'Eliminación de escritura en ruta temporal') as HTMLTextAreaElement | undefined;
+              if (!campo) errors.push('Tareas: el formulario no se cargó con el cambio que se está editando');
+              else {
+                const setter = Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value')!.set!;
+                await act(async () => {
+                  setter.call(campo, 'Descripción corregida');
+                  campo.dispatchEvent(new w.Event('input', { bubbles: true }));
+                });
+                const guardar = [...el.querySelectorAll('button')].find(b => b.textContent?.includes('Guardar correcciones'));
+                if (!guardar) errors.push('Tareas: el botón no dice que se están guardando correcciones');
+                else {
+                  await act(async () => { guardar.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
+                  const guardados = JSON.parse(w.localStorage.getItem('timia_bitacora') ?? '[]');
+                  if (guardados.length !== 1) errors.push(`Tareas: corregir duplicó el cambio (${guardados.length} registros)`);
+                  const e0 = guardados[0] ?? {};
+                  if (e0.descripcion !== 'Descripción corregida') errors.push('Tareas: la corrección no se guardó');
+                  if (e0.id !== 'b1' || e0.fecha !== '2026-11-20' || e0.quien !== 'Juan Pérez') {
+                    errors.push('Tareas: corregir cambió el id, la fecha o el autor');
+                  }
+                  if (e0.horasEstimadas !== 16 || (e0.impacts ?? []).length !== 1) {
+                    errors.push('Tareas: corregir perdió las horas o las tareas impactadas');
+                  }
+                  // Se deja como estaba para el siguiente rol.
+                  w.localStorage.setItem('timia_bitacora', JSON.stringify([{ ...e0, descripcion: 'Eliminación de escritura en ruta temporal' }]));
+                }
+              }
+            }
+          }
+        }
         if (name === 'Plan' || name === 'Dash') {
           const lapiz = el.innerHTML.includes('Renombrar proyecto');
           const administra = auth.canAccess(acc.role, 'projects.manage');

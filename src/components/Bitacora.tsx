@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Search, Link2, Package, BookOpen, X, ExternalLink, Copy, Check, TicketCheck, ClipboardList } from 'lucide-react';
+import { Plus, Trash2, Pencil, Search, Link2, Package, BookOpen, X, ExternalLink, Copy, Check, TicketCheck, ClipboardList } from 'lucide-react';
 import { adminStore, BitacoraEntry, type PlanImpact } from '../lib/adminStore';
 import { persistSet } from '../lib/persist';
 import ImpactPicker, { ImpactChips, type PlanOutline } from './ImpactPicker';
@@ -116,6 +116,8 @@ function TabCambios({ user }: { user: any }) {
   const emptyForm = { projectId:'', tipo:'Campo' as typeof TIPOS_CAMBIO[number], descripcion:'', motivo:'', tablasAfectadas:'', jira:'', responsableId:'', solicitadoPor:'', horasEstimadas:'' as string | number, impacts: [] as PlanImpact[], modo:'extiende' as 'extiende' | 'absorbe' };
   const [form, setForm]       = useState(emptyForm);
   const [showForm, setShow]   = useState(false);
+  /** Id del cambio que se está editando; null = se está creando uno nuevo. */
+  const [editId, setEditId]   = useState<string | null>(null);
   const [picker, setPicker]   = useState(false);
   const allUsers = React.useMemo(() => adminStore.getUsers().filter(u => u.active), []);
   const allOutlines = React.useMemo(() => getPlanOutlines(), []);
@@ -127,6 +129,7 @@ function TabCambios({ user }: { user: any }) {
 
   const accessibleIds: string[] = canAccess(user?.role ?? 'developer', 'projects.view_all') ? PROJECTS.map((p: any) => p.id) : (user?.projectIds ?? []);
   const accessibleProjects = PROJECTS.filter((p: any) => accessibleIds.includes(p.id));
+  const puedeEscribir = canAccess(user?.role, 'write_bitacora');
 
   function save(next: BitacoraEntry[]) { setEntries(next); adminStore.saveBitacora(next); }
   function add() {
@@ -134,10 +137,39 @@ function TabCambios({ user }: { user: any }) {
     const resp = allUsers.find(u => u.id === form.responsableId);
     const horas = form.horasEstimadas === '' ? undefined : Math.max(0, Number(form.horasEstimadas) || 0);
     const { responsableId, horasEstimadas, impacts, solicitadoPor, modo, ...rest } = form;
-    save([{ id:'b'+Date.now(), fecha:new Date().toISOString().slice(0,10), quien:user?.name??'Sistema', ...rest,
-      responsableId: responsableId || undefined, responsable: resp?.name, solicitadoPor: solicitadoPor.trim() || undefined, horasEstimadas: horas, impacts, modo }, ...entries]);
+    const campos = { ...rest,
+      responsableId: responsableId || undefined, responsable: resp?.name,
+      solicitadoPor: solicitadoPor.trim() || undefined, horasEstimadas: horas, impacts, modo };
+
+    if (editId) {
+      // Se conservan id, fecha y quién lo registró: corregir un cambio no lo
+      // convierte en otro ni lo mueve de día. Las horas y las tareas
+      // impactadas sí pesan —de ahí sale la extensión del plan—, así que
+      // poder arreglarlas es justamente el punto.
+      save(entries.map(e => e.id === editId ? { ...e, ...campos } : e));
+    } else {
+      save([{ id:'b'+Date.now(), fecha:new Date().toISOString().slice(0,10), quien:user?.name??'Sistema', ...campos }, ...entries]);
+    }
     setForm(emptyForm);
+    setEditId(null);
     setShow(false);
+  }
+
+  /** Carga un cambio en el formulario para corregirlo. */
+  function editar(e: BitacoraEntry) {
+    setForm({
+      projectId: e.projectId, tipo: e.tipo, descripcion: e.descripcion, motivo: e.motivo ?? '',
+      tablasAfectadas: e.tablasAfectadas ?? '', jira: e.jira ?? '',
+      // Los cambios viejos guardaron el nombre del responsable pero no su id.
+      // Sin id, el formulario nace inválido y el botón de guardar queda muerto
+      // sin decir por qué, así que se rescata por nombre.
+      responsableId: e.responsableId ?? allUsers.find(u => u.name === e.responsable)?.id ?? '',
+      solicitadoPor: e.solicitadoPor ?? '',
+      horasEstimadas: e.horasEstimadas ?? '', impacts: e.impacts ?? [], modo: e.modo ?? 'extiende',
+    });
+    setEditId(e.id);
+    setShow(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   const filtered = entries.filter(e => {
@@ -256,7 +288,8 @@ function TabCambios({ user }: { user: any }) {
             {standup ? '¡Copiado!' : 'Copiar status'}
           </button>
           {canAccess(user?.role, 'write_bitacora') && (
-            <button onClick={()=>setShow(v=>!v)} style={{ display:'flex', alignItems:'center', gap:5, padding:'7px 14px', fontSize:12, background:'#dc2626', color:'#fff', border:'none', borderRadius:7, cursor:'pointer', fontWeight:600 }}>
+            <button onClick={()=>{ if (showForm) { setForm(emptyForm); setEditId(null); } setShow(v=>!v); }}
+              style={{ display:'flex', alignItems:'center', gap:5, padding:'7px 14px', fontSize:12, background:'#dc2626', color:'#fff', border:'none', borderRadius:7, cursor:'pointer', fontWeight:600 }}>
               <Plus size={13}/> {showForm ? 'Cerrar' : 'Nuevo cambio'}
             </button>
           )}
@@ -270,7 +303,13 @@ function TabCambios({ user }: { user: any }) {
             <div style={{ width:28, height:28, borderRadius:8, background:'#dc2626', display:'flex', alignItems:'center', justifyContent:'center' }}>
               <BookOpen size={14} color="#fff"/>
             </div>
-            <span style={{ fontSize:13, fontWeight:700, color:'#111' }}>Registrar cambio funcional</span>
+            <span style={{ fontSize:13, fontWeight:700, color:'#111' }}>
+              {editId ? 'Corregir cambio funcional' : 'Registrar cambio funcional'}</span>
+            {editId && (
+              <span style={{ fontSize:10, color:'#b91c1c', background:'#fff', border:'0.5px solid #fecaca',
+                             borderRadius:10, padding:'2px 8px', fontWeight:600 }}>
+                se conserva la fecha y quién lo registró</span>
+            )}
           </div>
           <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:10, marginBottom:10 }}>
             {[
@@ -320,8 +359,16 @@ function TabCambios({ user }: { user: any }) {
             </div>
           </div>
           <div style={{ display:'flex', gap:8, justifyContent:'flex-end' }}>
-            <button onClick={()=>setShow(false)} style={btnSec()}>Cancelar</button>
-            <button onClick={add} disabled={!form.projectId||!form.descripcion.trim()||!form.responsableId||form.horasEstimadas===''} style={{ ...btnPrimary(), opacity:(!form.projectId||!form.descripcion.trim()||!form.responsableId||form.horasEstimadas==='')?0.5:1 }}>Guardar cambio</button>
+            {(!form.responsableId || form.horasEstimadas==='') && (
+              <span style={{ alignSelf:'center', fontSize:10.5, color:'#b91c1c' }}>
+                Falta {!form.responsableId ? 'el responsable' : ''}
+                {!form.responsableId && form.horasEstimadas==='' ? ' y ' : ''}
+                {form.horasEstimadas==='' ? 'las horas estimadas' : ''}.
+              </span>
+            )}
+            <button onClick={()=>{ setShow(false); setEditId(null); setForm(emptyForm); }} style={btnSec()}>Cancelar</button>
+            <button onClick={add} disabled={!form.projectId||!form.descripcion.trim()||!form.responsableId||form.horasEstimadas===''} style={{ ...btnPrimary(), opacity:(!form.projectId||!form.descripcion.trim()||!form.responsableId||form.horasEstimadas==='')?0.5:1 }}>
+              {editId ? 'Guardar correcciones' : 'Guardar cambio'}</button>
           </div>
           {picker && form.projectId && (
             <ImpactPicker plans={outlinesFor(form.projectId)} value={form.impacts} accent="#7c3aed" title="Tareas impactadas por el cambio"
@@ -385,7 +432,16 @@ function TabCambios({ user }: { user: any }) {
                     : <em style={{fontSize:10,color:'#cbd5e1'}}>—</em>
                   }
                 </span>
-                <button onClick={()=>{ if(confirm('¿Eliminar este cambio?')) save(entries.filter(x=>x.id!==e.id)); }} style={{ border:'none', background:'none', cursor:'pointer', color:'#94a3b8', padding:2, display:'flex', alignItems:'center' }}><Trash2 size={12}/></button>
+                <span style={{ display:'flex', alignItems:'center', gap:2 }}>
+                  {puedeEscribir && (
+                    <button onClick={()=>editar(e)} title="Editar este cambio"
+                      style={{ border:'none', background:'none', cursor:'pointer', color: editId===e.id ? '#dc2626' : '#94a3b8', padding:2, display:'flex', alignItems:'center' }}><Pencil size={12}/></button>
+                  )}
+                  {puedeEscribir && (
+                    <button onClick={()=>{ if(confirm('¿Eliminar este cambio?')) { if (editId===e.id) { setEditId(null); setForm(emptyForm); setShow(false); } save(entries.filter(x=>x.id!==e.id)); } }} title="Eliminar"
+                      style={{ border:'none', background:'none', cursor:'pointer', color:'#94a3b8', padding:2, display:'flex', alignItems:'center' }}><Trash2 size={12}/></button>
+                  )}
+                </span>
               </div>
             );
           })}
