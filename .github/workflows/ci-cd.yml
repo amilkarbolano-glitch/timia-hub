@@ -58,11 +58,13 @@ jobs:
           git fetch origin integracion/omar --depth=1
           rm -rf /tmp/integracion && mkdir -p /tmp/integracion
           git --work-tree=/tmp/integracion checkout FETCH_HEAD -- .
+          # El sha se lee aquí: dentro de /tmp/integracion no hay repositorio y
+          # `git rev-parse` sale con 128.
+          SHA=$(git rev-parse --short FETCH_HEAD)
           cd /tmp/integracion
           npm install --legacy-peer-deps
           npm run build:client
           cp dist/index.html dist/404.html
-          SHA=$(git rev-parse --short FETCH_HEAD)
           echo "window.TIMIA_BUILD = { branch: 'integracion/omar', sha: '$SHA', at: '$(date -u +%Y-%m-%dT%H:%MZ)' };" >> dist/config.js
           mkdir -p "$GITHUB_WORKSPACE/dist/integracion"
           cp -r dist/. "$GITHUB_WORKSPACE/dist/integracion/"
