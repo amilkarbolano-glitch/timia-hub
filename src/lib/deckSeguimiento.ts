@@ -323,8 +323,10 @@ function resumen(pptx: any, img: Imagenes, d: DatosDeck) {
   s.addTable(
     [
       [
-        { text: 'Entregable/Bloque', options: { bold: true, color: HUMO, fill: { color: TAUPE }, align: 'center' } },
-        { text: 'Porcentaje', options: { bold: true, color: HUMO, fill: { color: TAUPE }, align: 'center' } },
+        // Las cabeceras de tabla van en vino, no en el café de las pastillas: es
+        // como están en el reporte que se venía enviando, y José lo prefiere así.
+        { text: 'Entregable/Bloque', options: { bold: true, color: HUMO, fill: { color: MAGENTA }, align: 'center' } },
+        { text: 'Porcentaje', options: { bold: true, color: HUMO, fill: { color: MAGENTA }, align: 'center' } },
       ],
       ...d.resumen.map(r => ([
         { text: r.label, options: { align: 'left' } },
@@ -347,8 +349,8 @@ function resumen(pptx: any, img: Imagenes, d: DatosDeck) {
   s.addTable(
     [
       [
-        { text: 'Equipo', options: { bold: true, color: HUMO, fill: { color: TAUPE } } },
-        { text: 'Responsable', options: { bold: true, color: HUMO, fill: { color: TAUPE } } },
+        { text: 'Equipo', options: { bold: true, color: HUMO, fill: { color: MAGENTA } } },
+        { text: 'Responsable', options: { bold: true, color: HUMO, fill: { color: MAGENTA } } },
       ],
       [{ text: 'Responsable BBVA' }, { text: d.respBBVA || '—' }],
       [{ text: 'Responsable Timia' }, { text: d.respTimia || '—' }],
