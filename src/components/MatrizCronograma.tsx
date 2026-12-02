@@ -8,9 +8,10 @@
 // de abrir actividad por actividad.
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Eraser, Paintbrush, Info } from 'lucide-react';
+import { Eraser, Paintbrush, Info, AlertTriangle } from 'lucide-react';
 import { respDe, type PlanEntregableConfig, type PlanActivityConfig } from '../lib/adminStore';
 import { marcasDe, factorFase, marcasFase, seriePlanFase, seriePlanConsolidada, factorGlobal, type AvanceFase } from '../lib/avance';
+import { ultimaSemanaMarcada } from '../lib/planSemanas';
 import { metaActividad } from '../lib/plantillas';
 
 /** Tres densidades: la matriz se lee distinto según si el plan tiene 10 o 40 semanas. */
@@ -122,6 +123,12 @@ export default function MatrizCronograma({
   const casillasTotal = fases.reduce((s, f) => s + marcasFase(f), 0);
   const consolidado = seriePlanConsolidada(fases, totalWeeks);
 
+  // Casillas que se salen del cronograma: invisibles en la matriz, pero muy
+  // visibles en el plan generado.
+  const ultimaMarcada = ultimaSemanaMarcada(entregables);
+  const desbordadas = entregables.reduce((s, ent) => s + ent.activities.reduce(
+    (s2, a) => s2 + marcasDe(a as never).filter(w => w > totalWeeks).length, 0), 0);
+
   const th: React.CSSProperties = { position: 'sticky', top: 0, zIndex: 3, background: '#f8fafc', borderBottom: '1px solid #e2e8f0' };
   const celdaLabel: React.CSSProperties = {
     position: 'sticky', left: 0, zIndex: 2, background: '#fff', width: LABEL_W, minWidth: LABEL_W, maxWidth: LABEL_W,
@@ -137,6 +144,17 @@ export default function MatrizCronograma({
         {!readOnly && (
           <span style={{ fontSize: 9, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 4 }}>
             <Info size={10}/> clic para marcar una semana, arrastrá para pintar varias
+          </span>
+        )}
+        {/* Si quedaron casillas más allá de la última columna no se ven, pero el
+            Plan de Trabajo sí las dibuja y su rejilla crece hasta ahí. Mejor
+            decirlo aquí que descubrirlo cuando el plan sale con el doble de
+            semanas. */}
+        {desbordadas > 0 && (
+          <span title={`Hay casillas marcadas hasta la semana ${ultimaMarcada}, y el cronograma tiene ${totalWeeks}. No se ven aquí, pero el plan generado llegaría hasta la semana ${ultimaMarcada}. Ajusta las semanas del cronograma o vuelve a pintar esas actividades.`}
+            style={{ display:'flex', alignItems:'center', gap:4, fontSize:9.5, fontWeight:700, color:'#b45309',
+                     background:'#fffbeb', border:'1px solid #fde68a', borderRadius:6, padding:'2px 8px' }}>
+            <AlertTriangle size={10}/> {desbordadas} casilla{desbordadas !== 1 ? 's' : ''} fuera del cronograma (hasta S{ultimaMarcada})
           </span>
         )}
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
