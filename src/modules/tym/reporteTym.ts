@@ -9,6 +9,17 @@ export function errorRangoReporte(desde: string, hasta: string): string {
     ? 'Selecciona fechas válidas; la fecha fin no puede ser anterior al inicio.' : '';
 }
 
+/** Una etapa entra al reporte si su fecha fin cae en el rango.
+ *
+ *  Esto ya cumple lo que pidió Omar por correo el 2 de diciembre para el Reporte
+ *  Histórico: una etapa finalizada tiene fecha fin (se la escribe `datosCierre`),
+ *  así que solo sale cuando esa fecha cae dentro del filtro. Las abiertas no
+ *  tienen fecha fin y salen siempre, que es el trabajo en curso.
+ *
+ *  La excepción deliberada es la etapa cerrada sin fecha fin: dato viejo, anterior
+ *  a que el cierre la escribiera siempre. Esa sigue saliendo en cualquier rango a
+ *  propósito (la cubre el caso `legado` de verif-tym-cierre). Exigirle fecha la
+ *  dejaría invisible en todos los rangos, sin forma de encontrarla nunca. */
 export const cumpleFechaFin = (et: EtapaTym, desde: string, hasta: string) =>
   !et.fin || (fechaValida(et.fin) && et.fin >= desde && et.fin <= hasta);
 

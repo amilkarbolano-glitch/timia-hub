@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify';
 import type { AdminUser } from '../../lib/adminStore';
-import { incidenciaCompleta, sanearNombre, textoDeHtml } from './etapas';
+import { incidenciaCompleta, sanearNombre } from './etapas';
 import { errorRangoReporte, seleccionarEtapasReporte } from './reporteTym';
 import type { EntregableTym, EtapaTym } from './tipos';
 
@@ -20,10 +20,86 @@ const escapar = (texto: string) => {
   div.textContent = texto;
   return div.innerHTML;
 };
-const nombre = (et: EtapaTym) => et.nombreHtml === undefined ? escapar(et.label) : sanearNombre(et.nombreHtml);
-const cierre = (et: EtapaTym) => et.estado === 'done'
-  ? `<div><strong>Justificación de finalización:</strong> ${et.justificacionCierreHtml && textoDeHtml(et.justificacionCierreHtml)
-    ? sanearNombre(et.justificacionCierreHtml) : 'Cierre anterior sin justificación registrada.'}</div>` : '';
+
+/** Una URL http(s) suelta dentro de un texto. La puntuación final se deja fuera
+ *  del enlace: en "mira https://x.com/a, gracias" la coma no es parte de la URL. */
+const URL_SUELTA = /https?:\/\/[^\s<>"']+/gi;
+/** Sin la bandera global, a propósito: `test` sobre un regex global mueve su
+ *  lastIndex y el siguiente texto empezaría a buscar desde donde quedó. */
+const TIENE_URL = /https?:\/\/[^\s<>"']+/i;
+const RECORTE_FINAL = /[.,;:!?)\]}>'"]+$/;
+
+/** Convierte el texto que escribió una persona en HTML para el correo: escapa
+ *  TODO y después enlaza las URLs que haya escrito.
+ *
+ *  Acordado con Omar por correo el 2 de diciembre: pidió que un enlace escrito en
+ *  el avance llegue clickeable al correo. Se hace así, y no renderizando el HTML
+ *  del campo, porque ese texto lo escribe cualquier integrante y el correo sale
+ *  firmado por nosotros hacia los buzones del equipo y del cliente: renderizar su
+ *  HTML sin escapar sería inyección en el buzón de quien lo abre. Escapando
+ *  primero, lo único que puede producir el usuario es un enlace http(s).
+ *  `anclaSegura` construye el <a> con el DOM, nunca pegando cadenas. */
+function anclaSegura(url: string): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.setAttribute('href', url);
+  a.setAttribute('rel', 'noopener noreferrer');
+  a.setAttribute('target', '_blank');
+  a.textContent = url;
+  return a;
+}
+
+export function autoenlazarTexto(texto: string): string {
+  const contenedor = document.createElement('div');
+  let desde = 0;
+  for (const encontrado of texto.matchAll(URL_SUELTA)) {
+    const bruta = encontrado[0];
+    const url = bruta.replace(RECORTE_FINAL, '');
+    if (!url) continue;
+    const inicio = encontrado.index!;
+    contenedor.append(document.createTextNode(texto.slice(desde, inicio)));
+    contenedor.append(anclaSegura(url));
+    desde = inicio + url.length;
+  }
+  contenedor.append(document.createTextNode(texto.slice(desde)));
+  return contenedor.innerHTML;
+}
+
+/** Lo mismo, sobre un HTML ya saneado: enlaza las URLs sueltas que quedaron como
+ *  texto, sin tocar los enlaces que ya existen ni volver a enlazar su contenido. */
+export function autoenlazarHtml(htmlSaneado: string): string {
+  const contenedor = document.createElement('div');
+  contenedor.innerHTML = htmlSaneado;
+  // Recorrido propio en vez de TreeWalker: `NodeFilter` no es global en el jsdom
+  // de los scripts de verificación y el recorrido se caía antes de enlazar nada.
+  const textos: Text[] = [];
+  const recoger = (nodo: Node) => {
+    for (const hijo of Array.from(nodo.childNodes)) {
+      if (hijo.nodeType === 3) textos.push(hijo as Text);
+      else if (hijo.nodeType === 1 && (hijo as Element).tagName !== 'A') recoger(hijo);
+    }
+  };
+  recoger(contenedor);
+  for (const nodo of textos) {
+    const texto = nodo.nodeValue ?? '';
+    if (!TIENE_URL.test(texto)) continue;
+    const piezas = document.createDocumentFragment();
+    let desde = 0;
+    for (const encontrado of texto.matchAll(URL_SUELTA)) {
+      const url = encontrado[0].replace(RECORTE_FINAL, '');
+      if (!url) continue;
+      const inicio = encontrado.index!;
+      piezas.append(document.createTextNode(texto.slice(desde, inicio)));
+      piezas.append(anclaSegura(url));
+      desde = inicio + url.length;
+    }
+    piezas.append(document.createTextNode(texto.slice(desde)));
+    nodo.replaceWith(piezas);
+  }
+  return contenedor.innerHTML;
+}
+
+const nombre = (et: EtapaTym) => et.nombreHtml === undefined
+  ? autoenlazarTexto(et.label) : autoenlazarHtml(sanearNombre(et.nombreHtml));
 const tipoActivo = (et: EtapaTym, tipo: 'alerta' | 'bloqueante') =>
   et.estado === 'review' && incidenciaCompleta(et) && et.tipoIncidencia === tipo;
 
@@ -67,7 +143,7 @@ export function generarCorreoTym(seleccion: SeleccionCorreoTym, contexto: { proy
       const actividades = e.activities.map(a => {
         const etapas = (a.etapas ?? []).filter(et => tipoActivo(et, tipo));
         return etapas.length ? `<li><em>${escapar(a.label)}</em><ul>${etapas.map(et =>
-          `<li>${nombre(et)}<ul><li>${escapar(et.alerta!)}</li></ul></li>`).join('')}</ul></li>` : '';
+          `<li>${nombre(et)}<ul><li>${autoenlazarTexto(et.alerta!)}</li></ul></li>`).join('')}</ul></li>` : '';
       }).join('');
       return actividades ? `<li><strong>${escapar(e.label)}</strong><ul>${actividades}</ul></li>` : '';
     }).join('');
@@ -78,7 +154,10 @@ export function generarCorreoTym(seleccion: SeleccionCorreoTym, contexto: { proy
     const iconos = `${etapas.some(et => tipoActivo(et, 'alerta')) ? ' ⚠️' : ''}${etapas.some(et => tipoActivo(et, 'bloqueante')) ? ' 🔴' : ''}`;
     return `<p><strong>${escapar(e.label)}${iconos}</strong></p><ul>${e.activities.map(a =>
       `<li><span data-subtarea="true">${escapar(a.label)}</span><ul>${(a.etapas ?? []).map(et =>
-        `<li>${nombre(et)}${et.estado === 'review' ? ' <strong>[Detenido]</strong>' : et.estado === 'done' ? ' <strong>[Completado]</strong>' : ''}${cierre(et)}</li>`
+        // La justificación de finalización NO va en el correo: es de uso interno,
+        // pedido por Omar por correo el 2 de diciembre. Se sigue viendo en la
+        // aplicación (EvidenciaCierre, en Reporte Histórico y en el detalle).
+        `<li>${nombre(et)}${et.estado === 'review' ? ' <strong>[Detenido]</strong>' : et.estado === 'done' ? ' <strong>[Completado]</strong>' : ''}</li>`
       ).join('')}</ul></li>`).join('')}</ul>`;
   }).join(''));
   return sanearCorreoTym(`

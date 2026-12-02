@@ -127,12 +127,6 @@ export default function RolesPermissions() {
           <Lock size={12} /> Solo quien tenga el permiso roles.manage (gerente de cuenta / PM) puede modificar la matriz. Estás viendo la configuración vigente.
         </div>
       )}
-      <p role="note" style={{ padding: '10px 12px', background: '#f0fdfa', color: '#0f766e', fontSize: 12, borderRadius: 8 }}>
-        Proyectos T&amp;M: <strong>Acceder al módulo T&amp;M</strong> es obligatorio para cualquier otra capacidad.
-        Los permisos «cualquier integrante» incluyen el trabajo propio. En modo API, las escrituras también requieren
-        los permisos genéricos indicados en cada fila; esta fase no modifica la autorización del servidor.
-      </p>
-
       {/* Tarjetas de rol */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 8, marginBottom: 14 }}>
         {ROLES.map(r => {

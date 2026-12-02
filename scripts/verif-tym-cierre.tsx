@@ -156,8 +156,16 @@ async function editarHtml(label: string, html: string) {
 try {
   await act(async () => { root.render(<Detalle plan={plan} onGuardarPlan={() => {}} equipo={equipo} personaId="ana" personal usuario={ana} onPendiente={() => {}}/>); });
   await click('Desplegar actividad 1.1');
-  assert.equal(!!container.querySelector('[aria-label="Editar etapa 1.1.3"]'), false, 'Cierre heredado bloqueado');
-  assert.ok(container.textContent?.includes('Cierre anterior sin justificación registrada.'));
+  // Tareas Activas dejó de listar las etapas finalizadas (pedido de Omar por
+  // correo, 2 de diciembre): se consultan en el Reporte Histórico. Antes aquí se
+  // comprobaba que la 1.1.3 —entonces una etapa cerrada— no tuviera botón Editar;
+  // ahora lo que se comprueba es que ninguna cerrada aparezca, y que se avise.
+  for (const cerrada of ['cerradaAnterior', 'legado']) {
+    assert.ok(!container.textContent?.includes(cerrada), `Etapa finalizada ${cerrada} fuera de Tareas Activas`);
+  }
+  assert.ok(container.textContent?.includes('no se muestran aquí'), 'Avisa cuántas finalizadas quedaron ocultas');
+  assert.ok(!container.textContent?.includes('Cierre anterior sin justificación registrada.'),
+    'La evidencia de cierre se consulta en el Reporte Histórico');
   await change(select('Estado de la etapa 1.1.1'), 'done');
   await click('Finalizar etapa');
   assert.ok(container.querySelector('[role="dialog"] [role="alert"]'));
@@ -173,11 +181,15 @@ try {
   } finally { w.Storage.prototype.setItem = originalSet; }
   await click('Reintentar guardado');
   assert.equal(!!container.querySelector('[role="dialog"]'), false);
-  assert.equal(!!container.querySelector('[aria-label="Estado de la etapa 1.1.1"]'), false);
-  assert.equal(!!container.querySelector('[aria-label="Editar etapa 1.1.1"]'), false);
-  assert.equal(!!container.querySelector('[aria-label="Responsable de la etapa 1.1.1"]'), false);
-  assert.equal(!!container.querySelector('[aria-label="Eliminar etapa 1.1.1"]'), false);
-  assert.ok(container.textContent?.includes('Entrega verificada'));
+  // Al finalizarla, la etapa sale de Tareas Activas: antes se quedaba en la lista
+  // en modo solo lectura y aquí se comprobaba que perdiera sus controles. Con el
+  // cambio pedido por Omar (correo del 2 de diciembre) ya no se lista, así que lo
+  // que se comprueba es que la lista encoja y que su justificación no se quede.
+  assert.deepEqual(
+    Array.from(container.querySelectorAll('[aria-label^="Editar etapa 1.1."]')).map(n => n.getAttribute('aria-label')),
+    ['Editar etapa 1.1.1', 'Editar etapa 1.1.2'], 'La etapa recién finalizada deja de listarse');
+  assert.ok(!container.textContent?.includes('Entrega verificada'),
+    'La justificación de cierre se consulta en el Reporte Histórico');
   await click('Reporte Histórico');
   await change(container.querySelector<HTMLInputElement>('[aria-label="Fecha inicio del reporte"]')!, desde);
   await change(container.querySelector<HTMLInputElement>('[aria-label="Fecha fin del reporte"]')!, hasta);
@@ -198,7 +210,10 @@ try {
   await editarHtml('Justificación de finalización', '<p>Bloqueo <em>resuelto</em></p>');
   await click('Guardar cambios');
   assert.equal(!!container.querySelector('[role="dialog"]'), false);
-  assert.equal(leerEstructura(plan).entregables[0].activities[0].etapas![1].fin, fechaLocal());
+  // Por id y no por posición: al dejar de listarse las finalizadas, el número que
+  // se ve en pantalla (1.1.2) ya no coincide con el índice del arreglo.
+  const porId = (id: string) => leerEstructura(plan).entregables[0].activities[0].etapas!.find(e => e.id === id)!;
+  assert.equal(porId('backlog').fin, fechaLocal());
   assert.equal(!!container.querySelector('[aria-label="Editar etapa 1.1.2"]'), false);
   await click('Agregar etapa');
   await change(select('Estado de la etapa en formulario'), 'done');
@@ -212,7 +227,13 @@ try {
   assert.ok(nueva.justificacionCierreHtml?.includes('<strong>registro</strong>'));
   const correoCierre = generarCorreoTym(seleccionarCorreoTym(leerEstructura(plan).entregables, equipo, 'ana', fechaLocal(), fechaLocal()),
     { proyecto: 'CLOSE', colaborador: 'ana', desde: fechaLocal(), hasta: fechaLocal() });
-  assert.ok(correoCierre.includes('Cierre desde el') && correoCierre.includes('Justificación de finalización'));
+  // La justificación de finalización dejó de ir en el correo: es de uso interno
+  // (pedido de Omar por correo, 2 de diciembre). La etapa cerrada sí sigue
+  // saliendo, marcada como completada, y la justificación se consulta en la
+  // aplicación (Reporte Histórico y detalle de la etapa).
+  assert.ok(!correoCierre.includes('Justificación de finalización'), 'El correo no lleva la justificación');
+  assert.ok(!correoCierre.includes('Cierre desde el'), 'Ni el texto que escribió quien cerró');
+  assert.ok(correoCierre.includes('[Completado]'), 'La etapa finalizada sigue saliendo en el correo');
 } finally {
   await act(async () => { root.unmount(); });
   w.close();

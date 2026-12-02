@@ -115,6 +115,42 @@ assert.ok(salida.textContent?.includes('Revisiones pendientes'));
 assert.ok((salida.textContent?.indexOf('Entrega <segura>') ?? -1) < (salida.textContent?.indexOf('Revisiones pendientes') ?? -1));
 assert.equal(salida.querySelector('li p')?.getAttribute('style')?.includes('display: inline'), true);
 assert.ok(!salida.textContent?.includes('📝'));
+// ── Enlaces del avance en el correo ──────────────────────────────────────────
+// Omar pidió (correo del 2 de diciembre) que un enlace escrito en el avance
+// llegue clickeable. Se hace escapando el texto y detectando las URLs, nunca
+// renderizando el HTML que escribió la persona: eso sería inyección en el buzón
+// de quien abre el correo. Estas comprobaciones fijan las dos mitades.
+const conEnlaces: EntregableTym[] = [{ id: 'l', label: 'Enlaces', estado: 'backlog', activities: [
+  { id: 'la', label: 'Actividad', etapas: [
+    et('urlSuelta', { nombreHtml: undefined, label: 'Avance en https://example.test/pr/42, pendiente revisar' }),
+    et('urlEnHtml', { nombreHtml: '<p>Ver <strong>PR</strong> en https://example.test/pr/7.</p>' }),
+    et('urlEnAlerta', { estado: 'review', tipoIncidencia: 'alerta', alerta: 'Esperando https://example.test/ticket/9' }),
+    et('intentoHtml', { nombreHtml: undefined, label: '<img src=x onerror=alert(1)> y <b>negrita</b>' }),
+  ] },
+] }];
+const htmlEnlaces = generarCorreoTym(
+  seleccionarCorreoTym(conEnlaces, [ana], 'ana', desde, hasta),
+  { proyecto: 'Enlaces', colaborador: 'ana', desde, hasta });
+const vistaEnlaces = document.createElement('div'); vistaEnlaces.innerHTML = htmlEnlaces;
+const href = (parcial: string) => Array.from(vistaEnlaces.querySelectorAll('a'))
+  .find(a => a.getAttribute('href')?.includes(parcial));
+assert.ok(href('/pr/42'), 'URL suelta en el nombre se vuelve enlace');
+assert.ok(href('/pr/7'), 'URL suelta dentro de HTML saneado también');
+assert.ok(href('/ticket/9'), 'URL suelta en la justificación de la alerta también');
+for (const a of vistaEnlaces.querySelectorAll('a')) {
+  assert.equal(a.getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(a.getAttribute('target'), '_blank');
+  assert.ok(/^https?:\/\//.test(a.getAttribute('href') ?? ''), 'Solo http(s)');
+}
+// La puntuación final no entra en el enlace.
+assert.equal(href('/pr/42')!.getAttribute('href'), 'https://example.test/pr/42');
+assert.equal(href('/pr/7')!.getAttribute('href'), 'https://example.test/pr/7');
+// Y lo que escribió la persona sigue escapado: ni etiquetas ni atributos suyos.
+assert.equal(vistaEnlaces.querySelector('img'), null, 'El HTML del usuario no se renderiza');
+assert.equal(vistaEnlaces.querySelector('[onerror]'), null, 'Ningún atributo del usuario sobrevive');
+assert.ok(vistaEnlaces.textContent?.includes('<img src=x onerror=alert(1)> y <b>negrita</b>'),
+  'Se ve tal cual lo escribió, como texto');
+
 const saneado = sanearCorreoTym('<p style="color:red;background:yellow" onclick="alert(1)">Seguro<script>alert(1)</script><a href="javascript:alert(1)">enlace</a><img src=x></p>');
 assert.ok(!/onclick|javascript:|<script|<img|red|yellow/.test(saneado));
 assert.ok(sanearCorreoTym(saneado).includes('Seguro'));

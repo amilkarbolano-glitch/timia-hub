@@ -40,7 +40,7 @@ export default function HistoricoTym({ entregables, equipo, personaId, desde, ha
   return <section aria-label="Reporte Histórico" className="min-w-0">
     <h2 className="text-lg font-bold text-slate-900">Reporte Histórico</h2>
     <p className="text-xs leading-relaxed text-slate-600">Este reporte refleja la estructura actual, no versiones históricas guardadas.
-      {' '}Incluye etapas sin fecha fin o con fecha fin entre {desde} y {hasta}, inclusive. El contexto adicional no cuenta como coincidencia del rango.</p>
+      {' '}Una etapa finalizada aparece solo si su fecha de finalización está entre {desde} y {hasta}, inclusive. Las etapas abiertas, que todavía no tienen fecha fin, aparecen siempre. El contexto adicional no cuenta como coincidencia del rango.</p>
     <SeguimientoTym entregables={seleccion.entregables} equipo={equipo} umbralDias={umbralDias}/>
     {!seleccion.grupos.length && <p role="status" className="rounded-lg border border-dashed border-slate-300 p-6 text-sm text-slate-600">No hay etapas que cumplan los criterios del reporte.</p>}
     {seleccion.grupos.map(g => <section key={g.persona.id} aria-label={`Histórico de ${g.persona.name}`} className="mb-6 min-w-0">

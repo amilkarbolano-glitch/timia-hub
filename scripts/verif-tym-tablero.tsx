@@ -237,7 +237,16 @@ async function crear(label: string, scope: ParentNode = project()) {
   const before = snapshot();
   const estadoLabel = label === 'Agregar etapa' ? 'Estado de la etapa en formulario' : 'Estado del nuevo elemento';
   assert.equal(select(estadoLabel).value, 'backlog');
-  assert.equal(container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!.disabled, false);
+  const enviar = () => container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
+  // La descripción del entregable es obligatoria al crear (pedido de Omar por
+  // correo, 2 de diciembre): el botón nace deshabilitado y solo se habilita al
+  // escribirla. Los otros dos tipos no la piden y arrancan habilitados.
+  if (label === 'Agregar entregable') {
+    assert.equal(enviar().disabled, true, 'Entregable sin descripción no se puede crear');
+    await change(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción del entregable"]')!,
+      'Alcance del entregable de prueba');
+  }
+  assert.equal(enviar().disabled, false);
   assert.equal(snapshot(), before, 'Abrir formulario no escribe');
   await change(select(estadoLabel), 'review');
   if (label === 'Agregar etapa') {

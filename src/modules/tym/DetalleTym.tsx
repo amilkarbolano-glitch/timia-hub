@@ -271,6 +271,14 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       setErrorCreacion('Selecciona nombre, estado, responsable y peso válidos.');
       return;
     }
+    // Al crear un entregable, descripción y responsable son obligatorios: lo pidió
+    // Omar por correo el 2 de diciembre y eligió que aplique solo al crear, para no
+    // bloquear la edición de los entregables viejos que nacieron sin descripción.
+    // El responsable ya era obligatorio para los tres tipos (`asignado`, arriba).
+    if (creacion.tipo === 'entregable' && !creacion.descripcion?.trim()) {
+      setErrorCreacion('Escribe la descripción del entregable.');
+      return;
+    }
     const id = nuevoId();
     const comun = { id, label: creacion.nombre.trim(), responsableId: asignado.id, visible: true };
     let exito: boolean;
@@ -588,7 +596,12 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
               {!ent.activities.length && <p style={{ margin: '8px 0', color: '#64748b', fontSize: 12 }}>{soloLectura ? 'Sin actividades.' : 'Sin actividades. Agrega una actividad a este entregable.'}</p>}
               {ent.activities.map((act, ai) => {
                 const tarea = planActual.tareas.find(t => t.id === act.id);
-                const etapasActividad = act.etapas ?? [];
+                // Tareas Activas enseña solo lo que sigue abierto, acordado con Omar por
+                // correo el 2 de diciembre: las etapas finalizadas se consultan en el
+                // Reporte Histórico. El peso sigue sumándose sobre TODAS las etapas de la
+                // actividad (`completa`), porque el 100% no cambia al cerrar una etapa.
+                const etapasActividad = (act.etapas ?? []).filter(et => et.estado !== 'done');
+                const finalizadasOcultas = (act.etapas ?? []).length - etapasActividad.length;
                 const completa = entregables.find(e => e.id === ent.id)!.activities.find(a => a.id === act.id)!;
                 const total = (completa.etapas ?? []).filter(esVisible).reduce((s, et) => s + et.peso, 0);
                 const correcto = total === 100;
@@ -635,7 +648,14 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                             {!panorama && completa.etapas?.length !== etapasActividad.length && ' · total de toda la actividad'}
                           </span>}
                         </div>
-                        {!etapasActividad.length && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>{soloLectura ? 'Sin etapas.' : 'Sin etapas. Agrega etapas para definir su distribución porcentual.'}</p>}
+                        {!etapasActividad.length && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>{
+                          finalizadasOcultas
+                            ? `Todas las etapas de esta actividad están finalizadas (${finalizadasOcultas}). Puedes consultarlas en el Reporte Histórico.`
+                            : soloLectura ? 'Sin etapas.' : 'Sin etapas. Agrega etapas para definir su distribución porcentual.'
+                        }</p>}
+                        {!!etapasActividad.length && !!finalizadasOcultas && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
+                          {finalizadasOcultas === 1 ? '1 etapa finalizada no se muestra aquí' : `${finalizadasOcultas} etapas finalizadas no se muestran aquí`}; quedan en el Reporte Histórico.
+                        </p>}
                         <ol className="m-0 list-none divide-y divide-slate-200 p-0">
                         {etapasActividad.map((et, eti) => (
                           <li key={et.id} className="min-w-0 py-4">
@@ -704,8 +724,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
           </label>}
           {creacion.tipo === 'etapa' && <CamposEtapaTym value={camposEtapa} onChange={c => setCamposEtapa({ ...camposEtapa, ...c })}
             disabled={!!pendiente} nombreLabel="Nombre de la nueva etapa"/>}
-          {creacion.tipo === 'entregable' && <label>Descripción <span className="text-xs text-slate-500">(opcional)</span>
-            <textarea aria-label="Descripción del entregable" rows={3} value={creacion.descripcion ?? ''} disabled={!!pendiente}
+          {creacion.tipo === 'entregable' && <label>Descripción
+            <textarea aria-label="Descripción del entregable" rows={3} required value={creacion.descripcion ?? ''} disabled={!!pendiente}
               placeholder="Describe el alcance o propósito del entregable"
               onChange={ev => setCreacion({ ...creacion, descripcion: ev.target.value })}
               style={{ ...campo, width: '100%', boxSizing: 'border-box', marginTop: 6, resize: 'vertical', fontFamily: 'inherit' }}/>
@@ -739,7 +759,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => setCreacion(null)} style={accion}>Cancelar</button>
             {pendiente && errorGuardado && <button type="button" onClick={reintentar} style={accion}>Reintentar guardado</button>}
-            <button type="submit" disabled={!creacion.nombre.trim() || !esEstado(creacion.tipo === 'etapa' ? camposEtapa.estado : creacion.estado) || !!pendiente} style={accion}>Crear elemento</button>
+            <button type="submit" disabled={!creacion.nombre.trim() || !esEstado(creacion.tipo === 'etapa' ? camposEtapa.estado : creacion.estado) || !!pendiente
+              || (creacion.tipo === 'entregable' && !creacion.descripcion?.trim())} style={accion}>Crear elemento</button>
           </div>
         </form>
       </DialogoTym>}
