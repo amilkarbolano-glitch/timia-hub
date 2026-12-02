@@ -5,6 +5,7 @@ import {
   Plus, Trash2, Printer, Pencil, Mail, MessageSquare, Link2, Copy,
 } from 'lucide-react';
 import { PROJECTS, useAuth, canAccess, canInProject } from '../contexts/AuthContext';
+import { puedeRenombrarProyecto } from '../lib/permissions';
 import { FlowStepper } from './SetupProject';
 import ImpactPicker, { ImpactChips, impactLabel, type PlanOutline } from './ImpactPicker';
 import { HiloBadge, HiloPanel, HiloForm, hilosDeActividad, ResponsableInput, ResponsableChip, usuariosDeProyecto } from './HilosCorreo';
@@ -1790,7 +1791,7 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
   const [renombrado, setRenombrado] = useState<string | null>(null);
   const proyectoAdmin = adminStore.getProjects().find(p => p.id === plan.projectId);
   const nombreProyecto = renombrado ?? proyectoAdmin?.name?.trim() ?? plan.projectId;
-  const puedeRenombrar = !!usuarioActual && canInProject(usuarioActual, 'projects.manage', plan.projectId);
+  const puedeRenombrar = puedeRenombrarProyecto(usuarioActual, plan.projectId);
   // Los responsables se leen de correo_config, no del plan: un plan generado
   // desde Estimaciones nace con "Por definir" fijo y la cabecera lo repetía aunque
   // ya estuvieran escritos desde Generar correo. Se releen al guardar.
@@ -4421,7 +4422,7 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
             // en la lista se lee el nombre y el id queda al lado solo si difieren.
             const registro = adminStore.getProjects().find(pr => pr.id === pid);
             const nombre = renombradosLateral[pid] ?? registro?.name?.trim() ?? pid;
-            const puedeRenombrarEste = !!user && canInProject(user, 'projects.manage', pid);
+            const puedeRenombrarEste = puedeRenombrarProyecto(user, pid);
             return (
               // Contenedor en vez de un solo botón: el lápiz es otro botón y
               // un botón dentro de otro no es HTML válido.

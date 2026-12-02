@@ -13,6 +13,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { id: 'projects.view_all',   module: 'Proyectos', label: 'Ver todos los proyectos (no solo los asignados)' },
   { id: 'projects.create',     module: 'Proyectos', label: 'Crear proyectos (wizard) y plantillas' },
   { id: 'projects.manage',     module: 'Proyectos', label: 'Administrar proyectos (Panel Admin)' },
+  { id: 'projects.rename',     module: 'Proyectos', label: 'Renombrar un proyecto propio' },
   { id: 'team.manage',         module: 'Equipo',    label: 'Gestionar usuarios y su asignación a proyectos' },
   { id: 'roles.manage',        module: 'Equipo',    label: 'Editar la matriz de roles y permisos' },
   { id: 'config.manage',       module: 'Equipo',    label: 'Configurar ANS, festivos y parámetros' },
@@ -78,6 +79,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'fabrica.view',
     'tr.view', 'tr.load_own', 'tr.load_any', 'tr.manage_features',
     'bank_status.view', 'standup.generate',
+    // Cambiar el nombre visible de su proyecto. El id no cambia, y crear,
+    // archivar o tocar cualquier otro campo sigue pidiendo projects.manage.
+    'projects.rename',
   ],
   // Desarrollador: ve lo suyo, mueve sus tareas, reporta bloqueantes, carga su TR
   developer: [
@@ -301,6 +305,21 @@ export function canInProject(user: { id: string; role: string; projectIds?: stri
   if (!hasPermission(role, permission)) return false;
   // sin projects.view_all, además debe estar asignado al proyecto
   return hasPermission(role, 'projects.view_all') || (user.projectIds ?? []).includes(projectId);
+}
+
+/** ¿Puede cambiarle el nombre a este proyecto?
+ *
+ * Antes el lápiz pedía `projects.manage`, que es el permiso del Panel Admin: a
+ * un líder técnico le dejaba el proyecto sin renombrar aunque fuera el suyo, y
+ * dárselo para eso le habría abierto la administración entera de la plataforma.
+ * Por eso el renombrado tiene permiso propio, y el de administrar sigue
+ * valiendo por sí solo para que nadie pierda lo que ya podía hacer. */
+export function puedeRenombrarProyecto(
+  user: { id: string; role: string; projectIds?: string[] } | null | undefined,
+  projectId: string,
+): boolean {
+  return canInProject(user, 'projects.rename', projectId)
+      || canInProject(user, 'projects.manage', projectId);
 }
 
 export function hasPermission(role: string | undefined, permission: string): boolean {
