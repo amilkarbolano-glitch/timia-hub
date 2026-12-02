@@ -106,7 +106,30 @@ try {
   assert.equal(adminStore.getCorreoConfig()[ID].respTimia, undefined);
   assert.equal(responsablesDe(ID).respTimia, 'Por definir');
 
-  console.log('OK: responsables editables desde la cabecera, un solo dato con Generar correo, sin pisar sda ni alcance');
+  // ── Renombrar: el nombre manda y el identificador no se toca ─────────────
+  // Se puede abrir desde la cabecera y desde la lista lateral; las dos usan el
+  // mismo diálogo, así que se comprueba el diálogo una vez.
+  const { RenombrarProyecto } = await import('../src/components/RenombrarProyecto');
+  adminStore.saveProjects([{ id: ID, name: 'Proyecto SDATOOL-58', client: 'BBVA', active: true } as never]);
+  const proyecto = adminStore.getProjects().find(p => p.id === ID)!;
+  let nombreNuevo = '';
+  await act(async () => {
+    root.render(<RenombrarProyecto proyecto={proyecto} onCerrar={() => {}} onGuardado={n => { nombreNuevo = n; }}/>);
+  });
+  const entrada = container.querySelector('input') as HTMLInputElement;
+  assert.equal(entrada.value, 'Proyecto SDATOOL-58', 'Abre con el nombre actual');
+  assert.equal(boton('Guardar')?.disabled, true, 'Sin cambios no se guarda');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value')!.set!.call(entrada, '  Herramienta SDA  ');
+    entrada.dispatchEvent(new w.Event('input', { bubbles: true }));
+  });
+  await click('Guardar');
+  assert.equal(nombreNuevo, 'Herramienta SDA', 'Se guarda recortado');
+  const renombrado = adminStore.getProjects().find(p => p.id === ID)!;
+  assert.equal(renombrado.name, 'Herramienta SDA');
+  assert.equal(renombrado.id, ID, 'El identificador no cambia: es lo que enlaza todo');
+
+  console.log('OK: responsables editables desde la cabecera, un solo dato con Generar correo, sin pisar sda ni alcance; renombrar cambia el nombre y nunca el id');
 } finally {
   await act(async () => { root.unmount(); });
   w.close();
