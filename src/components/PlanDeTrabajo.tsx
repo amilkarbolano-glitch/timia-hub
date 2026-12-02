@@ -3404,13 +3404,18 @@ function buildEffectivePlans(): WorkPlan[] {
 
 /** % efectivo de una actividad sin estado React (misma lógica que getActivityPct del componente). */
 function purePct(planKey: string, eid: string, i: number, act: PlanActivity, etapaStates: EtapaStates, pcts: Record<string, number>): number {
+  // El mismo orden que usa la pantalla del plan: el % puesto a mano manda sobre
+  // el que calculan las subtareas. Aquí estaba al revés —primero las etapas— y
+  // una actividad con subtareas y % manual valía una cosa en el plan y otra en
+  // el resumen del tablero.
+  const k = `${planKey}-${eid}-${i}`;
+  if (pcts[k] !== undefined) return pcts[k];
   if (act.etapas?.length) {
     const any = act.etapas.some(e => etapaStates[`${planKey}__${eid}__${i}__${e.id}`] !== undefined);
     if (!any) return act.pct;
     return Math.min(100, act.etapas.reduce((s, e) => s + (etapaStates[`${planKey}__${eid}__${i}__${e.id}`]?.done ? e.peso : 0), 0));
   }
-  const k = `${planKey}-${eid}-${i}`;
-  return pcts[k] !== undefined ? pcts[k] : act.pct;
+  return act.pct;
 }
 
 export interface PlanSummary {
@@ -3438,22 +3443,16 @@ export function getPlanSummaries(): PlanSummary[] {
     }));
     const mine = issues.filter(x => !x.endDate && issueImpacts(x).some(m => m.planKey === p.planKey) || (!x.endDate && x.planKey === p.planKey));
     const weeks = Math.max(weeksOf(p), maxEnd);
-    const se = esperadoPlan(p, (eid, i, a) => purePct(p.planKey, eid, i, a, etapaStates, pcts), holidays, issues, changes);
-    // El real se mide por casillas, igual que el esperado y que la cabecera del
-    // plan. Antes aquí era la media simple de los % de actividad —una actividad,
-    // un voto— mientras el esperado ya iba por casillas: el dashboard enseñaba
-    // 29% real contra 43% esperado (-14) del mismo plan que en su pantalla decía
-    // 47,4% contra 46,5% (+0,9). Restar dos cosas medidas distinto no significa
-    // nada, y era lo que alimentaba el riesgo del proyecto.
-    const fasesReal: AvanceFase[] = p.entregables.map(e => ({
-      id: e.id, label: e.name,
-      activities: e.activities.map((a, i) => ({
-        weeks: a.weeks, startWeek: a.startWeek, endWeek: a.endWeek,
-        pct: purePct(p.planKey, e.id, i, a, etapaStates, pcts),
-      })),
-    }));
+    // Los dos números salen de kpisDelPlan, que es el mismo cálculo que pinta la
+    // cabecera del plan. Antes el resumen los rehacía por su cuenta y no coincidía
+    // en ninguno de los dos: el real era la media simple de los % de actividad
+    // —una actividad, un voto— y el esperado era el replanificado, no el de la
+    // línea base que reporta la cabecera. El mismo plan decía 32% / 43% (-10.7)
+    // en la tarjeta y 47.4% / 46.5% (+0.9) en su pantalla.
+    const kpis = kpisDelPlan(p, (eid, i, a) => purePct(p.planKey, eid, i, a, etapaStates, pcts),
+                             holidays, issues, changes);
     return { planKey: p.planKey, projectId: p.projectId, cronoName: p.cronoId ? (p.cronoName ?? p.cronoId) : CRONO_MAIN_NAME, startDate: p.startDate,
-      real: realPlan(fasesReal, 'actividad-semana'), exp: se, nActs: n, done, late, inProgress: inProg,
+      real: kpis.real, exp: kpis.esperadoBase, nActs: n, done, late, inProgress: inProg,
       openBloq: mine.filter(x => x.type === 'bloqueante').length, openAlert: mine.filter(x => x.type === 'alerta').length,
       changeDays: cd, blockDays: bd, start: weekToActualDate(p.startDate, 1, holidays), end: weekToActualDate(p.startDate, weeks + 1, holidays), todayIdx, weeks };
   });
