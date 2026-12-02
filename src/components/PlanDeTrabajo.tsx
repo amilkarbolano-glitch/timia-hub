@@ -16,6 +16,7 @@ import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
 import { ResponsablesProyecto, responsablesDe } from './ResponsablesProyecto';
 import { snapToBusinessDay, addBusinessDays, computeBusinessWeekIdx, dateToBusinessWeekIdx, businessDaysBetween, diaHabilDeSemana } from '../lib/businessDays';
 import { diasBloqueados, etiquetaBloqueo, ventanasDeBloqueo } from '../lib/bloqueos';
+import { ultimaSemanaMarcada } from '../lib/planSemanas';
 import { sincronizarAsignados, reconciliarTablero, tarjetaDesdeActividad, type MetaActividad } from '../lib/planTablero';
 import {
   adminStore,
@@ -882,6 +883,12 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
   // cuyas tareas terminan todas más adelante daba 0% aunque ya hubiera semanas
   // corridas. Es lo que pasaba en Componentes ADA: 0% aquí contra 25% en el Excel.
   const semanasFase = planWeeks ?? Math.max(1, ...block.activities.map(a => a.endWeek));
+  // Una fase más larga que el cronograma no es una fase larga: son casillas que
+  // se quedaron fuera de cuadro en Estimaciones al bajar las semanas. La matriz
+  // no las dibuja y aquí sí, así que el plan sale con más semanas de las que se
+  // cuadraron. Se avisa donde se ve el problema, que es aquí.
+  const ultimaDeLaFase = ultimaSemanaMarcada([{ activities: block.activities }]);
+  const faseDesbordada = planWeeks !== undefined && ultimaDeLaFase > planWeeks;
   // Interpolado al día hábil en curso, igual que el general: un jueves no puede
   // exigir el trabajo que toca entregar el viernes.
   const esperadoPorCasillas = (fase: AvanceFase) =>
@@ -923,7 +930,19 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
   return (
     <div data-gantt-section={sectionIdx} style={{ marginBottom: 24 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-        <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#9f1239' }}>{block.name}</h4>
+        <span style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+          <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#9f1239' }}>{block.name}</h4>
+          {faseDesbordada && (
+            <span
+              onClick={onGoEstimaciones}
+              title={`Esta fase tiene casillas hasta la semana ${ultimaDeLaFase} y el cronograma se cuadró a ${planWeeks}. En la matriz de Estimaciones no se ven, porque solo dibuja ${planWeeks} columnas. Vuelve a generar el plan desde Estimaciones y se recortan.`}
+              style={{ display:'flex', alignItems:'center', gap:4, fontSize:9.5, fontWeight:700, color:'#b45309',
+                       background:'#fffbeb', border:'1px solid #fde68a', borderRadius:6, padding:'2px 8px',
+                       cursor: onGoEstimaciones ? 'pointer' : 'default' }}>
+              <AlertTriangle size={10}/> Llega a S{ultimaDeLaFase} y el cronograma tiene {planWeeks}
+            </span>
+          )}
+        </span>
         <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
           <span style={{ fontSize: 9, color: '#94a3b8', marginRight: 2, display: 'flex', alignItems: 'center', gap: 3 }}>
             <LayoutList size={10}/> Click actividad para etapas

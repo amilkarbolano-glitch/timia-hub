@@ -9,6 +9,7 @@ import type { View } from './Layout';
 import { FlowStepper } from './SetupProject';
 import { snapToBusinessDay, addBusinessDays } from '../lib/businessDays';
 import { marcasDe, factorFase, marcasFase } from '../lib/avance';
+import { recortarEntregables, ultimaSemanaMarcada } from '../lib/planSemanas';
 import MatrizCronograma from './MatrizCronograma';
 import PreviewPlantilla, { type PreviewProps } from './PreviewPlantilla';
 import { PLANTILLAS, BLOQUES, generarDesdePlantilla, insertarBloque, resumenBloque } from '../lib/plantillas';
@@ -932,10 +933,24 @@ export default function Estimaciones({ onViewChange, onBack }: EstimacionesProps
   function generatePlan() {
     // Recompute weekLabels based on current startDate before saving
     const labels = computeWeekLabels(startDate, currentConfig.totalWeeks, holidayDates);
+    // Última defensa: el plan que se genera no puede ser más largo que el
+    // cronograma que el usuario cuadró. Un config que ya venía con casillas
+    // fuera —de una plantilla más larga, o de haber bajado las semanas antes de
+    // que esto existiera— se arregla aquí en vez de salir con fases de 14
+    // semanas en un plan de 6.
+    const recorte = recortarEntregables(currentConfig.entregables, currentConfig.totalWeeks);
+    if (recorte.casillas > 0) {
+      alert(
+        `Este cronograma tenía ${recorte.casillas} casilla(s) marcadas después de la semana `
+        + `${currentConfig.totalWeeks}, en ${recorte.actividades} actividad(es). No se veían en la matriz, `
+        + 'pero habrían estirado el plan.\n\nSe recortan al generar, así que el plan sale con '
+        + `${currentConfig.totalWeeks} semanas. Revisa esas actividades si alguna quedó corta.`);
+    }
     const updated = {
       ...configs,
       [planKey]: {
         ...currentConfig,
+        entregables: recorte.entregables,
         startDate,
         weekLabels: labels,
         generatedAt: new Date().toISOString(),
@@ -1149,7 +1164,22 @@ export default function Estimaciones({ onViewChange, onBack }: EstimacionesProps
                 onChange={e => {
                   const weeks = Math.max(4, Math.min(52, +e.target.value || 10));
                   const labels = computeWeekLabels(startDate, weeks, holidayDates);
-                  updateConfig({ totalWeeks: weeks, weekLabels: labels });
+                  // Bajar las semanas no puede dejar casillas fuera de cuadro:
+                  // la matriz deja de dibujarlas pero el plan sí las lee, y su
+                  // rejilla crece hasta la última marcada. Se recortan aquí, y
+                  // como es destructivo se avisa antes.
+                  const recorte = recortarEntregables(currentConfig.entregables, weeks);
+                  if (recorte.casillas > 0) {
+                    const ultima = ultimaSemanaMarcada(currentConfig.entregables);
+                    const sigue = confirm(
+                      `Hay ${recorte.casillas} casilla(s) marcadas después de la semana ${weeks}, `
+                      + `en ${recorte.actividades} actividad(es); la última llega a la semana ${ultima}.\n\n`
+                      + `Si dejas el cronograma en ${weeks} semanas, esas casillas se borran. `
+                      + `Si no, el plan generado saldría con ${ultima} semanas aunque aquí veas ${weeks}.\n\n`
+                      + '¿Recortar y continuar?');
+                    if (!sigue) return;
+                  }
+                  updateConfig({ totalWeeks: weeks, weekLabels: labels, entregables: recorte.entregables });
                 }}
                 style={{ width: 40, padding: '2px 4px', fontSize: 11, fontWeight: 600, textAlign: 'center', border: '1px solid #e2e8f0', borderRadius: 5, outline: 'none' }}
               />
