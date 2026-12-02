@@ -8,7 +8,7 @@ import { esTym } from '../modules/tym';
 import { adminStore, issueImpacts, type AdminProject, type AdminUser, type PlanIssue } from '../lib/adminStore';
 import { getPlanSummaries, getStandupDetalle, type PlanSummary, type ActividadStandup, type DetalleStandup } from './PlanDeTrabajo';
 import { difTexto } from '../lib/utils';
-import { rolAsignadoEnProyecto } from '../lib/permissions';
+import { rolAsignadoEnProyecto, puedeRenombrarProyecto } from '../lib/permissions';
 import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
 
 /**
@@ -558,7 +558,7 @@ export default function PMDashboard({ onViewChange }: PMDashboardProps) {
   const [showStandup, setShowStandup] = useState(false);
   const [showAlertas, setShowAlertas] = useState(false);
   const [renombrar, setRenombrar] = useState<AdminProject | null>(null);
-  const puedeRenombrar = (pid: string) => !!user && canInProject(user, 'projects.manage', pid);
+  const puedeRenombrar = (pid: string) => puedeRenombrarProyecto(user, pid);
   const totalActs = rows.reduce((s, r) => s + r.nActs, 0);
   const globalReal = totalActs ? rows.reduce((s, r) => s + r.real * r.nActs, 0) / totalActs : 0;
   const globalExp = totalActs ? rows.reduce((s, r) => s + r.exp * r.nActs, 0) / totalActs : 0;
