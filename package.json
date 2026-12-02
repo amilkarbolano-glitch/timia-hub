@@ -11,7 +11,7 @@
     "lint": "tsc --noEmit",
     "lint:real": "tsx scripts/lint-real.ts",
     "smoke": "tsx scripts/smoke.tsx",
-    "check": "npm run verif:tipos && npm run lint:real && vite build && npm run smoke && npm run verif:signo && npm run verif:esperado-unico && npm run verif:responsables && npm run verif:links && npm run verif:bloqueos && npm run verif:semanas",
+    "check": "npm run verif:tipos && npm run lint:real && vite build && npm run smoke && npm run verif:signo && npm run verif:esperado-unico && npm run verif:responsables && npm run verif:links && npm run verif:bloqueos && npm run verif:semanas && npm run verif:resumen",
     "api:dev": "cd ../timia-hub-api && python dev_mock.py",
     "docker:up": "docker compose up -d --build",
     "seed:sync": "cp public/db.json ../timia-hub-api/seed.json",
@@ -36,7 +36,8 @@
     "verif:responsables": "tsx scripts/verif-responsables.tsx",
     "verif:links": "tsx scripts/verif-links.ts",
     "verif:bloqueos": "tsx scripts/verif-bloqueos.ts",
-    "verif:semanas": "tsx scripts/verif-semanas.ts"
+    "verif:semanas": "tsx scripts/verif-semanas.ts",
+    "verif:resumen": "tsx scripts/verif-resumen.ts"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",
