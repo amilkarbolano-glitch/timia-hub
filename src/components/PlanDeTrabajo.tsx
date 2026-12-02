@@ -15,6 +15,7 @@ import { urlDeLink, ticketDeLink, lineaParaPegar, listaParaPegar } from '../lib/
 import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
 import { ResponsablesProyecto, responsablesDe } from './ResponsablesProyecto';
 import { snapToBusinessDay, addBusinessDays, computeBusinessWeekIdx, dateToBusinessWeekIdx, businessDaysBetween, diaHabilDeSemana } from '../lib/businessDays';
+import { diasBloqueados, etiquetaBloqueo, ventanasDeBloqueo } from '../lib/bloqueos';
 import { sincronizarAsignados, reconciliarTablero, tarjetaDesdeActividad, type MetaActividad } from '../lib/planTablero';
 import {
   adminStore,
@@ -903,6 +904,13 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
   const diasFase = Math.round((finEfectivo - finBase) * 5);
   const diasPerdidos = extsFase.reduce((s, e) => s + e.days, 0);
   const tareasCorridas = extsFase.filter(e => e.days > 0).length;
+  // Lo que se enseña debajo del impacto no es la suma de días perdidos por
+  // tarea —eso contaba dos veces el mismo bloqueo— sino los días hábiles en que
+  // esta fase estuvo con algún bloqueante abierto, cada día una sola vez.
+  const bloqueantesFase = issues.filter(i => i.type === 'bloqueante'
+    && issueImpacts(i).some(m => m.planKey === planKey && m.entregableId === block.id));
+  const diasBloqueoFase = holidays
+    ? diasBloqueados(bloqueantesFase, holidays, new Date().toISOString().slice(0, 10)) : 0;
   // Columnas del Gantt: las semanas del plan y, si una extensión corrió el fin
   // más allá, hasta donde llegue. Nunca una constante.
   const semanasGrid = Math.max(1, semanasFase, finEfectivo);
@@ -925,11 +933,13 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
             { label:'Diferencia', val:fmt1(dif), bg:difBg(dif), c:difColor(dif) },
             ...(sectionHasExt ? [{
               // El impacto se dice en la misma unidad siempre: 0 d es comparable
-              // con +5 d, y «cabe» no lo era. Lo que se perdió no desaparece,
-              // baja a la segunda línea: se absorbió con holgura, no es gratis.
+              // con +5 d, y «cabe» no lo era. Debajo va lo que costó de verdad:
+              // los días hábiles que la fase pasó bloqueada, sin sumar dos veces
+              // el mismo día porque hubiera dos tareas paradas a la vez.
               label:'Impacto', val: diasFase > 0 ? `+${diasFase} d` : '0 d', bg:'#5b21b6',
-              sub: diasFase <= 0 && diasPerdidos > 0 ? `${diasPerdidos} d con holgura` : undefined,
+              sub: etiquetaBloqueo(diasBloqueoFase),
               t: `${diasFase > 0 ? `El fin de la fase se corre ${diasFase} día(s) hábil(es). ` : 'El fin de la fase no se mueve: las tareas corridas no son las que marcan el cierre. '}`
+                 + `${diasBloqueoFase > 0 ? `${diasBloqueoFase} día(s) hábil(es) con algún bloqueante abierto, contados una sola vez. ` : ''}`
                  + `${diasPerdidos} d en ${tareasCorridas} tarea(s) por cambios y bloqueantes.`,
             }] : [])].map(b => (
             <div key={b.label} title={(b as { t?: string }).t} style={{ textAlign:'center', padding:'4px 12px', background: b.bg, borderRadius:7 }}>
@@ -1951,7 +1961,13 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
     const diasCorridos = endDate && newEndDate
       ? businessDaysBetween(endDate.toISOString().slice(0,10), newEndDate.toISOString().slice(0,10), holidays)
       : 0;
-    return { n: planChanges.length, hours, absorbed, daysTotal, blockTotal, nBlock: planBlockers.length, nBlockOpen: planBlockers.filter(b => !b.endDate).length, tasks, weeksShift, endDate, newEndDate, diasCorridos };
+    // Los días que el cronograma estuvo bloqueado de verdad: la unión de las
+    // ventanas de los bloqueantes, no la suma por tarea. Dos tareas paradas los
+    // mismos diez días son diez días, no veinte.
+    const hoyISO = new Date().toISOString().slice(0, 10);
+    const diasBloqueo = holidays ? diasBloqueados(planBlockers, holidays, hoyISO) : 0;
+    const ventanas = ventanasDeBloqueo(planBlockers, hoyISO);
+    return { n: planChanges.length, hours, absorbed, daysTotal, blockTotal, nBlock: planBlockers.length, nBlockOpen: planBlockers.filter(b => !b.endDate).length, tasks, weeksShift, endDate, newEndDate, diasCorridos, diasBloqueo, ventanas };
   })();
 
   return (
@@ -2038,15 +2054,18 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
               // pregunta es si la fecha prometida se mueve, no si la rejilla cambió.
               label:'IMPACTO EN LA ENTREGA',
               val: changeSummary.diasCorridos > 0 ? `+${changeSummary.diasCorridos} d` : '0 d',
-              sub: changeSummary.diasCorridos <= 0 && changeSummary.daysTotal + changeSummary.blockTotal > 0
-                ? `${changeSummary.daysTotal + changeSummary.blockTotal} d con holgura` : undefined,
+              sub: etiquetaBloqueo(changeSummary.diasBloqueo),
               bg:'#5b21b6', c:'#fff', sc:'#c4b5fd',
               t: [
                 changeSummary.diasCorridos > 0
                   ? `El fin del cronograma se corre ${changeSummary.diasCorridos} día(s) hábil(es)${changeSummary.newEndDate ? `: ${fmtCalDate(changeSummary.newEndDate)}` : ''}.`
                   : 'La entrega no se mueve: las tareas corridas no son las que marcan el cierre del cronograma.',
                 changeSummary.daysTotal > 0 ? `${changeSummary.daysTotal} d por cambios de alcance.` : '',
-                changeSummary.blockTotal > 0 ? `${changeSummary.blockTotal} d perdidos por bloqueantes.` : '',
+                changeSummary.diasBloqueo > 0
+                  ? `${changeSummary.diasBloqueo} día(s) hábil(es) con algún bloqueante abierto`
+                    + `${changeSummary.ventanas.length > 1 ? ` en ${changeSummary.ventanas.length} periodos` : ''}`
+                    + ', contados una sola vez aunque coincidieran varios.'
+                  : '',
                 changeSummary.tasks > 0 ? `${changeSummary.tasks} tarea(s) con fecha corrida.` : '',
               ].filter(Boolean).join(' '),
             }] : []),
@@ -2151,7 +2170,7 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
           <span style={{ marginLeft:'auto', fontSize:10, color: changeSummary.weeksShift > 0 ? '#dc2626' : '#15803d', fontWeight:600 }}>
             {changeSummary.weeksShift > 0
               ? `Fin del cronograma: ${changeSummary.newEndDate ? fmtCalDate(changeSummary.newEndDate) : ''} (+${changeSummary.weeksShift} sem vs. línea base${changeSummary.endDate ? ` ${fmtCalDate(changeSummary.endDate)}` : ''})`
-              : 'Entrega sin mover — las fechas corridas se absorben con la holgura'}
+              : 'Entrega sin mover — las fechas corridas no son las que marcan el cierre'}
           </span>
         </div>
       )}
