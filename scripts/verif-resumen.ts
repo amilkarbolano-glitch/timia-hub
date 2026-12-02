@@ -49,16 +49,27 @@ bloque('El resumen usa la misma vara que el plan');
 const plan = readFileSync('src/components/PlanDeTrabajo.tsx', 'utf8');
 const resumen = plan.slice(plan.indexOf('export function getPlanSummaries'),
                            plan.indexOf('// ─── Detalle para el standup'));
-ok('getPlanSummaries calcula el real por casillas',
-  () => assert.ok(resumen.includes("realPlan(fasesReal, 'actividad-semana')")));
-ok('y ya no promedia los % de actividad', () => {
+ok('el resumen sale de kpisDelPlan, el mismo cálculo de la cabecera',
+  () => assert.ok(resumen.includes('kpisDelPlan(p,')));
+ok('el real es el de la cabecera', () => assert.ok(resumen.includes('real: kpis.real')));
+ok('y el esperado es el de la línea base, no el replanificado', () => {
+  assert.ok(resumen.includes('exp: kpis.esperadoBase'));
+  assert.ok(!/exp: se\b/.test(resumen), 'volvió el esperado replanificado');
+});
+ok('ya no promedia los % de actividad', () => {
   assert.ok(!/real: n \? sr \/ n : 0/.test(resumen), 'volvió la media simple');
   assert.ok(!/sr \+= pct/.test(resumen), 'quedó el acumulador de la media simple');
 });
-ok('el esperado del resumen sigue saliendo de esperadoPlan',
-  () => assert.ok(resumen.includes('exp: se')));
-ok('la cabecera del plan mide igual',
+ok('la cabecera del plan sigue midiendo por casillas',
   () => assert.ok(plan.includes("realPlan(fases, 'actividad-semana')")));
+
+bloque('El % de una actividad se resuelve igual en los dos sitios');
+const pure = plan.slice(plan.indexOf('function purePct('), plan.indexOf('export interface PlanSummary'));
+ok('el % puesto a mano manda sobre el de las subtareas, como en el plan', () => {
+  const manual = pure.indexOf('if (pcts[k] !== undefined) return pcts[k];');
+  const etapas = pure.indexOf('if (act.etapas?.length)');
+  assert.ok(manual > 0 && manual < etapas, 'el override tiene que mirarse primero');
+});
 
 console.log(fallas ? `\n${fallas} fallas` : '\nresumen OK');
 process.exit(fallas ? 1 : 0);
