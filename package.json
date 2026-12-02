@@ -32,7 +32,8 @@
     "verif:tr": "tsx scripts/verif-tr-publico.ts && tsx scripts/verif-tr-validacion.ts && tsx scripts/verif-tr-plantilla.ts",
     "verif:dashboard": "tsx scripts/verif-dashboard.ts",
     "verif:signo": "tsx scripts/verif-signo.ts",
-    "verif:esperado-unico": "tsx scripts/verif-esperado-unico.ts"
+    "verif:esperado-unico": "tsx scripts/verif-esperado-unico.ts",
+    "verif:responsables": "tsx scripts/verif-responsables.tsx"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",
