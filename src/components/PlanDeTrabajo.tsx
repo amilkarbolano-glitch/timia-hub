@@ -12,6 +12,7 @@ import GenerarCorreo from './GenerarCorreo';
 import { persistSet } from '../lib/persist';
 import { pathFor } from '../lib/routes';
 import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
+import { ResponsablesProyecto, responsablesDe } from './ResponsablesProyecto';
 import { snapToBusinessDay, addBusinessDays, computeBusinessWeekIdx, dateToBusinessWeekIdx, businessDaysBetween, diaHabilDeSemana } from '../lib/businessDays';
 import { sincronizarAsignados, reconciliarTablero, tarjetaDesdeActividad, type MetaActividad } from '../lib/planTablero';
 import {
@@ -1706,6 +1707,13 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
   const proyectoAdmin = adminStore.getProjects().find(p => p.id === plan.projectId);
   const nombreProyecto = renombrado ?? proyectoAdmin?.name?.trim() ?? plan.projectId;
   const puedeRenombrar = !!usuarioActual && canInProject(usuarioActual, 'projects.manage', plan.projectId);
+  // Los responsables se leen de correo_config, no del plan: un plan generado
+  // desde Estimaciones nace con "Por definir" fijo y la cabecera lo repetía aunque
+  // ya estuvieran escritos desde Generar correo. Se releen al guardar.
+  const [editandoResp, setEditandoResp] = useState(false);
+  const [respGuardados, setRespGuardados] = useState<{ respTimia: string; respBBVA: string } | null>(null);
+  const responsables = respGuardados
+    ?? responsablesDe(plan.projectId, { respTimia: plan.respTimia, respBBVA: plan.respBBVA });
   const linksProyecto = useMemo(
     () => leerLinks().filter(l => l.projectId === plan.projectId), [plan.projectId]);
   // ── Extra notes (persisted) ─────────────────────────────────────────────────
@@ -1897,6 +1905,11 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
         <RenombrarProyecto proyecto={proyectoAdmin} onCerrar={() => setRenombrando(false)}
           onGuardado={setRenombrado}/>
       )}
+      {editandoResp && (
+        <ResponsablesProyecto projectId={plan.projectId}
+          respaldo={{ respTimia: plan.respTimia, respBBVA: plan.respBBVA }}
+          onCerrar={() => setEditandoResp(false)} onGuardado={setRespGuardados}/>
+      )}
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:14, padding:'14px 18px', background:'#fff', border:'0.5px solid #e2e8f0', borderRadius:10, flexWrap:'wrap', gap:12 }}>
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
           <div style={{ width:42, height:42, borderRadius:10, background:color+'20', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
@@ -1913,9 +1926,12 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
               {puedeRenombrar && <BotonRenombrar onClick={() => setRenombrando(true)} size={13}/>}
               {plan.cronoId && <span style={{ fontSize:11, fontWeight:600, color, background:`${color}15`, border:`0.5px solid ${color}40`, borderRadius:12, padding:'2px 9px' }}>Cronograma · {plan.cronoName ?? plan.cronoId}</span>}
             </h3>
-            <p style={{ margin:0, fontSize:10, color:'#94a3b8' }}>
-              Resp. Timia: <strong style={{ color:'#64748b' }}>{plan.respTimia}</strong>
-              {plan.respBBVA !== 'N/A · Credicorp Capital' && <> · BBVA: <strong style={{ color:'#64748b' }}>{plan.respBBVA}</strong></>}
+            <p style={{ margin:0, fontSize:10, color:'#94a3b8', display:'flex', alignItems:'center', gap:4, flexWrap:'wrap' }}>
+              <span>
+                Resp. Timia: <strong style={{ color:'#64748b' }}>{responsables.respTimia}</strong>
+                {plan.respBBVA !== 'N/A · Credicorp Capital' && <> · BBVA: <strong style={{ color:'#64748b' }}>{responsables.respBBVA}</strong></>}
+              </span>
+              <BotonRenombrar onClick={() => setEditandoResp(true)} titulo="Cambiar responsables" size={11}/>
             </p>
           </div>
         </div>
@@ -2147,8 +2163,8 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
         <GenerarCorreo onClose={() => setCorreoAbierto(false)}
           datos={{
             projectId: plan.projectId,
-            respBBVA: plan.respBBVA,
-            respTimia: plan.respTimia,
+            respBBVA: responsables.respBBVA,
+            respTimia: responsables.respTimia,
             fechaCorte: fechaCorte || new Date().toISOString().slice(0, 10),
             real: overallReal,
             esperado: overallExpBase,
@@ -3006,7 +3022,10 @@ async function exportPlanPPTX(plan: WorkPlan, getActivityPct: (eid: string, ai: 
     s1.addText(c.label,{x,y:3.48,w:2.9,fontSize:7,color:GRAY,align:'center'});
     s1.addText(c.val,  {x,y:3.75,w:2.9,fontSize:26,bold:true,color:c.col,align:'center'});
   });
-  s1.addText(`Resp. Timia: ${plan.respTimia}   ·   Resp. BBVA: ${plan.respBBVA}`,{x:0.4,y:4.82,w:9.2,fontSize:9,color:MUT,align:'left'});
+  // Los mismos que enseña la cabecera y usa el correo: salen de correo_config,
+  // no del plan, que nace con "Por definir" fijo cuando viene de Estimaciones.
+  const respPortada = responsablesDe(plan.projectId, plan);
+  s1.addText(`Resp. Timia: ${respPortada.respTimia}   ·   Resp. BBVA: ${respPortada.respBBVA}`,{x:0.4,y:4.82,w:9.2,fontSize:9,color:MUT,align:'left'});
 
   // ══ SLIDES 2+: Una tabla Gantt por entregable (mismo visual que la app) ═══════
   const PAGE=13; // max actividades por slide antes de paginar
@@ -3884,9 +3903,10 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
       // info
       pdf.setFontSize(8.5); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(148, 163, 184);
       pdf.text(dateStr, ML + 3, 94);
-      pdf.text(`Resp. TIMIA: ${plan.respTimia}`, ML + 3, 103);
-      if (plan.respBBVA && !plan.respBBVA.includes('Credicorp')) {
-        const bbvaLines: string[] = pdf.splitTextToSize(`Resp. BBVA: ${plan.respBBVA}`, CW - 90);
+      const respPdf = responsablesDe(plan.projectId, plan);
+      pdf.text(`Resp. TIMIA: ${respPdf.respTimia}`, ML + 3, 103);
+      if (respPdf.respBBVA && !respPdf.respBBVA.includes('Credicorp')) {
+        const bbvaLines: string[] = pdf.splitTextToSize(`Resp. BBVA: ${respPdf.respBBVA}`, CW - 90);
         bbvaLines.slice(0, 2).forEach((l: string, i: number) => pdf.text(l, ML + 3, 112 + i * 7));
       }
       // barra progreso global
