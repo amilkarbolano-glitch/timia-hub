@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   AlertTriangle, CheckCircle, Clock, ChevronRight, ChevronDown,
   FileDown, X, Users, Check, LayoutList, Search, ExternalLink,
-  Plus, Trash2, Printer, Pencil, Mail, MessageSquare, Link2,
+  Plus, Trash2, Printer, Pencil, Mail, MessageSquare, Link2, Copy,
 } from 'lucide-react';
 import { PROJECTS, useAuth, canAccess, canInProject } from '../contexts/AuthContext';
 import { FlowStepper } from './SetupProject';
@@ -11,6 +11,7 @@ import { HiloBadge, HiloPanel, HiloForm, hilosDeActividad, ResponsableInput, Res
 import GenerarCorreo from './GenerarCorreo';
 import { persistSet } from '../lib/persist';
 import { pathFor } from '../lib/routes';
+import { urlDeLink, ticketDeLink, lineaParaPegar, listaParaPegar } from '../lib/links';
 import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
 import { ResponsablesProyecto, responsablesDe } from './ResponsablesProyecto';
 import { snapToBusinessDay, addBusinessDays, computeBusinessWeekIdx, dateToBusinessWeekIdx, businessDaysBetween, diaHabilDeSemana } from '../lib/businessDays';
@@ -1082,15 +1083,50 @@ function CorreosPlegable({ hilos, holidays, onAbrir, onNuevo }: {
   );
 }
 
+/**
+ * Un botón que copia y avisa. Lo usan las filas de links y la cabecera de la
+ * sección: el equipo está en plataformas distintas y casi siempre el link se
+ * pega en otra parte, no se abre aquí.
+ */
+function BotonCopiar({ texto, titulo, etiqueta }: { texto: string; titulo: string; etiqueta?: string }) {
+  const [copiado, setCopiado] = useState(false);
+  if (!texto) return null;
+  return (
+    <button type="button" title={titulo}
+      onClick={e => {
+        e.stopPropagation(); e.preventDefault();
+        navigator.clipboard?.writeText(texto).catch(() => {});
+        setCopiado(true); setTimeout(() => setCopiado(false), 1600);
+      }}
+      style={{ display:'inline-flex', alignItems:'center', gap:3, flexShrink:0, cursor:'pointer',
+               border:`0.5px solid ${copiado ? '#a7f3d0' : '#e9d5ff'}`,
+               background: copiado ? '#ecfdf5' : '#faf5ff',
+               color: copiado ? '#059669' : '#7c3aed',
+               borderRadius:6, padding: etiqueta ? '2px 7px' : '3px 5px',
+               fontSize:10, fontWeight:600 }}>
+      {copiado ? <Check size={10}/> : <Copy size={10}/>}
+      {etiqueta && (copiado ? 'Copiado' : etiqueta)}
+    </button>
+  );
+}
+
 function LinksPlegable({ links, onVerTodos }: { links: LinkProyecto[]; onVerTodos?: () => void }) {
   const porCategoria = new Map<string, LinkProyecto[]>();
   links.forEach(l => porCategoria.set(l.category || 'Otros', [...(porCategoria.get(l.category || 'Otros') ?? []), l]));
   return (
     <Plegable titulo="Links importantes" icono={<Link2 size={12}/>} cuenta={links.length} color="#7c3aed"
-      accion={onVerTodos && (
-        <button onClick={onVerTodos} title="Abrir la vista completa de links"
-          style={{ border:'0.5px solid #e9d5ff', background:'#faf5ff', color:'#7c3aed', borderRadius:6,
-                   padding:'2px 7px', fontSize:10, fontWeight:600, cursor:'pointer' }}>Ver todos</button>
+      accion={(
+        <span style={{ display:'flex', alignItems:'center', gap:5 }}>
+          {links.length > 0 && (
+            <BotonCopiar texto={listaParaPegar(links)} etiqueta="Copiar lista"
+              titulo="Copiar todos los links de este plan, agrupados por categoría"/>
+          )}
+          {onVerTodos && (
+            <button onClick={onVerTodos} title="Abrir la vista completa de links"
+              style={{ border:'0.5px solid #e9d5ff', background:'#faf5ff', color:'#7c3aed', borderRadius:6,
+                       padding:'2px 7px', fontSize:10, fontWeight:600, cursor:'pointer' }}>Ver todos</button>
+          )}
+        </span>
       )}>
       {links.length === 0
         ? <p style={{ margin:'9px 0 0', fontSize:11, color:'#94a3b8' }}>
@@ -1101,16 +1137,35 @@ function LinksPlegable({ links, onVerTodos }: { links: LinkProyecto[]; onVerTodo
                 <p style={{ margin:'0 0 4px', fontSize:9, fontWeight:700, color:'#94a3b8',
                             textTransform:'uppercase', letterSpacing:'.05em' }}>{cat}</p>
                 <div style={{ display:'flex', flexDirection:'column', gap:3 }}>
-                  {ls.map(l => (
-                    <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer"
-                      title={l.descripcion || l.url}
-                      style={{ display:'flex', alignItems:'center', gap:6, padding:'5px 8px', borderRadius:7,
-                               background:'#f8fafc', border:'0.5px solid #f1f5f9', textDecoration:'none' }}>
-                      <ExternalLink size={11} color="#7c3aed" style={{ flexShrink:0 }}/>
-                      <span style={{ fontSize:11, color:'#374151', overflow:'hidden',
-                                     textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{l.title}</span>
-                    </a>
-                  ))}
+                  {ls.map(l => {
+                    const url = urlDeLink(l);
+                    const ticket = ticketDeLink(l);
+                    return (
+                      <div key={l.id} title={l.descripcion || url}
+                        style={{ display:'flex', alignItems:'center', gap:6, padding:'5px 8px', borderRadius:7,
+                                 background:'#f8fafc', border:'0.5px solid #f1f5f9' }}>
+                        <Link2 size={11} color="#7c3aed" style={{ flexShrink:0 }}/>
+                        <span style={{ fontSize:11, color:'#374151', overflow:'hidden',
+                                       textOverflow:'ellipsis', whiteSpace:'nowrap', flex:1 }}>{l.title}</span>
+                        {ticket && (
+                          <span title="Ticket de Helix: el link copiado abre el seguimiento en Smart IT"
+                            style={{ fontSize:9, fontWeight:700, color:'#6d28d9', background:'#ede9fe',
+                                     borderRadius:10, padding:'1px 6px', flexShrink:0,
+                                     fontFamily:'ui-monospace, Menlo, monospace' }}>{ticket}</span>
+                        )}
+                        <BotonCopiar texto={url} titulo={`Copiar el link: ${url}`}/>
+                        <BotonCopiar texto={lineaParaPegar(l)} titulo={`Copiar nombre y link: ${lineaParaPegar(l)}`}
+                          etiqueta="Nombre"/>
+                        {url && (
+                          <a href={url} target="_blank" rel="noopener noreferrer" title="Abrirlo en una pestaña nueva"
+                            onClick={e => e.stopPropagation()}
+                            style={{ display:'inline-flex', color:'#94a3b8', flexShrink:0, padding:2 }}>
+                            <ExternalLink size={11}/>
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -4298,7 +4353,7 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
         )}
         <p style={{ margin:'0 0 8px', fontSize:9, color:'#94a3b8', textTransform:'uppercase', letterSpacing:'.06em', fontWeight:600 }}>Proyectos</p>
         <div style={{ display:'flex', flexDirection:'column', gap:3 }}>
-          {Array.from(new Set(visiblePlans.map(p => p.projectId))).map(pid => {
+          {Array.from(new Set(visiblePlans.map(p => p.projectId))).map((pid: string) => {
             const group = visiblePlans.filter(p => p.projectId === pid);
             const proj=PROJECTS.find(pr=>pr.id===pid), color=proj?.color??'#64748b', isActive=!accountView && plan?.projectId===pid;
             // % consolidado ponderado por actividades (todos los cronogramas del proyecto)
