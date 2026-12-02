@@ -3427,11 +3427,11 @@ export function getPlanSummaries(): PlanSummary[] {
   const today = new Date(); today.setHours(12, 0, 0, 0);
   return buildEffectivePlans().map(p => {
     const todayIdx = computeCurrentWeekIdx(p.startDate, holidays);
-    let sr = 0, n = 0, done = 0, late = 0, inProg = 0, cd = 0, bd = 0, maxEnd = 0;
+    let n = 0, done = 0, late = 0, inProg = 0, cd = 0, bd = 0, maxEnd = 0;
     p.entregables.forEach(e => e.activities.forEach((a, i) => {
       const pct = purePct(p.planKey, e.id, i, a, etapaStates, pcts);
       const ex = extensionFor(changes, p.planKey, e.id, i, a.endWeek, issues, holidays);
-      sr += pct; n++;
+      n++;
       cd += ex.changeDays; bd += ex.blockDays; maxEnd = Math.max(maxEnd, ex.effEndWeek);
       const end = effectiveEndDate(p.startDate, a.endWeek, ex.days, holidays);
       if (pct >= 100) done++; else if (end && end < today) late++; else if (todayIdx + 1 >= a.startWeek) inProg++;
@@ -3439,8 +3439,21 @@ export function getPlanSummaries(): PlanSummary[] {
     const mine = issues.filter(x => !x.endDate && issueImpacts(x).some(m => m.planKey === p.planKey) || (!x.endDate && x.planKey === p.planKey));
     const weeks = Math.max(weeksOf(p), maxEnd);
     const se = esperadoPlan(p, (eid, i, a) => purePct(p.planKey, eid, i, a, etapaStates, pcts), holidays, issues, changes);
+    // El real se mide por casillas, igual que el esperado y que la cabecera del
+    // plan. Antes aquí era la media simple de los % de actividad —una actividad,
+    // un voto— mientras el esperado ya iba por casillas: el dashboard enseñaba
+    // 29% real contra 43% esperado (-14) del mismo plan que en su pantalla decía
+    // 47,4% contra 46,5% (+0,9). Restar dos cosas medidas distinto no significa
+    // nada, y era lo que alimentaba el riesgo del proyecto.
+    const fasesReal: AvanceFase[] = p.entregables.map(e => ({
+      id: e.id, label: e.name,
+      activities: e.activities.map((a, i) => ({
+        weeks: a.weeks, startWeek: a.startWeek, endWeek: a.endWeek,
+        pct: purePct(p.planKey, e.id, i, a, etapaStates, pcts),
+      })),
+    }));
     return { planKey: p.planKey, projectId: p.projectId, cronoName: p.cronoId ? (p.cronoName ?? p.cronoId) : CRONO_MAIN_NAME, startDate: p.startDate,
-      real: n ? sr / n : 0, exp: se, nActs: n, done, late, inProgress: inProg,
+      real: realPlan(fasesReal, 'actividad-semana'), exp: se, nActs: n, done, late, inProgress: inProg,
       openBloq: mine.filter(x => x.type === 'bloqueante').length, openAlert: mine.filter(x => x.type === 'alerta').length,
       changeDays: cd, blockDays: bd, start: weekToActualDate(p.startDate, 1, holidays), end: weekToActualDate(p.startDate, weeks + 1, holidays), todayIdx, weeks };
   });
