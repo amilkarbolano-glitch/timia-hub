@@ -285,7 +285,11 @@ export default function GenerarCorreo({ datos, onClose }: { datos: DatosCorreo; 
     fases.forEach((f, i) => {
       if (i % 2) { ctx.fillStyle = '#f9fafb'; ctx.fillRect(DER, yD, ANCHO_DER, 28); }
       ctx.fillStyle = TINTA; ctx.font = F(12);
-      ctx.fillText(enLineas(ctx, f.label, ANCHO_DER - 100, 1)[0] ?? f.label, DER + 14, yD + 19);
+      // El mismo nombre que va al PPTX: numeral romano y caja de frase. La
+      // imagen del correo lo pintaba crudo, así que en la misma tabla salían
+      // unos en mayúsculas y otros no, y ninguno con su numeral.
+      const nombre = nombreEntregable(f.label, i);
+      ctx.fillText(enLineas(ctx, nombre, ANCHO_DER - 100, 1)[0] ?? nombre, DER + 14, yD + 19);
       ctx.font = F(12, 600); ctx.textAlign = 'right';
       ctx.fillText(un(f.pct), DER + ANCHO_DER - 14, yD + 19); ctx.textAlign = 'left';
       ctx.strokeStyle = LINEA; ctx.lineWidth = 0.5;
