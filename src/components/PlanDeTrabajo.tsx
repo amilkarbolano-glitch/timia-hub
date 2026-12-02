@@ -4298,7 +4298,7 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
         )}
         <p style={{ margin:'0 0 8px', fontSize:9, color:'#94a3b8', textTransform:'uppercase', letterSpacing:'.06em', fontWeight:600 }}>Proyectos</p>
         <div style={{ display:'flex', flexDirection:'column', gap:3 }}>
-          {Array.from(new Set(visiblePlans.map(p => p.projectId))).map(pid => {
+          {Array.from(new Set(visiblePlans.map(p => p.projectId))).map((pid: string) => {
             const group = visiblePlans.filter(p => p.projectId === pid);
             const proj=PROJECTS.find(pr=>pr.id===pid), color=proj?.color??'#64748b', isActive=!accountView && plan?.projectId===pid;
             // % consolidado ponderado por actividades (todos los cronogramas del proyecto)
