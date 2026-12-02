@@ -419,9 +419,31 @@ function laminaGantt(pptx: any, img: Imagenes, g: NonNullable<DatosDeck['gantt']
     x: X_SEM, y: Y_TABLA + ALTO_CAB, w: wSem * g.semanas, h: altoCuerpo,
     fill: { color: 'FFFFFF' }, line: { color: GRIS, width: 0.75 },
   });
+
+  // ── el sombreado de cada fila, antes que la rejilla ────────────────────────
+  // Va en su propia pasada a propósito: pintado dentro del bucle de actividades
+  // tapaba las líneas verticales de las semanas, y el Gantt salía sin más
+  // divisiones que el recuadro de fuera.
+  e.actividades.forEach((_, i) => {
+    s.addShape('rect', {
+      x: X_SEM + 0.01, y: Y_PRIMERA + i * paso, w: wSem * g.semanas - 0.02, h: altoFila,
+      fill: { color: HUMO }, line: { color: HUMO, width: 0 },
+    });
+  });
+
+  // ── la rejilla, encima del sombreado ───────────────────────────────────────
   for (let k = 1; k < g.semanas; k++) {
     s.addShape('line', {
       x: X_SEM + k * wSem, y: Y_TABLA + ALTO_CAB, w: 0, h: altoCuerpo,
+      line: { color: GRIS, width: 0.75 },
+    });
+  }
+  // Y una línea bajo cada fila, no solo bajo la primera: va en el hueco entre
+  // una fila y la siguiente, que es donde el ojo espera el renglón.
+  for (let i = 0; i < n - 1; i++) {
+    const ySep = Y_PRIMERA + i * paso + altoFila + (paso - altoFila) / 2;
+    s.addShape('line', {
+      x: X_SEM, y: ySep, w: wSem * g.semanas, h: 0,
       line: { color: GRIS, width: 0.75 },
     });
   }
@@ -429,10 +451,6 @@ function laminaGantt(pptx: any, img: Imagenes, g: NonNullable<DatosDeck['gantt']
   // ── una fila por actividad ─────────────────────────────────────────────────
   e.actividades.forEach((a, i) => {
     const y = Y_PRIMERA + i * paso;
-    s.addShape('rect', {
-      x: X_SEM + 0.01, y, w: wSem * g.semanas - 0.02, h: altoFila,
-      fill: { color: HUMO }, line: { color: HUMO, width: 0 },
-    });
     s.addShape('roundRect', {
       x: X_NOM, y, w: W_NOM, h: altoFila, rectRadius: 0.05,
       fill: { color: i % 2 === 0 ? TAUPE : NEGRO }, line: { color: NEGRO, width: 0.5 },
