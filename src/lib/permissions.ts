@@ -215,6 +215,25 @@ export function currentMatrix(): Record<string, string[]> {
   return out;
 }
 
+/**
+ * El rol que se le asignó a alguien EN un proyecto, si se le asignó alguno.
+ *
+ * A diferencia de `effectiveRole`, esto no decide permisos: dice quién es quién
+ * en ese proyecto. Por eso aquí sí cuenta el override de un gerente de cuenta,
+ * que `effectiveRole` ignora a propósito para que no pueda bloquearse a sí
+ * mismo. Si el PM del proyecto es el gerente de cuenta, el tablero tiene que
+ * decirlo igual.
+ */
+export function rolAsignadoEnProyecto(userId: string, projectId: string): UserRole | undefined {
+  try {
+    const raw = localStorage.getItem('timia_project_roles');
+    const map = raw ? JSON.parse(raw) : {};
+    const o = map?.[`${userId}:${projectId}`];
+    if (typeof o === 'string') return (LEGACY_ROLE[o] ?? o) as UserRole;
+  } catch {}
+  return undefined;
+}
+
 /** Rol efectivo de un usuario en un proyecto: override de timia_project_roles ("userId:projectId") o su rol base. */
 export function effectiveRole(user: { id: string; role: string } | null | undefined, projectId?: string): UserRole | undefined {
   if (!user) return undefined;
