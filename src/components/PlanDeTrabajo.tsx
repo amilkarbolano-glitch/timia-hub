@@ -3528,6 +3528,10 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
     if (seg) return false;
     return !!user && user.role === 'account_manager';
   });
+  // Renombrar desde la lista lateral: ahí se ve el nombre mal mucho antes que
+  // en la cabecera, y era el único sitio donde no se podía corregir.
+  const [renombrandoLateral, setRenombrandoLateral] = useState<string | null>(null);
+  const [renombradosLateral, setRenombradosLateral] = useState<Record<string, string>>({});
   const [exportingPptx,     setExportingPptx]     = useState(false);
   const [exportingPdf,      setExportingPdf]      = useState(false);
   const [exportError,       setExportError]       = useState<string>('');
@@ -4302,23 +4306,44 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
             const overall = Math.round(agg.real);
             const hasBloq = group.some(p=>p.bloqueantes.length>0 || openIssuesOf(p.planKey).some(i=>i.type==='bloqueante'));
             const hasAlert = group.some(p=>p.alertas.length>0 || openIssuesOf(p.planKey).some(i=>i.type==='alerta'));
+            // El nombre manda sobre el identificador, igual que en la cabecera:
+            // en la lista se lee el nombre y el id queda al lado solo si difieren.
+            const registro = adminStore.getProjects().find(pr => pr.id === pid);
+            const nombre = renombradosLateral[pid] ?? registro?.name?.trim() ?? pid;
+            const puedeRenombrarEste = !!user && canInProject(user, 'projects.manage', pid);
             return (
-              <button key={pid} onClick={()=>{ setSelected(group[0].planKey); setConsolidado(group.length>1); setAccountView(false); }} style={{ display:'flex', alignItems:'center', gap:6, padding:'7px 10px', background:isActive?`${color}15`:'transparent', border:isActive?`0.5px solid ${color}50`:'0.5px solid transparent', borderRadius:8, cursor:'pointer', textAlign:'left', transition:'all .12s' }}>
-                <div style={{ width:5, height:5, borderRadius:'50%', background:color, flexShrink:0 }}/>
-                <span style={{ fontSize:11, fontWeight:isActive?600:400, color:isActive?color:'#374151', flex:1 }}>
-                  {pid}
-                  {group.length>1 && <span style={{ marginLeft:4, fontSize:8, color:'#94a3b8', fontWeight:500 }}>×{group.length}</span>}
-                </span>
-                {hasBloq
-                  ? <span style={{ fontSize:9 }}>⛔</span>
-                  : hasAlert
-                    ? <span style={{ fontSize:9 }}>⚠</span>
-                    : <span style={{ fontSize:9, color:'#94a3b8' }}>{overall}%</span>
-                }
-              </button>
+              // Contenedor en vez de un solo botón: el lápiz es otro botón y
+              // un botón dentro de otro no es HTML válido.
+              <div key={pid} style={{ display:'flex', alignItems:'center', gap:2, padding:'1px 2px', background:isActive?`${color}15`:'transparent', border:isActive?`0.5px solid ${color}50`:'0.5px solid transparent', borderRadius:8, transition:'all .12s' }}>
+                <button onClick={()=>{ setSelected(group[0].planKey); setConsolidado(group.length>1); setAccountView(false); }} style={{ display:'flex', alignItems:'center', gap:6, padding:'6px 8px', background:'transparent', border:'none', borderRadius:7, cursor:'pointer', textAlign:'left', flex:1, minWidth:0 }}>
+                  <div style={{ width:5, height:5, borderRadius:'50%', background:color, flexShrink:0 }}/>
+                  <span style={{ fontSize:11, fontWeight:isActive?600:400, color:isActive?color:'#374151', flex:1, minWidth:0, overflowWrap:'anywhere' }}>
+                    {nombre}
+                    {nombre !== pid && <span style={{ marginLeft:4, fontSize:8, color:'#94a3b8', fontWeight:500 }}>{pid}</span>}
+                    {group.length>1 && <span style={{ marginLeft:4, fontSize:8, color:'#94a3b8', fontWeight:500 }}>×{group.length}</span>}
+                  </span>
+                  {hasBloq
+                    ? <span style={{ fontSize:9 }}>⛔</span>
+                    : hasAlert
+                      ? <span style={{ fontSize:9 }}>⚠</span>
+                      : <span style={{ fontSize:9, color:'#94a3b8' }}>{overall}%</span>
+                  }
+                </button>
+                {puedeRenombrarEste && registro && (
+                  <BotonRenombrar onClick={() => setRenombrandoLateral(pid)}
+                    titulo={`Renombrar ${nombre}`} size={11}/>
+                )}
+              </div>
             );
           })}
         </div>
+        {renombrandoLateral && (() => {
+          const registro = adminStore.getProjects().find(pr => pr.id === renombrandoLateral);
+          if (!registro) return null;
+          return <RenombrarProyecto proyecto={registro}
+            onCerrar={() => setRenombrandoLateral(null)}
+            onGuardado={nombre => setRenombradosLateral(previos => ({ ...previos, [registro.id]: nombre }))}/>;
+        })()}
         <div style={{ marginTop:16, padding:'8px 10px', background:'#f8fafc', borderRadius:8, border:'0.5px solid #f1f5f9' }}>
           {[['⛔','Bloqueado'],['⚠','Con alertas'],['%','En tiempo'],['▨','Extensión Δ cambios'],['▧','Días perdidos ⛔']].map(([i,l])=>(
             <div key={l} style={{ display:'flex', alignItems:'center', gap:5, marginBottom:3 }}>
