@@ -102,6 +102,10 @@ ok('la insignia usa los días bloqueados de verdad',
   () => assert.ok(plan.includes('etiquetaBloqueo(changeSummary.diasBloqueo)')));
 ok('y la de la fase también',
   () => assert.ok(plan.includes('etiquetaBloqueo(diasBloqueoFase)')));
+ok('la tira de resumen dice los mismos días que la insignia, no la suma por tarea', () => {
+  assert.ok(/\{changeSummary\.diasBloqueo\} d hábil/.test(plan));
+  assert.ok(!/\+\{changeSummary\.blockTotal\} d hábil/.test(plan), 'la tira volvió a la suma por tarea');
+});
 
 bloque('El Gantt que se exporta lleva sus divisiones');
 const deck = readFileSync('src/lib/deckSeguimiento.ts', 'utf8');
