@@ -2157,14 +2157,20 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
 
       {/* Resumen de cambios funcionales (Tareas) que impactan este cronograma */}
       {changeSummary && (
-        <div style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 14px', marginBottom:8, background: changeSummary.blockTotal > 0 ? '#fff7f7' : '#faf5ff', border:`0.5px solid ${changeSummary.blockTotal > 0 ? '#fecaca' : '#ddd6fe'}`, borderRadius:10, flexWrap:'wrap' }}>
+        <div style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 14px', marginBottom:8, background: changeSummary.nBlock > 0 ? '#fff7f7' : '#faf5ff', border:`0.5px solid ${changeSummary.nBlock > 0 ? '#fecaca' : '#ddd6fe'}`, borderRadius:10, flexWrap:'wrap' }}>
           {changeSummary.n > 0 && <>
             <span style={{ fontSize:11, fontWeight:700, color:'#6d28d9' }}>Δ {changeSummary.n} cambio{changeSummary.n !== 1 ? 's' : ''} funcional{changeSummary.n !== 1 ? 'es' : ''}</span>
             <span style={{ fontSize:10, color:'#374151' }}>+{changeSummary.hours} h{changeSummary.absorbed ? ` (${changeSummary.absorbed} absorbido${changeSummary.absorbed !== 1 ? 's' : ''})` : ''}{changeSummary.daysTotal > 0 ? ` · +${changeSummary.daysTotal} d hábil${changeSummary.daysTotal !== 1 ? 'es' : ''}` : ''}</span>
           </>}
           {changeSummary.nBlock > 0 && <>
             <span style={{ fontSize:11, fontWeight:700, color:'#b91c1c' }}>⛔ {changeSummary.nBlock} bloqueante{changeSummary.nBlock !== 1 ? 's' : ''}{changeSummary.nBlockOpen ? ` (${changeSummary.nBlockOpen} abierto${changeSummary.nBlockOpen !== 1 ? 's' : ''})` : ' · resueltos'}</span>
-            <span style={{ fontSize:10, color:'#374151' }}>+{changeSummary.blockTotal} d hábil{changeSummary.blockTotal !== 1 ? 'es' : ''} perdidos</span>
+            {/* Los días que se dicen aquí son los mismos de la insignia: los
+                hábiles con algún bloqueante abierto, cada uno contado una vez.
+                Antes esta línea enseñaba la suma por tarea y contradecía a la
+                insignia —48 aquí contra 16 arriba— en la misma pantalla. */}
+            <span style={{ fontSize:10, color:'#374151' }} title="Días hábiles con algún bloqueante abierto, contados una sola vez aunque coincidieran varios.">
+              {changeSummary.diasBloqueo} d hábil{changeSummary.diasBloqueo !== 1 ? 'es' : ''} bloqueado{changeSummary.diasBloqueo !== 1 ? 's' : ''}
+            </span>
           </>}
           {changeSummary.tasks > 0 && <span style={{ fontSize:10, color:'#64748b' }}>· {changeSummary.tasks} tarea{changeSummary.tasks !== 1 ? 's' : ''} con fecha corrida</span>}
           <span style={{ marginLeft:'auto', fontSize:10, color: changeSummary.weeksShift > 0 ? '#dc2626' : '#15803d', fontWeight:600 }}>
