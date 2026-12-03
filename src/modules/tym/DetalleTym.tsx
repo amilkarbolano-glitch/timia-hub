@@ -18,6 +18,7 @@ import EliminarTym from './EliminarTym';
 import { esVisible, estructuraVisible, impedimentoActividad, impedimentoEntregable, normalizarEstadosPadres, validarJerarquia } from './visibilidad';
 import DetalleTarjetaTym from './DetalleTarjetaTym';
 import { puedeAsignarTym, puedeCrearParaTym, puedeOperarTym, puedeTym } from './permisosTym';
+import { ESTADO_UI, ICONO, SEPARADOR, TITULO_TARJETA } from '../../lib/ui';
 
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'No se pudo acceder al almacenamiento de este navegador.';
 
@@ -36,7 +37,7 @@ const desplegar: React.CSSProperties = {
   minHeight: 36, padding: 4, border: 0, background: 'transparent', cursor: 'pointer',
 };
 const badge: React.CSSProperties = {
-  padding: '4px 8px', borderRadius: 12, background: '#f1f5f9', color: '#64748b', fontSize: 11,
+  padding: '4px 8px', borderRadius: 12, background: ESTADO_UI.neutro.fondo, color: '#64748b', fontSize: 11,
   minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere',
 };
 const texto: React.CSSProperties = { minWidth: 0, flex: '1 1 180px', overflowWrap: 'anywhere', fontSize: 12, color: '#334155' };
@@ -437,7 +438,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       {valor !== 'done' && puedeFinalizar(nodo) && !impedimento && <button type="button" disabled={!!pendiente}
         aria-label={`Finalizar ${label}`} onClick={finalizar}
         style={{ ...accion, borderColor: '#15803d', color: '#166534' }}>
-        <CheckCircle2 size={13} aria-hidden="true"/>Finalizar
+        <CheckCircle2 size={ICONO.linea} aria-hidden="true"/>Finalizar
       </button>}
     </>;
   }
@@ -516,7 +517,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         <div key={tab.id} role="tabpanel" id={`tym-panel-${tab.id}`} aria-labelledby={`tym-tab-${tab.id}`} hidden/>
       ))}
       <div role="tabpanel" id={`tym-panel-${pestana}`} aria-labelledby={`tym-tab-${pestana}`} tabIndex={0}>
-      {errorGuardado && <div role="alert" style={{ padding: 14, marginBottom: 16, border: '1px solid #fca5a5', borderRadius: 8, color: '#b91c1c', background: '#fef2f2' }}>
+      {errorGuardado && <div role="alert" style={{ padding: 14, marginBottom: 16, border: `1px solid ${ESTADO_UI.bloqueo.borde}`, borderRadius: 8, color: ESTADO_UI.bloqueo.texto, background: ESTADO_UI.bloqueo.fondo }}>
         No se pudieron guardar o cargar los cambios: {errorGuardado} Los cambios visibles sin guardar se perderán al salir.
         {!inicial.error && !soloLectura && <button type="button" onClick={reintentar} style={{ ...accion, marginLeft: 10 }}>Reintentar guardado</button>}
       </div>}
@@ -534,11 +535,11 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       {soloLectura && <p className="mb-3 text-xs text-slate-600">Este reporte refleja la estructura actual, no versiones históricas guardadas.</p>}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 15, color: '#334155' }}>{soloLectura ? 'Reporte Histórico' : 'Detalle del proyecto'}</h2>
+          <h2 style={TITULO_TARJETA}>{soloLectura ? 'Reporte Histórico' : 'Detalle del proyecto'}</h2>
           <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748b' }}>Entregables, actividades y etapas de avance · sin cronograma</p>
         </div>
         {puedeCrear && <button type="button" disabled={!!pendiente} onClick={agregarEntregable} style={{ ...accion, background: '#0d9488', color: '#fff', borderColor: '#0d9488' }}>
-          <Plus size={14}/> Agregar entregable
+          <Plus size={ICONO.linea}/> Agregar entregable
         </button>}
       </div>
 
@@ -569,14 +570,14 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
             </div>
             <div className="ml-auto flex max-w-full flex-wrap gap-2">
               {puedeEditar(ent) && <button type="button" aria-label={`Editar entregable ${ei + 1}`} disabled={!!pendiente}
-                onClick={() => editar('entregable', ent.id, `entregable ${ei + 1}`)} style={accion}><Pencil size={13} aria-hidden="true"/>Editar</button>}
+                onClick={() => editar('entregable', ent.id, `entregable ${ei + 1}`)} style={accion}><Pencil size={ICONO.linea} aria-hidden="true"/>Editar</button>}
               {buscarTarjeta('entregable', ent.id) && <button type="button" aria-label={`Ver detalle del entregable ${ei + 1}`}
                 onClick={() => abrirDetalle('entregable', ent.id)} style={accion}>Ver detalle</button>}
               {puedeEliminar(ent) && !impedimentoEntregable(ent, planActual) && <button type="button" aria-label={`Eliminar entregable ${ei + 1}`} disabled={!!pendiente}
-                onClick={() => pedirEliminacion(ent.id)} style={{ ...accion, borderColor: '#b91c1c', background: '#b91c1c', color: '#fff' }}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>}
+                onClick={() => pedirEliminacion(ent.id)} style={{ ...accion, borderColor: '#b91c1c', background: '#b91c1c', color: '#fff' }}><Trash2 size={ICONO.linea} aria-hidden="true"/>Eliminar</button>}
               {!soloLectura && <button type="button" aria-label={`Notas del entregable ${ei + 1}`}
-                onClick={() => editar('notas', ent.id, `entregable ${ei + 1}`)} style={accion}><MessageSquare size={13} aria-hidden="true"/>Notas</button>}
-              {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarActividad(ent.id)} style={accion}><Plus size={13} aria-hidden="true"/> Agregar actividad</button>}
+                onClick={() => editar('notas', ent.id, `entregable ${ei + 1}`)} style={accion}><MessageSquare size={ICONO.linea} aria-hidden="true"/>Notas</button>}
+              {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarActividad(ent.id)} style={accion}><Plus size={ICONO.linea} aria-hidden="true"/> Agregar actividad</button>}
             </div>
             <div className="flex w-full min-w-0 flex-wrap items-center gap-3">
               {responsable(ent, `del entregable ${ei + 1}`, id =>
@@ -611,9 +612,9 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                     style={{ borderLeftColor: colorIncidencias(etapasActividad) }}>
                     <div className="flex flex-wrap items-center gap-2 py-3">
                       {!soloLectura && <button type="button" aria-label={`Desplegar actividad ${ei + 1}.${ai + 1}`} aria-expanded={abiertos.has(act.id)} aria-controls={`contenido-${act.id}`} onClick={() => alternar(act.id)} style={{ ...desplegar, color: '#0d9488' }}>
-                        {abiertos.has(act.id) ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}
+                        {abiertos.has(act.id) ? <ChevronDown size={ICONO.linea}/> : <ChevronRight size={ICONO.linea}/>}
                       </button>}
-                      <Folder size={17} className="shrink-0 text-amber-800" aria-hidden="true"/>
+                      <Folder size={ICONO.accion} className="shrink-0 text-amber-800" aria-hidden="true"/>
                       <h4 style={{ ...texto, margin: 0, fontSize: 14, fontWeight: 600 }}><TextoTym>{act.label || 'Sin nombre'}</TextoTym></h4>
                       <ResumenIncidencias etapas={etapasActividad}/>
                       {responsable(act, `de la actividad ${ei + 1}.${ai + 1}`, id =>
@@ -625,17 +626,17 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                       {!panorama && !puedeEditar(act) && !soloLectura && <span style={badge}>Contexto · acciones según permisos</span>}
                       {tarea ? (
                         <span style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>{tarea.pct}%</span>
-                      ) : <span style={{ ...badge, background: '#f1f5f9', color: '#64748b' }}>Sin seguimiento</span>}
+                      ) : <span style={{ ...badge, background: ESTADO_UI.neutro.fondo, color: '#64748b' }}>Sin seguimiento</span>}
                       <div className="ml-auto flex max-w-full flex-wrap gap-2">
                         {buscarTarjeta('actividad', act.id!) && <button type="button" style={accion}
                           aria-label={`Ver detalle de la actividad ${ei + 1}.${ai + 1}`}
                           onClick={() => abrirDetalle('actividad', act.id!)}>Ver detalle</button>}
                         {puedeEditar(act) && <button type="button" style={accion} disabled={!!pendiente}
-                          aria-label={`Editar actividad ${ei + 1}.${ai + 1}`} onClick={() => editar('actividad', ent.id, `actividad ${ei + 1}.${ai + 1}`, act.id)}><Pencil size={13} aria-hidden="true"/>Editar</button>}
+                          aria-label={`Editar actividad ${ei + 1}.${ai + 1}`} onClick={() => editar('actividad', ent.id, `actividad ${ei + 1}.${ai + 1}`, act.id)}><Pencil size={ICONO.linea} aria-hidden="true"/>Editar</button>}
                         {puedeEliminar(act) && !impedimentoActividad(completa) && <button type="button" style={{ ...accion, borderColor: '#b91c1c', background: '#b91c1c', color: '#fff' }} disabled={!!pendiente}
-                          aria-label={`Eliminar actividad ${ei + 1}.${ai + 1}`} onClick={() => pedirEliminacion(ent.id, act.id)}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>}
+                          aria-label={`Eliminar actividad ${ei + 1}.${ai + 1}`} onClick={() => pedirEliminacion(ent.id, act.id)}><Trash2 size={ICONO.linea} aria-hidden="true"/>Eliminar</button>}
                         {puedeAvance(act) && <button type="button" style={accion} disabled={!!pendiente} onClick={() => { if (puedeAvance(act)) setAbierta(act.id!); }} aria-label={`Actualizar avance de ${act.label}`}>Actualizar avance</button>}
-                        {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarEtapa(ent.id, act.id!)} style={accion}><Plus size={12} aria-hidden="true"/> Agregar etapa</button>}
+                        {puedeCrear && <button type="button" disabled={!!pendiente} onClick={() => agregarEtapa(ent.id, act.id!)} style={accion}><Plus size={ICONO.linea} aria-hidden="true"/> Agregar etapa</button>}
                       </div>
                     </div>
                     {(soloLectura || abiertos.has(act.id)) && (
@@ -666,8 +667,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                                 <div className="mt-2"><FechasEtapa etapa={et}/></div>
                                 <EvidenciaCierre etapa={et}/>
                                 {et.estado === 'review' && !incidenciaCompleta(et) && <p role="note" className="mt-2 text-xs text-slate-600">Revisión pendiente de completar</p>}
-                                {et.estado === 'review' && incidenciaCompleta(et) && <div role="note" className={`mt-3 flex items-start gap-2 rounded-lg border p-3 text-xs leading-relaxed ${et.tipoIncidencia === 'bloqueante' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
-                                  <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true"/>
+                                {et.estado === 'review' && incidenciaCompleta(et) && <div role="note" className={`mt-3 flex items-start gap-2 rounded-lg border p-3 text-xs leading-relaxed ${et.tipoIncidencia === 'bloqueante' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                                  <AlertTriangle size={ICONO.accion} className="mt-0.5 shrink-0" aria-hidden="true"/>
                                   <p className="m-0 min-w-0"><strong>{et.tipoIncidencia === 'bloqueante' ? 'Bloqueante' : 'Alerta'}: </strong><TextoTym>{et.alerta!}</TextoTym></p>
                                 </div>}
                               </div>
@@ -676,10 +677,10 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                                   aria-label={`Ver detalle de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
                                   onClick={() => abrirDetalle('etapa', et.id)}>Ver detalle</button>}
                                 {puedeEditar(et) && <button type="button" style={accion} disabled={!!pendiente} aria-label={`Editar etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
-                                  onClick={() => editar('etapa', ent.id, `etapa ${ei + 1}.${ai + 1}.${eti + 1}`, act.id, et.id)}><Pencil size={13} aria-hidden="true"/>Editar</button>
+                                  onClick={() => editar('etapa', ent.id, `etapa ${ei + 1}.${ai + 1}.${eti + 1}`, act.id, et.id)}><Pencil size={ICONO.linea} aria-hidden="true"/>Editar</button>
                                 }
                                 {puedeEliminar(et) && <button type="button" style={{ ...accion, borderColor: '#b91c1c', background: '#b91c1c', color: '#fff' }} disabled={!!pendiente} aria-label={`Eliminar etapa ${ei + 1}.${ai + 1}.${eti + 1}`}
-                                  onClick={() => pedirEliminacion(ent.id, act.id, et.id)}><Trash2 size={13} aria-hidden="true"/>Eliminar</button>}
+                                  onClick={() => pedirEliminacion(ent.id, act.id, et.id)}><Trash2 size={ICONO.linea} aria-hidden="true"/>Eliminar</button>}
                               </div>}
                               {!puedeEditar(et) && !puedeEliminar(et) && buscarTarjeta('etapa', et.id) && <button type="button" style={accion}
                                 aria-label={`Ver detalle de la etapa ${ei + 1}.${ai + 1}.${eti + 1}`}

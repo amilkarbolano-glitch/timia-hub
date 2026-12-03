@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import type { AdminUser } from '../../lib/adminStore';
 import { developersDelProyecto } from './responsables';
 import { estadoDe, type EstadoTarea, type PlanTym, type TareaTym } from './tipos';
+import { BOTON_PRIMARIO, BOTON_SECUNDARIO, ICONO, RADIO, SEPARADOR, TARJETA, TITULO_TARJETA } from '../../lib/ui';
 
 const ATAJOS = [0, 25, 50, 75, 100];
 
@@ -35,7 +36,7 @@ export default function PanelAvance({
 
   const campo: React.CSSProperties = {
     width: '100%', boxSizing: 'border-box', height: 44, padding: '0 12px',
-    border: '1px solid #cbd5e1', borderRadius: 9, fontSize: 14, background: '#fff', color: '#0f172a',
+    border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, background: '#fff', color: '#0f172a',
   };
   const etiqueta: React.CSSProperties = { display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 };
   const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -46,20 +47,20 @@ export default function PanelAvance({
       onClick={onCerrar}>
       <div onClick={e => e.stopPropagation()} style={{
         width: 'min(960px, 100%)', maxHeight: '90vh', overflowY: 'auto', background: '#f8fafc',
-        borderRadius: 18, boxShadow: '0 24px 60px rgba(15,23,42,.3)',
+        borderRadius: RADIO, boxShadow: '0 24px 60px rgba(15,23,42,.3)',
       }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, padding: 18, alignItems: 'flex-start' }}>
 
-          <section style={{ flex: '999 1 430px', minWidth: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '18px 22px 14px', borderBottom: '1px solid #f1f5f9' }}>
+          <section style={{ ...TARJETA, flex: '999 1 430px', minWidth: 0, padding: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '18px 22px 14px', borderBottom: SEPARADOR }}>
               <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Actualizar avance</h2>
+                <h2 style={TITULO_TARJETA}>Actualizar avance</h2>
                 <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
                   {tarea.bloque || 'General'} · {tarea.nombre}
                 </p>
               </div>
               <button onClick={onCerrar} aria-label="Cerrar" style={{ flex: '0 0 auto', width: 44, height: 44, border: 0, background: 'transparent', cursor: 'pointer' }}>
-                <X size={17} color="#64748b"/>
+                <X size={ICONO.accion} color="#64748b"/>
               </button>
             </div>
 
@@ -69,7 +70,7 @@ export default function PanelAvance({
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9, alignItems: 'center' }}>
                   {ATAJOS.map(v => (
                     <button key={v} onClick={() => setPct(v)} aria-pressed={v === pct} style={{
-                      minHeight: 44, padding: '0 15px', borderRadius: 9, cursor: 'pointer', fontSize: 13.5, fontWeight: 600,
+                      minHeight: 44, padding: '0 15px', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600,
                       border: v === pct ? '1px solid #dc2626' : '1px solid #cbd5e1',
                       background: v === pct ? '#dc2626' : '#fff', color: v === pct ? '#fff' : '#334155',
                     }}>{v}%</button>
@@ -117,34 +118,32 @@ export default function PanelAvance({
                   Comentario <span style={{ fontWeight: 400, color: '#64748b' }}>· queda en el historial</span>
                 </label>
                 <textarea id="tym-nota" rows={2} value={nota} onChange={e => setNota(e.target.value)}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: 9, fontSize: 13.5, color: '#0f172a', resize: 'vertical', fontFamily: 'inherit' }}/>
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, color: '#0f172a', resize: 'vertical', fontFamily: 'inherit' }}/>
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 11, justifyContent: 'flex-end' }}>
                 {error && <p role="alert" className="w-full text-sm text-red-700">{error}</p>}
-                <button onClick={onCerrar} style={{ minHeight: 44, padding: '0 18px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+                <button onClick={onCerrar} style={BOTON_SECUNDARIO}>
                   Cancelar
                 </button>
                 <button disabled={!equipo.some(u => u.id === seleccion)} onClick={() => {
                   const responsable = equipo.find(u => u.id === seleccion);
                   if (responsable) onGuardar({ pct, estado: tarea.estado, responsable: responsable.name, responsableId: responsable.id }, nota);
-                }} style={{
-                  minHeight: 44, padding: '0 22px', borderRadius: 9, border: 0, background: '#dc2626', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer',
-                }}>
+                }} style={BOTON_PRIMARIO}>
                   Guardar avance
                 </button>
               </div>
             </div>
           </section>
 
-          <section style={{ flex: '1 1 260px', minWidth: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '18px 20px 20px' }}>
-            <h2 style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 700 }}>Historial de la tarea</h2>
+          <section style={{ ...TARJETA, flex: '1 1 260px', minWidth: 0 }}>
+            <h2 style={{ ...TITULO_TARJETA, marginBottom: 12 }}>Historial de la tarea</h2>
             {!historial.length && (
               <p style={{ margin: 0, fontSize: 12.5, color: '#94a3b8' }}>Sin movimientos todavía.</p>
             )}
             <ol style={{ margin: 0, padding: 0, listStyle: 'none' }}>
               {historial.map((h, i) => (
-                <li key={i} style={{ padding: '10px 0', borderTop: '1px solid #f1f5f9' }}>
+                <li key={i} style={{ padding: '10px 0', borderTop: SEPARADOR }}>
                   <p style={{ margin: 0, fontSize: 13 }}>
                     <strong>{h.de}% → {h.a}%</strong> <span style={{ color: '#64748b' }}>· {h.quien}</span>
                   </p>

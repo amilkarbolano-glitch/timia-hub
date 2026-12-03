@@ -20,8 +20,8 @@ export function CamposIncidencia({ alerta, tipoIncidencia, onChange, disabled = 
   onChange: (cambio: { alerta?: string; tipoIncidencia?: string }) => void;
 }) {
   return <fieldset className="grid min-w-0 gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
-    <legend className="px-1 text-sm font-semibold text-amber-900">Justificación de Revisión</legend>
-    <p className="m-0 text-xs text-amber-900">Indica qué requiere atención. Ambos campos son obligatorios.</p>
+    <legend className="px-1 text-sm font-semibold text-amber-800">Justificación de Revisión</legend>
+    <p className="m-0 text-xs text-amber-800">Indica qué requiere atención. Ambos campos son obligatorios.</p>
     <label className="text-sm">Tipo de incidencia
       <select aria-label="Tipo de incidencia" required className={campo} disabled={disabled} value={tipoIncidencia}
         onChange={ev => onChange({ tipoIncidencia: ev.target.value })}>
