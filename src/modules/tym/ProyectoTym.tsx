@@ -13,6 +13,7 @@ import { accesoTym, developersDelProyecto, consultaAmpliadaTym, useCambiosTym } 
 import { CAMBIO_TYM, reconciliarProyectoTym } from './tablero';
 import { configuracionSeguimiento } from './etapas';
 import { puedeVerTrabajoTym } from './permisosTym';
+import { SUBTITULO_PAGINA, TITULO_PAGINA, VACIO } from '../../lib/ui';
 
 export default function ProyectoTym({ projectId }: { projectId: string }) {
   const { user, isLoading } = useAuth();
@@ -87,14 +88,14 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
       <div style={{ maxWidth: 1100, margin: '0 auto' }}>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 5 }}>
-          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900, letterSpacing: -0.9 }}>{proyecto?.name ?? projectId}</h1>
+          <h1 style={TITULO_PAGINA}>{proyecto?.name ?? projectId}</h1>
           <ChipTym/>
         </div>
-        <p style={{ margin: '0 0 24px', fontSize: 14, color: '#64748b' }}>
+        <p style={{ ...SUBTITULO_PAGINA, margin: '4px 0 24px' }}>
           {proyecto?.client ?? '—'}
         </p>
 
-        {umbral.invalida && <p role="alert" className="mb-4 text-sm text-amber-900">La configuración de días sin cambio no es válida. Se utiliza el valor predeterminado de 7 días.</p>}
+        {umbral.invalida && <p role="alert" className="mb-4 text-sm text-amber-800">La configuración de días sin cambio no es válida. Se utiliza el valor predeterminado de 7 días.</p>}
 
         {consultaAmpliada ? <label style={{ display: 'block', marginBottom: 20, fontSize: 13, color: '#334155' }}>
           Visualizar trabajo de
@@ -110,7 +111,7 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
             {equipo.filter(u => !personal || u.id !== user!.id).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </label> : <p style={{ fontSize: 14, fontWeight: 600 }}>Mi trabajo · {user?.name}</p>}
-        {!equipo.length && <p role="status">No hay integrantes T&amp;M activos asociados a este proyecto. Asócialos desde Gestionar equipo y concede Participar como responsable T&amp;M.</p>}
+        {!equipo.length && <p role="status" style={VACIO}>No hay integrantes T&amp;M activos asociados a este proyecto. Asócialos desde Gestionar equipo y concede Participar como responsable T&amp;M.</p>}
         {errorSincronizacion && <p role="alert" style={{ color: '#b91c1c' }}>
           No se pudo cargar o sincronizar el proyecto: {errorSincronizacion}{' '}
           <button type="button" onClick={sincronizar}>Reintentar sincronización</button>

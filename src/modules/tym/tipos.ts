@@ -9,6 +9,7 @@
 
 import type { PlanActivityStructure, PlanEntregableStructure, PlanEtapa } from '../../lib/planStructure';
 import { ESTADOS_KANBAN, type KanbanStatus } from '../../lib/adminStore';
+import { ESTADO_UI } from '../../lib/ui';
 
 export interface EtapaTym extends PlanEtapa {
   visible?: boolean;
@@ -57,11 +58,13 @@ export function migrarEstado(value: unknown): EstadoTarea {
   }
 }
 
-export const ESTADOS: { id: EstadoTarea; label: string; fondo: string; texto: string; borde: string }[] = [
-  { id: 'backlog',     label: 'Backlog',     fondo: '#f1f5f9', texto: '#475569', borde: '#cbd5e1' },
-  { id: 'in-progress', label: 'En Progreso', fondo: '#eff6ff', texto: '#1e40af', borde: '#bfdbfe' },
-  { id: 'review',      label: 'Revisión',    fondo: '#fffbeb', texto: '#92400e', borde: '#fde68a' },
-  { id: 'done',        label: 'Finalizado',  fondo: '#ecfdf5', texto: '#065f46', borde: '#a7f3d0' },
+// Los colores no se escriben aquí: salen de la paleta compartida, para que
+// "en marcha" se vea igual en T&M, en el Tablero y en el Plan de Trabajo.
+export const ESTADOS: { id: EstadoTarea; label: string; fondo: string; texto: string; borde: string; solido: string }[] = [
+  { id: 'backlog',     label: 'Backlog',     ...ESTADO_UI.neutro },
+  { id: 'in-progress', label: 'En Progreso', ...ESTADO_UI.curso  },
+  { id: 'review',      label: 'Revisión',    ...ESTADO_UI.espera },
+  { id: 'done',        label: 'Finalizado',  ...ESTADO_UI.hecho  },
 ];
 
 export const estadoDe = (id: EstadoTarea) => ESTADOS.find(e => e.id === id) ?? ESTADOS[0];

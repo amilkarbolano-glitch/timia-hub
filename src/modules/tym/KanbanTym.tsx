@@ -5,6 +5,7 @@ import { persist } from '../../lib/persist';
 import { CAMBIO_TYM, guardarDesdeTableroTym, puedeMoverTym, TIPOS_TYM } from './tablero';
 import { type UsuarioTym } from './responsables';
 import { ESTADOS, esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
+import { CLASES_VACIO } from '../../lib/ui';
 import { AntiguedadEstado, colorIncidencias, DialogoTym, ResumenIncidencias, useAhoraTym } from './PresentacionTym';
 import { CamposIncidencia } from './CamposEtapaTym';
 import { ErrorOperacionTym, etapasConContexto, incidenciaCompleta } from './etapas';
@@ -84,10 +85,10 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
     </select>
   </label>;
   return <section aria-label="Kanban T&M" className="min-w-0">
-    <h2 className="text-lg font-bold">Kanban T&M</h2>
+    <h2 className="text-sm font-bold text-slate-900">Kanban T&M</h2>
     <p className="mb-4 text-xs leading-relaxed text-slate-600">Solo etapas de la vista actual. Arrastra una tarjeta o usa su selector de estado. Entregables y actividades se cierran manualmente desde Tareas Activas.</p>
-    {!visibles.length && <p className="mb-4 rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600">No hay etapas en esta vista. Puedes agregarlas desde Tareas Activas.</p>}
-    {error && <div role="alert" className="mb-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+    {!visibles.length && <p className={`mb-4 ${CLASES_VACIO}`}>No hay etapas en esta vista. Puedes agregarlas desde Tareas Activas.</p>}
+    {error && <div role="alert" className="mb-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">
       {error} {pendiente && <button className={boton} onClick={() => guardar(pendiente.tarjeta, pendiente.incidencia, pendiente.cierreHtml)}>Reintentar guardado</button>}
     </div>}
     <DragDropContext onDragEnd={arrastrar}>

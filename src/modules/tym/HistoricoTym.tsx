@@ -6,6 +6,7 @@ import { cumpleFechaFin, errorRangoReporte, seleccionarHistoricoTym } from './re
 import type { UsuarioTym } from './responsables';
 import SeguimientoTym from './SeguimientoTym';
 import { estadoDe, type EntregableTym, type EtapaTym, type PlanTym } from './tipos';
+import { CLASES_VACIO } from '../../lib/ui';
 import { esVisible } from './visibilidad';
 
 export default function HistoricoTym({ entregables, equipo, personaId, desde, hasta, usuario, projectId, umbralDias, plan, onVerDetalle }: {
@@ -31,18 +32,18 @@ export default function HistoricoTym({ entregables, equipo, personaId, desde, ha
     <p className="my-2 text-xs text-slate-600">Responsable: {equipo.find(u => u.id === et.responsableId)?.name ?? 'Sin asignación vigente'} · Peso: {et.peso}%</p>
     <FechasEtapa etapa={et}/>
     {et.estado === 'review' && <p className={`mb-0 mt-2 rounded-lg border p-3 text-sm ${et.tipoIncidencia === 'bloqueante'
-      ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+      ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
       {incidenciaCompleta(et) ? <><strong>{et.tipoIncidencia === 'bloqueante' ? 'Bloqueante' : 'Alerta'}: </strong><TextoTym>{et.alerta!}</TextoTym></>
         : 'Revisión pendiente de completar.'}
     </p>}
     <EvidenciaCierre etapa={et}/>
   </li>;
   return <section aria-label="Reporte Histórico" className="min-w-0">
-    <h2 className="text-lg font-bold text-slate-900">Reporte Histórico</h2>
+    <h2 className="text-sm font-bold text-slate-900">Reporte Histórico</h2>
     <p className="text-xs leading-relaxed text-slate-600">Este reporte refleja la estructura actual, no versiones históricas guardadas.
       {' '}Una etapa finalizada aparece solo si su fecha de finalización está entre {desde} y {hasta}, inclusive. Las etapas abiertas, que todavía no tienen fecha fin, aparecen siempre. El contexto adicional no cuenta como coincidencia del rango.</p>
     <SeguimientoTym entregables={seleccion.entregables} equipo={equipo} umbralDias={umbralDias}/>
-    {!seleccion.grupos.length && <p role="status" className="rounded-lg border border-dashed border-slate-300 p-6 text-sm text-slate-600">No hay etapas que cumplan los criterios del reporte.</p>}
+    {!seleccion.grupos.length && <p role="status" className={CLASES_VACIO}>No hay etapas que cumplan los criterios del reporte. Amplía el rango de fechas o revisa Tareas Activas.</p>}
     {seleccion.grupos.map(g => <section key={g.persona.id} aria-label={`Histórico de ${g.persona.name}`} className="mb-6 min-w-0">
       {seleccion.panorama && <h3 className="flex flex-wrap items-center gap-2 border-b border-slate-300 py-3 text-base font-bold text-slate-900">
         {g.persona.name}<span className="text-xs font-normal text-slate-600">

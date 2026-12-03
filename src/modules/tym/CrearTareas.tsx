@@ -15,6 +15,7 @@ import EliminarTym from './EliminarTym';
 import { esVisible, estructuraVisible, impedimentoActividad, normalizarEstadosPadres } from './visibilidad';
 import { ErrorOperacionTym } from './etapas';
 import { puedeTym } from './permisosTym';
+import { BOTON_PRIMARIO, BOTON_SECUNDARIO, ICONO, PANEL, SEPARADOR, SUBTITULO_PAGINA, TARJETA, TITULO_PAGINA, TITULO_SECCION } from '../../lib/ui';
 
 const SIN_BLOQUE = 'General';
 
@@ -148,10 +149,10 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
         <PasosTym current={2}/>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 12, marginBottom: 6 }}>
-          <h1 style={{ margin: 0, fontSize: 32, fontWeight: 900, letterSpacing: -1 }}>Crear tareas</h1>
+          <h1 style={TITULO_PAGINA}>Crear tareas</h1>
           <ChipTym/>
         </div>
-        <p style={{ margin: '0 0 28px', fontSize: 15, color: '#64748b', maxWidth: '72ch' }}>
+        <p style={{ ...SUBTITULO_PAGINA, margin: '4px 0 28px', maxWidth: '72ch' }}>
           {proyecto?.name ?? projectId}. Agrega las tareas con las que arranca el equipo; después se pueden crear más desde el proyecto.
         </p>
         {errorGuardado && <p role="alert" style={{ color: '#b91c1c' }}>No se completó el guardado: {errorGuardado}
@@ -162,8 +163,8 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 22, alignItems: 'flex-start' }}>
 
-          <section style={{ flex: '1 1 300px', minWidth: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '20px 22px 22px' }}>
-            <h2 style={{ margin: '0 0 16px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: 1 }}>
+          <section style={{ ...TARJETA, flex: '1 1 300px', minWidth: 0, padding: '16px 18px 18px' }}>
+            <h2 style={{ ...TITULO_SECCION, marginBottom: 16 }}>
               Agregar tarea
             </h2>
 
@@ -220,9 +221,9 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
             </button>
           </section>
 
-          <section style={{ flex: '999 1 420px', minWidth: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, overflow: 'hidden' }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '16px 20px', borderBottom: '1px solid #f1f5f9' }}>
-              <h2 style={{ margin: 0, fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: 1 }}>
+          <section style={{ ...PANEL, flex: '999 1 420px', minWidth: 0 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '16px 20px', borderBottom: SEPARADOR }}>
+              <h2 style={TITULO_SECCION}>
                 Tareas del proyecto
               </h2>
               <span style={{ fontSize: 12.5, color: '#64748b' }}>
@@ -242,8 +243,8 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
                   {nombreBloque}
                 </p>
                 {tareas.map(t => (
-                  <div key={t.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '13px 20px', borderTop: '1px solid #f1f5f9' }}>
-                    <GripVertical size={15} color="#cbd5e1" style={{ flex: '0 0 auto' }} aria-hidden="true"/>
+                  <div key={t.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '13px 20px', borderTop: SEPARADOR }}>
+                    <GripVertical size={ICONO.accion} color="#cbd5e1" style={{ flex: '0 0 auto' }} aria-hidden="true"/>
                     <span style={{ flex: '999 1 200px', minWidth: 0, fontSize: 13.5 }}>{t.nombre}</span>
                     <span style={{ flex: '0 1 auto', fontSize: 12.5, color: '#64748b' }}>{t.responsable ?? 'Sin asignar'}</span>
                     <span style={{ fontSize: 12 }}>{estadoDe(t.estado).label}</span>
@@ -251,7 +252,7 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
                       flex: '0 0 auto', width: 44, height: 44, border: 0, background: 'transparent', cursor: 'pointer',
                       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                     }}>
-                      <X size={15} color="#b91c1c"/>
+                      <X size={ICONO.accion} color="#b91c1c"/>
                     </button>}
                   </div>
                 ))}
@@ -259,7 +260,7 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
             ))}
 
             {tareasVisibles.length > 0 && (
-              <p style={{ margin: 0, padding: '14px 20px', borderTop: '1px solid #f1f5f9', fontSize: 12.5, lineHeight: 1.55, color: '#64748b' }}>
+              <p style={{ margin: 0, padding: '14px 20px', borderTop: SEPARADOR, fontSize: 12.5, lineHeight: 1.55, color: '#64748b' }}>
                 Las nuevas tareas arrancan en 0% con el estado seleccionado. El estado no modifica el porcentaje de avance.
               </p>
             )}
@@ -268,15 +269,11 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'flex-end', marginTop: 30 }}>
           {onAtras && (
-            <button onClick={onAtras} style={{ minHeight: 48, padding: '0 20px', borderRadius: 12, border: '1px solid #e2e8f0', background: '#fff', color: '#475569', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+            <button onClick={onAtras} style={BOTON_SECUNDARIO}>
               Atrás
             </button>
           )}
-          <button onClick={onListo} style={{
-            display: 'inline-flex', alignItems: 'center', gap: 9, height: 56, padding: '0 30px', border: 0, borderRadius: 16,
-            background: '#dc2626', color: '#fff', fontSize: 17, fontWeight: 700, cursor: 'pointer',
-            boxShadow: '0 10px 20px rgba(220,38,38,.22)',
-          }}>
+          <button onClick={onListo} style={BOTON_PRIMARIO}>
             {tareasVisibles.length ? 'Abrir el proyecto' : 'Crear vacío y configurar luego'}
           </button>
         </div>

@@ -3,6 +3,7 @@ import { Calendar, Clock } from 'lucide-react';
 import { urlSegura } from '../../lib/markdownMini';
 import { inicioEtapa, resumenIncidencias, sanearNombre, tiempoEnEstado } from './etapas';
 import type { EtapaTym } from './tipos';
+import { ICONO } from '../../lib/ui';
 
 export function NombreEtapa({ etapa }: { etapa: EtapaTym }) {
   return etapa.nombreHtml !== undefined
@@ -13,8 +14,8 @@ export function NombreEtapa({ etapa }: { etapa: EtapaTym }) {
 export function ResumenIncidencias({ etapas }: { etapas: EtapaTym[] }) {
   const { alertas, bloqueantes, pendientes } = resumenIncidencias(etapas);
   return <div aria-label="Incidencias de etapas visibles" className="flex flex-wrap gap-2 text-xs">
-    <span className={`rounded-full border px-2 py-1 ${alertas ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-500'}`}>Alertas: {alertas}</span>
-    <span className={`rounded-full border px-2 py-1 ${bloqueantes ? 'border-red-200 bg-red-50 text-red-800' : 'border-slate-200 text-slate-500'}`}>Bloqueantes: {bloqueantes}</span>
+    <span className={`rounded-full border px-2 py-1 ${alertas ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-slate-200 text-slate-500'}`}>Alertas: {alertas}</span>
+    <span className={`rounded-full border px-2 py-1 ${bloqueantes ? 'border-red-200 bg-red-50 text-red-700' : 'border-slate-200 text-slate-500'}`}>Bloqueantes: {bloqueantes}</span>
     {pendientes > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-600">{pendientes} revisiones pendientes de completar</span>}
   </div>;
 }
@@ -77,8 +78,8 @@ export function AntiguedadEstado({ etapa, ahora, umbralDias = 7 }: { etapa: Etap
   const dias = Math.floor(tiempo / 86400000);
   const horas = Math.floor(tiempo / 3600000) % 24;
   const estancada = etapa.estado !== 'done' && tiempo / 86400000 > umbralDias;
-  return <span className={`inline-flex flex-wrap items-center gap-1 text-xs ${estancada ? 'font-medium text-amber-900' : 'text-slate-600'}`}>
-    <Clock size={13} aria-hidden="true"/>
+  return <span className={`inline-flex flex-wrap items-center gap-1 text-xs ${estancada ? 'font-medium text-amber-800' : 'text-slate-600'}`}>
+    <Clock size={ICONO.linea} aria-hidden="true"/>
     {estancada ? `Más de ${umbralDias} días sin cambio` : 'En este estado'} · {dias}d {horas}h
     {etapa.estadoDesde && <time dateTime={etapa.estadoDesde} className="basis-full font-normal text-slate-500">
       Desde {new Date(etapa.estadoDesde).toLocaleString('es-CO')}
@@ -92,10 +93,10 @@ export function FechaEtapa({ creada }: { creada?: string }) {
   const { fecha, dias } = metadatosFecha(creada, hoy);
   return <span className="inline-flex flex-wrap items-center gap-2 text-xs text-slate-600">
     <time dateTime={creada} className="inline-flex items-center gap-1 whitespace-nowrap" aria-label={`Fecha de creación: ${fecha}`}>
-      <Calendar size={13} aria-hidden="true"/>{fecha}
+      <Calendar size={ICONO.linea} aria-hidden="true"/>{fecha}
     </time>
-    <span aria-label={`${dias} días desde su creación`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-amber-900">
-      <Clock size={13} aria-hidden="true"/>{dias}d
+    <span aria-label={`${dias} días desde su creación`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-amber-800">
+      <Clock size={ICONO.linea} aria-hidden="true"/>{dias}d
     </span>
   </span>;
 }
@@ -142,7 +143,7 @@ export function DialogoTym({ titulo, onCerrar, children }: {
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/45 p-4">
     <div ref={panel} role="dialog" aria-modal="true" aria-label={titulo} tabIndex={-1}
       className="grid max-h-[90vh] w-full max-w-2xl gap-4 overflow-y-auto rounded-xl bg-white p-6 text-slate-800 shadow-xl">
-      <h2 className="m-0 text-lg font-bold">{titulo}</h2>
+      <h2 className="m-0 text-sm font-bold text-slate-900">{titulo}</h2>
       {children}
     </div>
   </div>;

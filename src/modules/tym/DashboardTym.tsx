@@ -5,10 +5,9 @@ import type { View } from '../../components/Layout';
 import { ESTADOS } from './tipos';
 import { resumenesDashboardTym } from './resumenDashboard';
 import { consultaAmpliadaTym, developersDelProyecto, proyectosDashboardTym, useCambiosTym } from './responsables';
+import { BOTON_SECUNDARIO, CIFRA, ETIQUETA_CIFRA, ICONO, SUBTITULO_PAGINA, TARJETA, TITULO_PAGINA, TITULO_TARJETA, VACIO, cajaIcono, pastilla } from '../../lib/ui';
 
-const tarjeta: React.CSSProperties = {
-  minWidth: 0, padding: 18, border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff',
-};
+const tarjeta: React.CSSProperties = { ...TARJETA, minWidth: 0 };
 const campo: React.CSSProperties = {
   display: 'block', boxSizing: 'border-box', width: '100%', minWidth: 0, minHeight: 44,
   marginTop: 6, padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: 8, background: '#fff',
@@ -34,7 +33,7 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
 
   if (isLoading) return <p role="status">Cargando Dashboard T&amp;M…</p>;
   if (!user || !proyectos.length) return <div style={{ padding: 28 }}>
-    <h1 style={{ fontSize: 24 }}>Dashboard T&amp;M</h1>
+    <h1 style={TITULO_PAGINA}>Dashboard T&amp;M</h1>
     <p role="alert">No tienes proyectos T&amp;M activos accesibles con permiso para este dashboard.</p>
   </div>;
   const filas = resumenesDashboardTym(user, proyectoActual, developerActual);
@@ -44,10 +43,10 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
 
   return <div style={{ padding: '28px clamp(16px, 3vw, 36px)', maxWidth: 1600, margin: '0 auto' }}>
     <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginBottom: 22 }}>
-      <div style={{ color: '#0f766e', background: '#ccfbf1', padding: 12, borderRadius: 12 }}><Activity size={25}/></div>
+      <div style={cajaIcono('#0f766e')}><Activity size={ICONO.cabecera}/></div>
       <div style={{ minWidth: 0 }}>
-        <h1 style={{ margin: 0, fontSize: 26, letterSpacing: '-.5px', color: '#0f172a' }}>Dashboard T&amp;M</h1>
-        <p style={{ margin: '6px 0 0', fontSize: 13, color: '#64748b' }}>Proyectos abiertos · trabajo del equipo sin cronograma</p>
+        <h1 style={TITULO_PAGINA}>Dashboard T&amp;M</h1>
+        <p style={SUBTITULO_PAGINA}>Proyectos abiertos · trabajo del equipo sin cronograma</p>
       </div>
     </header>
     <div style={{ ...tarjeta, display: 'flex', flexWrap: 'wrap', gap: 18, marginBottom: 20 }}>
@@ -67,7 +66,7 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
       </label>}
       {!consultables.length && <p style={{ alignSelf: 'center', margin: 0, color: '#0f766e', fontSize: 13 }}><strong>Mi trabajo</strong> · {user.name}</p>}
     </div>
-    {!!consultables.length && !developers.length && <p role="status" style={{ fontSize: 12, color: '#64748b' }}>
+    {!!consultables.length && !developers.length && <p role="status" style={{ ...VACIO, padding: 20, marginBottom: 16 }}>
       No hay integrantes T&amp;M activos asociados a estos proyectos. Puedes revisar los elementos Sin asignar en Panorama General.
     </p>}
     {consultables.length > 0 && consultables.length !== seleccionados.length && <p role="note" style={{ fontSize: 12, color: '#475569' }}>
@@ -75,23 +74,24 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
     </p>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: 12, marginBottom: 20 }}>
       {[
-        { label: 'Proyectos T&M', value: filas.length, icon: <Briefcase size={20}/>, color: '#7c3aed' },
-        { label: 'Entregables', value: total('entregables'), icon: <CheckSquare size={20}/>, color: '#0369a1' },
-        { label: 'Actividades', value: total('actividades'), icon: <Users size={20}/>, color: '#0f766e' },
-        { label: 'Etapas', value: total('etapas'), icon: <Layers size={20}/>, color: '#b45309' },
-      ].map(k => <div key={k.label} style={{ ...tarjeta, display: 'flex', alignItems: 'center', gap: 14, color: k.color }}>
-        {k.icon}<div><strong style={{ display: 'block', fontSize: 25 }}>{k.value}</strong><span style={{ fontSize: 12 }}>{k.label}</span></div>
+        { label: 'Proyectos T&M', value: filas.length, icon: <Briefcase size={ICONO.accion}/>, color: '#7c3aed' },
+        { label: 'Entregables', value: total('entregables'), icon: <CheckSquare size={ICONO.accion}/>, color: '#0369a1' },
+        { label: 'Actividades', value: total('actividades'), icon: <Users size={ICONO.accion}/>, color: '#0f766e' },
+        { label: 'Etapas', value: total('etapas'), icon: <Layers size={ICONO.accion}/>, color: '#b45309' },
+      ].map(k => <div key={k.label} style={{ ...tarjeta, display: 'flex', alignItems: 'center', gap: 12 }}>
+        <span style={cajaIcono(k.color)}>{k.icon}</span>
+        <div><strong style={{ ...CIFRA, display: 'block' }}>{k.value}</strong><span style={{ ...ETIQUETA_CIFRA, display: 'block' }}>{k.label}</span></div>
       </div>)}
     </div>
     <p style={{ fontSize: 12, color: '#64748b' }}>Los contadores incluyen solo elementos del alcance indicado, no contenedores ajenos de contexto.
       {incompleto && ' Resumen parcial: se excluyen los proyectos que no pudieron leerse.'}
     </p>
-    {!filas.length && <p role="status" style={tarjeta}>No hay proyectos para el integrante seleccionado.</p>}
+    {!filas.length && <p role="status" style={VACIO}>No hay proyectos para el integrante seleccionado. Cambia el filtro de integrante o elige Panorama General.</p>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 16 }}>
       {filas.map(f => <article key={f.proyecto.id} aria-label={`Proyecto ${f.proyecto.name}`}
         style={{ ...tarjeta, borderTop: `4px solid ${f.proyecto.color || '#0d9488'}`, overflowWrap: 'anywhere' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'baseline', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0, fontSize: 17, color: '#0f172a' }}>{f.proyecto.name}</h2>
+          <h2 style={TITULO_TARJETA}>{f.proyecto.name}</h2>
           <span style={{ fontSize: 11, color: '#0f766e', background: '#f0fdfa', borderRadius: 10, padding: '4px 8px' }}>{f.alcance}</span>
         </div>
         <p style={{ fontSize: 12, color: '#64748b' }}>{f.proyecto.client || 'Sin cliente'} · {f.proyecto.id}</p>
@@ -105,7 +105,7 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
           {!!f.contenedores && <p style={{ fontSize: 11, color: '#64748b' }}>{f.contenedores} contenedores adicionales de contexto al abrir el proyecto.</p>}
           {!f.entregables && !f.actividades && !f.etapas && <p style={{ fontSize: 12, color: '#64748b' }}>Sin trabajo asignado en este alcance.</p>}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-            {ESTADOS.map(e => <span key={e.id} style={{ padding: '5px 8px', borderRadius: 8, background: e.fondo, color: e.texto, fontSize: 11 }}>
+            {ESTADOS.map(e => <span key={e.id} style={pastilla(e)}>
               {e.label}: {f.estados[e.id] ?? 0}
             </span>)}
             {!!f.sinSeguimiento && <span style={{ fontSize: 11, color: '#64748b', padding: 5 }}>Sin seguimiento: {f.sinSeguimiento}</span>}
@@ -115,7 +115,7 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
           </p>
         </>}
         <button type="button" onClick={() => onViewChange('proyecto-tym', f.proyecto.id)}
-          style={{ marginTop: 8, minHeight: 40, padding: '9px 14px', borderRadius: 8, border: '1px solid #99d9ce', color: '#0f766e', background: '#f0fdfa', fontSize: 12, cursor: 'pointer' }}>
+          style={{ ...BOTON_SECUNDARIO, marginTop: 8 }}>
           Abrir proyecto abierto
         </button>
       </article>)}
