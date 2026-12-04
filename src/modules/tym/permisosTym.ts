@@ -1,5 +1,5 @@
 import { adminStore, type AdminUser } from '../../lib/adminStore';
-import { canInProject } from '../../lib/permissions';
+import { canInProject, hasPermission } from '../../lib/permissions';
 import { persist } from '../../lib/persist';
 
 export type UsuarioPermisosTym = Pick<AdminUser, 'id' | 'role' | 'projectIds'>;
@@ -58,7 +58,16 @@ function proyectoTym(projectId: string) {
 }
 
 export function puedeAccederTym(usuario: UsuarioPermisosTym | null | undefined, projectId: string): boolean {
-  return !!usuario && !!proyectoTym(projectId) && canInProject(usuario, 'tym.access', projectId);
+  const proyecto = proyectoTym(projectId);
+  if (!usuario || !proyecto) return false;
+  // Quien monta el frente pertenece a él por definición. Sin esto, el líder
+  // creaba el proyecto y la pantalla siguiente lo echaba: canInProject exige
+  // figurar en projectIds, y a un proyecto recién creado todavía no pertenece
+  // nadie. El servidor aplica la misma excepción con createdBy.
+  if (proyecto.createdBy && proyecto.createdBy === usuario.id) {
+    return hasPermission(usuario.role, 'tym.access');
+  }
+  return canInProject(usuario, 'tym.access', projectId);
 }
 
 export function puedeTym(
