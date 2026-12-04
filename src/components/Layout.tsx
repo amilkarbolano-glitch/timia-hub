@@ -57,7 +57,12 @@ export function menuDe(rol: string, usuario?: UsuarioTym | null): (ItemMenu | Gr
     // La entrada va siempre, aunque todavía no tenga ningún proyecto asignado.
     // Devolver una lista vacía dejaba la aplicación sin menú: parecía rota, y
     // no había forma de llegar a la pantalla que explica lo que falta.
-    return [{ view: 'dashboard-tym' as View, label: 'Dashboard T&M', icon: <Activity size={13}/> }];
+    return [
+      { view: 'dashboard-tym' as View, label: 'Dashboard T&M', icon: <Activity size={13}/> },
+      // Un líder T&M monta sus propios frentes; el desarrollador no ve esta entrada.
+      ...(canAccess(rol as UserRole, 'tym.projects.create')
+        ? [{ view: 'setup-project' as View, label: 'Nuevo proyecto T&M', icon: <Building2 size={13}/> }] : []),
+    ];
   }
 
   const todo: (ItemMenu | GrupoMenu | null)[] = [

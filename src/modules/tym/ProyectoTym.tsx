@@ -3,6 +3,7 @@
 // no compromete fechas, así que no hay contra qué comparar y un semáforo aquí
 // mentiría.
 import React, { useEffect, useState } from 'react';
+import EquipoTym from './EquipoTym';
 import { useAuth } from '../../contexts/AuthContext';
 import { adminStore } from '../../lib/adminStore';
 import { ChipTym } from './PasosTym';
@@ -10,6 +11,7 @@ import { leerPlan, guardarPlan } from './almacen';
 import DetalleTym from './DetalleTym';
 import { planVacio, type PlanTym } from './tipos';
 import { accesoTym, developersDelProyecto, consultaAmpliadaTym, useCambiosTym } from './responsables';
+import { puedeTym } from './permisosTym';
 import { CAMBIO_TYM, reconciliarProyectoTym } from './tablero';
 import { configuracionSeguimiento } from './etapas';
 import { puedeVerTrabajoTym } from './permisosTym';
@@ -77,6 +79,8 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
     : valorSeleccion === '__mio' ? user!.id
     : equipo.some(u => u.id === valorSeleccion) ? valorSeleccion : null;
   const [bloqueado, setBloqueado] = useState(false);
+  // Repartir el equipo del frente: del líder T&M, no del desarrollador.
+  const puedeRepartirEquipo = puedeTym(user, projectId, 'tym.team.assign');
 
   function aplicar(siguiente: PlanTym) {
     guardarPlan(siguiente);
@@ -111,7 +115,9 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
             {equipo.filter(u => !personal || u.id !== user!.id).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </label> : <p style={{ fontSize: 14, fontWeight: 600 }}>Mi trabajo · {user?.name}</p>}
-        {!equipo.length && <p role="status" style={VACIO}>No hay integrantes T&amp;M activos asociados a este proyecto. Asócialos desde Gestionar equipo y concede Participar como responsable T&amp;M.</p>}
+        {puedeRepartirEquipo
+          ? <EquipoTym projectId={projectId}/>
+          : !equipo.length && <p role="status" style={VACIO}>No hay integrantes T&amp;M activos asociados a este proyecto. Pide que te asocien el equipo desde el panel de administración.</p>}
         {errorSincronizacion && <p role="alert" style={{ color: '#b91c1c' }}>
           No se pudo cargar o sincronizar el proyecto: {errorSincronizacion}{' '}
           <button type="button" onClick={sincronizar}>Reintentar sincronización</button>

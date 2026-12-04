@@ -24,6 +24,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { id: 'tym.assign', module: 'Proyectos T&M', label: 'Reasignar entregables, actividades y etapas' },
   { id: 'tym.work.view_all', module: 'Proyectos T&M', label: 'Ver el trabajo y los datos de cualquier integrante' },
   { id: 'tym.items.delete_any', module: 'Proyectos T&M', label: 'Eliminar entregables, actividades y etapas ajenos' },
+  { id: 'tym.projects.create', module: 'Proyectos T&M', label: 'Crear proyectos T&M (solo de ese tipo)' },
+  { id: 'tym.team.assign', module: 'Proyectos T&M', label: 'Añadir y quitar personas ya registradas de sus proyectos T&M' },
   { id: 'team.manage',         module: 'Equipo',    label: 'Gestionar usuarios y su asignación a proyectos' },
   { id: 'roles.manage',        module: 'Equipo',    label: 'Editar la matriz de roles y permisos' },
   { id: 'config.manage',       module: 'Equipo',    label: 'Configurar ANS, festivos y parámetros' },
@@ -108,7 +110,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   // de estos dos roles entra al módulo de su proyecto y no ve nada más de la
   // plataforma. El menú se cierra en Layout.menuDe, y el servidor vuelve a
   // comprobarlo con la misma lista (app/permissions.py).
-  tym_lead: ['tym.access', 'tym.assign', 'tym.work.view_all', 'tym.items.delete_any'],
+  tym_lead: ['tym.access', 'tym.assign', 'tym.work.view_all', 'tym.items.delete_any',
+    'tym.projects.create', 'tym.team.assign'],
   tym_developer: ['tym.access'],
 };
 
