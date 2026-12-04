@@ -168,8 +168,10 @@ function AppInner() {
 
       case 'setup-tasks': {
         const id = proyectoAbierto();
+        // Montar un frente T&M lo rige tym.projects.create. Pedir además
+        // projects.create —el de los proyectos cerrados— dejaba al Líder T&M
+        // creando el proyecto y viendo "Acceso denegado" un segundo después.
         if (!id || !puedeTym(user, id, 'tym.projects.create')
-          || !canInProject(user, 'projects.create', id)
           || (!puedeTym(user, id, 'tym.items.create_own') && !puedeTym(user, id, 'tym.items.create_any'))) {
           return <AccessDenied onBack={goHome}/>;
         }
