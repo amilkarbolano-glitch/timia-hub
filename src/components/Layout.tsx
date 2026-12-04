@@ -1,6 +1,7 @@
 import { persist } from '../lib/persist';
 import { DENSIDADES, densidadActual, aplicarDensidad, type Densidad } from '../lib/densidad';
 import { allRoleMeta, rolPrincipal, esAdminPlataforma } from '../lib/permissions';
+import { esRolSoloTym } from '../contexts/AuthContext';
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth, canAccess, UserRole } from '../contexts/AuthContext';
 import UserProfile from './UserProfile';
@@ -47,6 +48,16 @@ export function menuDe(rol: string, usuario?: UsuarioTym | null): (ItemMenu | Gr
     const visibles = items.filter(i => puede(i.perm));
     return visibles.length ? { label, titulo, items: visibles } : null;
   };
+
+  // Un rol de solo-T&M no ve el resto de la plataforma. El menú se arma aparte
+  // en vez de confiar en el permiso de cada entrada: varias no declaran ninguno
+  // (Tareas, Imputaciones, Inventario, Links, Notas) y `puede(undefined)` es
+  // true, así que filtrarlas una a una abriría el menú entero por omisión.
+  if (esRolSoloTym(rol)) {
+    return usuario && proyectosDashboardTym(usuario).length
+      ? [{ view: 'dashboard-tym' as View, label: 'Dashboard T&M', icon: <Activity size={13}/> }]
+      : [];
+  }
 
   const todo: (ItemMenu | GrupoMenu | null)[] = [
     // Las dos pantallas de inicio quedan a un clic: es donde más se entra.

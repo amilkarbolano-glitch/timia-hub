@@ -10,7 +10,8 @@ export { loadStateFromApi } from './persist';
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 export type Priority = 'Baja' | 'Media' | 'Alta' | 'Crítica';
-export type UserRole  = 'platform_admin' | 'account_manager' | 'pm' | 'tech_lead' | 'developer';
+export type UserRole  = 'platform_admin' | 'account_manager' | 'pm' | 'tech_lead' | 'developer'
+  | 'tym_lead' | 'tym_developer';
 
 // ─── Imputaciones Jira ────────────────────────────────────────────────────────
 

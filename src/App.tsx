@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { AuthProvider, useAuth, canAccess, ROLE_LANDING, UserRole } from './contexts/AuthContext';
+import { AuthProvider, useAuth, canAccess, ROLE_LANDING, UserRole, esRolSoloTym } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import TrPublico from './components/TrPublico';
 import Layout, { View } from './components/Layout';
@@ -55,6 +55,9 @@ function AccessDenied({ onBack }: { onBack: () => void }) {
 }
 
 // ─── App principal ────────────────────────────────────────────────────────────
+
+/** Lo único que puede abrir un rol de solo-T&M, venga del menú o de la URL. */
+const VISTAS_SOLO_TYM: ReadonlySet<string> = new Set(['dashboard-tym', 'proyecto-tym', 'notifications']);
 
 function AppInner() {
   const { user } = useAuth();
@@ -128,6 +131,13 @@ function AppInner() {
 
     const requiredPerm = guards[currentView];
     if (requiredPerm && !canAccess(role, requiredPerm)) {
+      return <AccessDenied onBack={goHome} />;
+    }
+
+    // Un rol de solo-T&M llega hasta su módulo y no más allá. El menú ya no
+    // ofrece el resto, pero una URL escrita a mano sí llegaría: la lista blanca
+    // va aquí para que el camino directo quede cerrado igual.
+    if (esRolSoloTym(role) && !VISTAS_SOLO_TYM.has(currentView)) {
       return <AccessDenied onBack={goHome} />;
     }
 

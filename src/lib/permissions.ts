@@ -100,6 +100,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'inventario.view', 'inventario.edit', 'fabrica.view',
     'tr.view', 'tr.load_own',
   ],
+  // Solo T&M. Ni plan, ni estimaciones, ni inventario, ni TR: quien tiene uno
+  // de estos dos roles entra al módulo de su proyecto y no ve nada más de la
+  // plataforma. El menú se cierra en Layout.menuDe, y el servidor vuelve a
+  // comprobarlo con la misma lista (app/permissions.py).
+  tym_lead: ['tym.access', 'tym.assign', 'tym.work.view_all', 'tym.items.delete_any'],
+  tym_developer: ['tym.access'],
 };
 
 /** Nombres antiguos usados en componentes → permiso nuevo (compatibilidad) */
@@ -132,6 +138,8 @@ export const ROLE_META: Record<UserRole, { name: string; description: string; co
   pm:              { name: 'Project Manager',           description: 'Gestiona sus proyectos: estimaciones, plan, equipo, aprobaciones y configuración.', color: '#7c3aed' },
   tech_lead:       { name: 'Líder / Referente técnico', description: 'Apoya al PM: plan, estimaciones, inventario, alertas, tablero y TR del equipo.', color: '#0d9488' },
   developer:       { name: 'Desarrollador',             description: 'Ejecuta: mueve sus tareas, reporta bloqueantes, carga su TR.', color: '#374151' },
+  tym_lead:        { name: 'Líder T&M',                 description: 'Solo el módulo T&M: reasigna, ve el trabajo de todo el equipo y puede eliminar lo ajeno. Nada del resto de la plataforma.', color: '#b45309' },
+  tym_developer:   { name: 'Desarrollador T&M',         description: 'Solo el módulo T&M de los proyectos que tenga asignados. Nada del resto de la plataforma.', color: '#92400e' },
 };
 
 /** Compatibilidad con el módulo antiguo (SetupTeam): roles en el formato Role de ../types */
