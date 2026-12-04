@@ -54,9 +54,10 @@ export function menuDe(rol: string, usuario?: UsuarioTym | null): (ItemMenu | Gr
   // (Tareas, Imputaciones, Inventario, Links, Notas) y `puede(undefined)` es
   // true, así que filtrarlas una a una abriría el menú entero por omisión.
   if (esRolSoloTym(rol)) {
-    return usuario && proyectosDashboardTym(usuario).length
-      ? [{ view: 'dashboard-tym' as View, label: 'Dashboard T&M', icon: <Activity size={13}/> }]
-      : [];
+    // La entrada va siempre, aunque todavía no tenga ningún proyecto asignado.
+    // Devolver una lista vacía dejaba la aplicación sin menú: parecía rota, y
+    // no había forma de llegar a la pantalla que explica lo que falta.
+    return [{ view: 'dashboard-tym' as View, label: 'Dashboard T&M', icon: <Activity size={13}/> }];
   }
 
   const todo: (ItemMenu | GrupoMenu | null)[] = [

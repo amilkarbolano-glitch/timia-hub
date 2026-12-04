@@ -34,7 +34,11 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
   if (isLoading) return <p role="status">Cargando Dashboard T&amp;M…</p>;
   if (!user || !proyectos.length) return <div style={{ padding: 28 }}>
     <h1 style={TITULO_PAGINA}>Dashboard T&amp;M</h1>
-    <p role="alert">No tienes proyectos T&amp;M activos accesibles con permiso para este dashboard.</p>
+    <p role="alert" style={{ ...SUBTITULO_PAGINA, maxWidth: '58ch' }}>
+      Todavía no tienes ningún proyecto T&amp;M asignado. Pídeselo a quien administra
+      la plataforma: hace falta que el proyecto sea de tipo T&amp;M, que esté activo y
+      que tú figures en su equipo. En cuanto lo estés, aparece aquí.
+    </p>
   </div>;
   const filas = resumenesDashboardTym(user, proyectoActual, developerActual);
   const validas = filas.filter(f => !f.error);
