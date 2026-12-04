@@ -13,7 +13,17 @@ export const PERMISSIONS: PermissionDef[] = [
   { id: 'projects.view_all',   module: 'Proyectos', label: 'Ver todos los proyectos (no solo los asignados)' },
   { id: 'projects.create',     module: 'Proyectos', label: 'Crear proyectos (wizard) y plantillas' },
   { id: 'projects.manage',     module: 'Proyectos', label: 'Administrar proyectos (Panel Admin)' },
+  // T&M quedó con cuatro permisos, acordado con Omar por correo el 1 de
+  // diciembre de 2026: entrar al módulo, reasignar, ver el trabajo del equipo
+  // y borrar lo ajeno. Todo lo demás lo puede hacer cualquiera que tenga
+  // acceso al módulo, y cada uno borra lo propio sin permiso aparte. Las
+  // reglas de integridad (estado derivado de las etapas, etapa finalizada de
+  // solo lectura, etapas que suman 100%) no son permisos y se quedan.
   { id: 'projects.rename',     module: 'Proyectos', label: 'Renombrar un proyecto propio' },
+  { id: 'tym.access', module: 'Proyectos T&M', label: 'Acceder al módulo T&M' },
+  { id: 'tym.assign', module: 'Proyectos T&M', label: 'Reasignar entregables, actividades y etapas' },
+  { id: 'tym.work.view_all', module: 'Proyectos T&M', label: 'Ver el trabajo y los datos de cualquier integrante' },
+  { id: 'tym.items.delete_any', module: 'Proyectos T&M', label: 'Eliminar entregables, actividades y etapas ajenos' },
   { id: 'team.manage',         module: 'Equipo',    label: 'Gestionar usuarios y su asignación a proyectos' },
   { id: 'roles.manage',        module: 'Equipo',    label: 'Editar la matriz de roles y permisos' },
   { id: 'config.manage',       module: 'Equipo',    label: 'Configurar ANS, festivos y parámetros' },
@@ -51,6 +61,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { id: 'audit.view',          module: 'Dirección', label: 'Ver auditoría' },
 ];
 export const ALL_PERMISSIONS = PERMISSIONS.map(p => p.id);
+export const TYM_PERMISSIONS = ALL_PERMISSIONS.filter(p => p.startsWith('tym.'));
 
 /** Permisos de administración de la herramienta (no dan rango dentro de un proyecto). */
 export const ADMIN_PERMISSIONS = [
@@ -69,6 +80,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   pm: ALL_PERMISSIONS.filter(p => p !== 'projects.view_all'),
   // Líder / Referente técnico: apoya al PM
   tech_lead: [
+    'tym.access', 'tym.assign', 'tym.work.view_all', 'tym.items.delete_any',
     'plan.view', 'plan.edit_progress', 'plan.manage_issues', 'plan.export',
     'estimaciones.view', 'estimaciones.edit',
     'tasks.view', 'tasks.manage', 'tasks.update_status', 'tasks.assign', 'tasks.comment', 'tasks.link',
@@ -85,12 +97,19 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ],
   // Desarrollador: ve lo suyo, mueve sus tareas, reporta bloqueantes, carga su TR
   developer: [
+    'tym.access',
     'plan.manage_issues',
     'tasks.view', 'tasks.update_status', 'tasks.comment', 'tasks.link',
     'bitacora.view', 'bitacora.write', 'circuitos.view',
     'inventario.view', 'inventario.edit', 'fabrica.view',
     'tr.view', 'tr.load_own',
   ],
+  // Solo T&M. Ni plan, ni estimaciones, ni inventario, ni TR: quien tiene uno
+  // de estos dos roles entra al módulo de su proyecto y no ve nada más de la
+  // plataforma. El menú se cierra en Layout.menuDe, y el servidor vuelve a
+  // comprobarlo con la misma lista (app/permissions.py).
+  tym_lead: ['tym.access', 'tym.assign', 'tym.work.view_all', 'tym.items.delete_any'],
+  tym_developer: ['tym.access'],
 };
 
 /** Nombres antiguos usados en componentes → permiso nuevo (compatibilidad) */
@@ -107,6 +126,7 @@ export const LEGACY_ALIASES: Record<string, string> = {
   view_inventory: 'inventario.view', add_inv_row: 'inventario.edit',
   view_team_overview: 'projects.view_all', view_standards: 'plan.view', view_controlm: 'inventario.view',
   assign_tech_ref: 'tasks.assign', view_project: 'plan.view',
+  'tym.developers.view_all': 'tym.work.view_all',
   // ids del antiguo módulo de roles (TaskDetails / SetupTeam)
   t_create: 'tasks.manage', t_edit: 'tasks.manage', t_delete: 'tasks.manage', t_assign: 'tasks.assign',
   t_comment: 'tasks.comment', t_status: 'tasks.update_status',
@@ -122,6 +142,8 @@ export const ROLE_META: Record<UserRole, { name: string; description: string; co
   pm:              { name: 'Project Manager',           description: 'Gestiona sus proyectos: estimaciones, plan, equipo, aprobaciones y configuración.', color: '#7c3aed' },
   tech_lead:       { name: 'Líder / Referente técnico', description: 'Apoya al PM: plan, estimaciones, inventario, alertas, tablero y TR del equipo.', color: '#0d9488' },
   developer:       { name: 'Desarrollador',             description: 'Ejecuta: mueve sus tareas, reporta bloqueantes, carga su TR.', color: '#374151' },
+  tym_lead:        { name: 'Líder T&M',                 description: 'Solo el módulo T&M: reasigna, ve el trabajo de todo el equipo y puede eliminar lo ajeno. Nada del resto de la plataforma.', color: '#b45309' },
+  tym_developer:   { name: 'Desarrollador T&M',         description: 'Solo el módulo T&M de los proyectos que tenga asignados. Nada del resto de la plataforma.', color: '#92400e' },
 };
 
 /** Compatibilidad con el módulo antiguo (SetupTeam): roles en el formato Role de ../types */
@@ -132,6 +154,8 @@ export const INITIAL_ROLES: Role[] = (Object.keys(ROLE_META) as UserRole[]).map(
 
 const KEY = 'timia_role_permissions';
 const CUSTOM_KEY = 'timia_custom_roles';
+
+const permisoVigente = (permission: string) => LEGACY_ALIASES[permission] ?? permission;
 
 /** Rol creado desde la app: combina permisos que ya existen, no inventa ninguno. */
 export interface CustomRole { id: string; name: string; description?: string; color?: string; permissions: string[] }
@@ -149,10 +173,12 @@ export function customRoles(): CustomRole[] {
     const list = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(list)) return [];
     return list.filter((r: any) => r && typeof r === 'object' && idRolValido(String(r.id ?? '')))
-      .map((r: any) => ({
+      .map((r: any): CustomRole => ({
         id: String(r.id), name: String(r.name || r.id), description: r.description ? String(r.description) : undefined,
         color: r.color ? String(r.color) : '#475569',
-        permissions: Array.isArray(r.permissions) ? r.permissions.filter((p: string) => ALL_PERMISSIONS.includes(p)) : [],
+        permissions: (Array.isArray(r.permissions)
+          ? [...new Set(r.permissions.map((p: string) => permisoVigente(p)).filter((p: string) => ALL_PERMISSIONS.includes(p)))]
+          : []) as string[],
       }));
   } catch { return []; }
 }
@@ -191,8 +217,8 @@ const CATALOGO_HEREDADO: readonly string[] = [
  *  un permiso quitado de todos los roles se viera igual que uno que no existía. */
 function catalogoGuardado(stored: Record<string, unknown>): Set<string> {
   const anotado = stored._catalog;
-  if (Array.isArray(anotado) && anotado.length) return new Set(anotado.filter(p => typeof p === 'string'));
-  return new Set(CATALOGO_HEREDADO);
+  const catalogo = Array.isArray(anotado) && anotado.length ? anotado : CATALOGO_HEREDADO;
+  return new Set([...catalogo].filter(p => typeof p === 'string').map(p => permisoVigente(p)));
 }
 
 export function currentMatrix(): Record<string, string[]> {
@@ -209,7 +235,10 @@ export function currentMatrix(): Record<string, string[]> {
       const nuevos = ALL_PERMISSIONS.filter(p => !conocidos.has(p));
       (Object.keys(out) as UserRole[]).forEach(r => {
         if (!Array.isArray(stored[r])) return;
-        const elegidos = stored[r].filter((p: unknown) => typeof p === 'string' && ALL_PERMISSIONS.includes(p as string));
+        const elegidos = [...new Set(stored[r]
+          .filter((p: unknown): p is string => typeof p === 'string')
+          .map(permisoVigente)
+          .filter(p => ALL_PERMISSIONS.includes(p)))];
         const heredados = (out[r] ?? []).filter(p => nuevos.includes(p) && !elegidos.includes(p));
         out[r] = [...elegidos, ...heredados];
       });
@@ -334,4 +363,5 @@ export function hasPermission(role: string | undefined, permission: string): boo
  *  el administrador y cuáles aparecieron después (esos siguen el default). */
 export function saveMatrix(matrix: Record<string, string[]>): void {
   persistSet(KEY, { ...matrix, _catalog: ALL_PERMISSIONS });   // localStorage + API
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('timia-permissions-change'));
 }

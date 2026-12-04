@@ -3,17 +3,68 @@
 // así que no se estima ni se cronograma. Lo que tiene es una lista de tareas con
 // su avance, y nada que dependa de semanas.
 //
-// Vive aparte del plan de trabajo a propósito. El plan de los proyectos cerrados
-// está bien como está y no se toca: este módulo no importa nada suyo ni lo
-// modifica, y los dos pueden evolucionar sin pisarse.
+// El seguimiento vive aparte del cronograma de proyectos cerrados. La estructura
+// de entregables, actividades y etapas comparte contrato y clave con ellos,
+// pero se guarda localmente y no incorpora semanas ni fechas de planificación.
 
-export type EstadoTarea = 'en-curso' | 'en-espera' | 'finalizada' | 'no-se-requiere';
+import type { PlanActivityStructure, PlanEntregableStructure, PlanEtapa } from '../../lib/planStructure';
+import { ESTADOS_KANBAN, type KanbanStatus } from '../../lib/adminStore';
+import { ESTADO_UI } from '../../lib/ui';
 
-export const ESTADOS: { id: EstadoTarea; label: string; fondo: string; texto: string; borde: string }[] = [
-  { id: 'en-curso',       label: 'En curso',       fondo: '#eff6ff', texto: '#1e40af', borde: '#bfdbfe' },
-  { id: 'en-espera',      label: 'En espera',      fondo: '#fffbeb', texto: '#92400e', borde: '#fde68a' },
-  { id: 'finalizada',     label: 'Finalizada',     fondo: '#ecfdf5', texto: '#065f46', borde: '#a7f3d0' },
-  { id: 'no-se-requiere', label: 'No se requiere', fondo: '#f1f5f9', texto: '#475569', borde: '#cbd5e1' },
+export interface EtapaTym extends PlanEtapa {
+  visible?: boolean;
+  responsableId?: string;
+  estado?: KanbanStatus;
+  creada?: string;
+  alerta?: string;
+  tipoIncidencia?: 'alerta' | 'bloqueante';
+  inicio?: string;
+  fin?: string;
+  nombreHtml?: string;
+  estadoDesde?: string;
+  justificacionCierreHtml?: string;
+}
+export interface ActividadTym extends PlanActivityStructure {
+  visible?: boolean;
+  responsableId?: string;
+  etapas?: EtapaTym[];
+}
+export interface EntregableTym extends PlanEntregableStructure<ActividadTym> {
+  visible?: boolean;
+  responsableId?: string;
+  estado?: KanbanStatus;
+  descripcion?: string;
+  notas?: string;
+  /** Contraparte del banco a la que se le entrega. Texto libre: no es un
+   *  usuario de la herramienta y cambia de nombre según el área. */
+  responsableBanco?: string;
+}
+export interface EstructuraTym { projectId: string; entregables: EntregableTym[] }
+
+export type EstadoTarea = KanbanStatus;
+
+export function esEstado(value: unknown): value is EstadoTarea {
+  return ESTADOS_KANBAN.some(e => e === value);
+}
+
+export function migrarEstado(value: unknown): EstadoTarea {
+  if (esEstado(value)) return value;
+  switch (value) {
+    case 'en-curso': return 'in-progress';
+    case 'finalizada': return 'done';
+    case 'en-espera':
+    case 'no-se-requiere': return 'backlog';
+    default: throw new Error(`Estado T&M no válido: ${String(value)}`);
+  }
+}
+
+// Los colores no se escriben aquí: salen de la paleta compartida, para que
+// "en marcha" se vea igual en T&M, en el Tablero y en el Plan de Trabajo.
+export const ESTADOS: { id: EstadoTarea; label: string; fondo: string; texto: string; borde: string; solido: string }[] = [
+  { id: 'backlog',     label: 'Backlog',     ...ESTADO_UI.neutro },
+  { id: 'in-progress', label: 'En Progreso', ...ESTADO_UI.curso  },
+  { id: 'review',      label: 'Revisión',    ...ESTADO_UI.espera },
+  { id: 'done',        label: 'Finalizado',  ...ESTADO_UI.hecho  },
 ];
 
 export const estadoDe = (id: EstadoTarea) => ESTADOS.find(e => e.id === id) ?? ESTADOS[0];
@@ -51,13 +102,13 @@ export const planVacio = (projectId: string): PlanTym =>
 
 /** El avance del proyecto: promedio simple, que es lo que pesa igual cada tarea. */
 export function avanceDe(plan: PlanTym): number {
-  const cuentan = plan.tareas.filter(t => t.estado !== 'no-se-requiere');
+  const cuentan = plan.tareas;
   if (!cuentan.length) return 0;
   return parseFloat((cuentan.reduce((s, t) => s + t.pct, 0) / cuentan.length).toFixed(1));
 }
 
 /** Cuántas están cerradas y cuántas cuentan, para la pastilla de la cabecera. */
 export function cerradasDe(plan: PlanTym): { hechas: number; total: number } {
-  const cuentan = plan.tareas.filter(t => t.estado !== 'no-se-requiere');
-  return { hechas: cuentan.filter(t => t.estado === 'finalizada' || t.pct >= 100).length, total: cuentan.length };
+  const cuentan = plan.tareas;
+  return { hechas: cuentan.filter(t => t.estado === 'done' || t.pct >= 100).length, total: cuentan.length };
 }

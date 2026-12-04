@@ -3,6 +3,7 @@
 // fijos y no conviene tocar para esto.
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { ESTADO_UI, ICONO } from '../../lib/ui';
 
 const PASOS = [
   { n: 1, label: 'Configurar proyecto' },
@@ -20,7 +21,7 @@ export function PasosTym({ current }: { current: 1 | 2 }) {
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
               <div style={{
                 width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                background: hecho ? '#15803d' : activo ? '#dc2626' : '#f1f5f9',
+                background: hecho ? '#15803d' : activo ? '#dc2626' : ESTADO_UI.neutro.fondo,
                 border: `2px solid ${hecho ? '#15803d' : activo ? '#dc2626' : '#e2e8f0'}`,
               }}>
                 {hecho
@@ -45,7 +46,7 @@ export function PasosTym({ current }: { current: 1 | 2 }) {
 export function ChipTym({ pequeno = false }: { pequeno?: boolean }) {
   return (
     <span style={{
-      background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c',
+      background: ESTADO_UI.bloqueo.fondo, border: `1px solid ${ESTADO_UI.bloqueo.borde}`, color: ESTADO_UI.bloqueo.texto,
       borderRadius: 999, padding: pequeno ? '2px 8px' : '4px 11px',
       fontSize: pequeno ? 10 : 12, fontWeight: 700, whiteSpace: 'nowrap',
     }}>Abierto · T&M</span>

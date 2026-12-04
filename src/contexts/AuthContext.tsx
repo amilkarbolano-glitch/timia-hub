@@ -13,10 +13,16 @@ import { signInWithGoogleFirebase, signOutFirebase } from '../lib/firebaseAuth';
  * sin rango operativo: dentro de cada proyecto vale el rol que se le asigne allí.
  * `account_manager` es lo contrario — rol de negocio, ve y puede todo en todos lados.
  */
-export type UserRole = 'platform_admin' | 'account_manager' | 'pm' | 'tech_lead' | 'developer';
+export type UserRole = 'platform_admin' | 'account_manager' | 'pm' | 'tech_lead' | 'developer'
+  | 'tym_lead' | 'tym_developer';
 /** Roles antiguos → nuevos (datos guardados en navegadores/DB viejos) */
 export const LEGACY_ROLE_MAP: Record<string, UserRole> = { project_lead: 'tech_lead', tech_ref: 'tech_lead' };
-export const BUILTIN_ROLES = ['platform_admin','account_manager','pm','tech_lead','developer'] as const;
+export const BUILTIN_ROLES = ['platform_admin','account_manager','pm','tech_lead','developer',
+  'tym_lead','tym_developer'] as const;
+/** Los roles que solo existen para el módulo T&M: no ven nada más de la plataforma. */
+export const ROLES_SOLO_TYM = ['tym_lead','tym_developer'] as const;
+export const esRolSoloTym = (r: string | undefined | null): boolean =>
+  (ROLES_SOLO_TYM as readonly string[]).includes(String(r ?? ''));
 
 /** Ids de los roles creados desde la app. Se lee directo del storage para no
  *  importar lib/permissions desde aquí (permissions ya importa UserRole de este archivo). */
@@ -87,6 +93,11 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'view_inventory', 'view_bitacora', 'write_bitacora',
     'add_inv_row',  // puede agregar objetos al inventario pero NO configurar columnas ni borrar
   ],
+  // Los roles de solo-T&M no tienen ningún permiso del módulo antiguo: lo suyo
+  // vive en tym.* (ver lib/permissions.ts), y esta tabla solo guarda los ids
+  // viejos que quedan en algunos componentes.
+  tym_lead: [],
+  tym_developer: [],
 };
 
 // Permisos: la matriz vigente vive en src/lib/permissions.ts (espejo del servidor) y
@@ -106,6 +117,9 @@ export const ROLE_LANDING: Record<UserRole, string> = {
   pm:           'analytics',
   tech_lead:    'plan-trabajo',
   developer:    'dashboard',
+  // Los roles de solo-T&M aterrizan en su módulo: es lo único que ven.
+  tym_lead:      'dashboard-tym',
+  tym_developer: 'dashboard-tym',
 };
 
 export const ROLE_LABEL: Record<UserRole, string> = {
@@ -114,6 +128,8 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   pm:           'Project Manager',
   tech_lead:    'Líder / Referente técnico',
   developer:    'Desarrollador',
+  tym_lead:      'Líder T&M',
+  tym_developer: 'Desarrollador T&M',
 };
 
 // ─── Proyectos del sistema ─────────────────────────────────────────────────────

@@ -90,7 +90,7 @@ function StatusSelect({ value, onChange, disabled }: {
 /** Badge Jira con botón copiar */
 function JiraBadge({ jiraId }: { jiraId: string }) {
   const [copied, setCopied] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout>>();
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   function copy(e: React.MouseEvent) {
     e.stopPropagation();

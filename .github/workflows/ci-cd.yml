@@ -39,9 +39,53 @@ jobs:
         run: |
           npm run build:client
           cp dist/index.html dist/404.html   # SPA: GitHub Pages sirve 404.html para rutas profundas
+          # Pages solo usa el 404.html de la raíz, así que las rutas profundas de
+          # los sitios en subcarpeta caen aquí y cargarían el bundle equivocado.
+          # Se reenvían a su propia carpeta con la ruta en ?ruta=, que main.tsx
+          # devuelve a la barra antes de montar.
+          python3 - <<'PY'
+          import re
+          p = 'dist/404.html'
+          html = open(p, encoding='utf-8').read()
+          script = (
+            '<script>(function(){var p=location.pathname,s="/timia-hub/integracion/";'
+            'if(p.indexOf(s)===0&&p!==s){location.replace(s+"?ruta="+encodeURIComponent(p)'
+            '+(location.search?"&"+location.search.slice(1):"")+location.hash);}})();</script>'
+          )
+          open(p, 'w', encoding='utf-8').write(html.replace('<head>', '<head>' + script, 1))
+          PY
           echo "window.TIMIA_BUILD = { branch: '${GITHUB_REF_NAME}', sha: '${GITHUB_SHA::7}', at: '$(date -u +%Y-%m-%dT%H:%MZ)' };" >> dist/config.js
         env:
           GITHUB_PAGES: 'true'
+          VITE_API_URL: ${{ secrets.VITE_API_URL || '' }}
+
+      # ─── Tercer sitio: la rama de integración con el fork de Omar ─────────
+      # GitHub Pages es un solo sitio por repositorio, así que en vez de pelearse
+      # con develop por la raíz, esta rama se publica en /integracion/. Se
+      # construye aparte, con su propia base, y se copia dentro del mismo
+      # artefacto. Si falla, el sitio principal se publica igual: una rama de
+      # trabajo rota no puede tumbar el ambiente de pruebas.
+      - name: Build integracion/omar → /integracion/
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/develop')
+        continue-on-error: true
+        run: |
+          set -e
+          git fetch origin integracion/omar --depth=1
+          rm -rf /tmp/integracion && mkdir -p /tmp/integracion
+          git --work-tree=/tmp/integracion checkout FETCH_HEAD -- .
+          # El sha se lee aquí: dentro de /tmp/integracion no hay repositorio y
+          # `git rev-parse` sale con 128.
+          SHA=$(git rev-parse --short FETCH_HEAD)
+          cd /tmp/integracion
+          npm install --legacy-peer-deps
+          npm run build:client
+          cp dist/index.html dist/404.html
+          echo "window.TIMIA_BUILD = { branch: 'integracion/omar', sha: '$SHA', at: '$(date -u +%Y-%m-%dT%H:%MZ)' };" >> dist/config.js
+          mkdir -p "$GITHUB_WORKSPACE/dist/integracion"
+          cp -r dist/. "$GITHUB_WORKSPACE/dist/integracion/"
+        env:
+          GITHUB_PAGES: 'true'
+          GH_PAGES_BASE: '/timia-hub/integracion/'
           VITE_API_URL: ${{ secrets.VITE_API_URL || '' }}
 
       - name: Upload Pages artifact
