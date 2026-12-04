@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { UserPlus, UserMinus } from 'lucide-react';
 import { adminStore, type AdminUser } from '../../lib/adminStore';
+import { esRolSoloTym } from '../../contexts/AuthContext';
 import { BOTON_SECUNDARIO, PANEL, TITULO_TARJETA, VACIO, SEPARADOR } from '../../lib/ui';
 
 /**
@@ -20,7 +21,10 @@ export default function EquipoTym({ projectId }: { projectId: string }) {
   const [error, setError] = useState('');
   const usuarios = adminStore.getUsers().filter(u => u.active);
   const dentro = usuarios.filter(u => u.projectIds.includes(projectId));
-  const fuera = usuarios.filter(u => !u.projectIds.includes(projectId));
+  // Disponibles: solo gente de T&M. El resto trabaja en proyectos cerrados y
+  // ofrecerla aquí no tiene sentido — quien esté ya en el frente sí se sigue
+  // viendo arriba, con su rol sea el que sea, para poder quitarlo.
+  const fuera = usuarios.filter(u => !u.projectIds.includes(projectId) && esRolSoloTym(u.role));
 
   function alternar(persona: AdminUser) {
     const todos = adminStore.getUsers();
@@ -59,7 +63,7 @@ export default function EquipoTym({ projectId }: { projectId: string }) {
     <section style={{ ...PANEL, marginBottom: 20 }} key={version}>
       <h2 style={TITULO_TARJETA}>Equipo del frente</h2>
       <p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 12px' }}>
-        Solo personas ya registradas en la plataforma. Añadir a alguien aquí no le
+        Solo personas ya registradas con un rol T&amp;M. Añadir a alguien aquí no le
         cambia el rol ni le abre ningún otro proyecto.
       </p>
       {error && <p role="alert" style={{ color: '#b91c1c', fontSize: 12, marginBottom: 10 }}>{error}</p>}
@@ -72,7 +76,7 @@ export default function EquipoTym({ projectId }: { projectId: string }) {
       <h3 style={{ fontSize: 12, fontWeight: 600, color: '#334155', margin: '16px 0 2px' }}>Disponibles</h3>
       {fuera.length
         ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{fuera.map(u => fila(u, false))}</ul>
-        : <p role="status" style={VACIO}>Todas las personas registradas ya están en el frente.</p>}
+        : <p role="status" style={VACIO}>No hay nadie con rol T&amp;M fuera del frente. Quien no tenga un rol T&amp;M se asocia desde el panel de administración.</p>}
     </section>
   );
 }
