@@ -57,7 +57,12 @@ function AccessDenied({ onBack }: { onBack: () => void }) {
 // ─── App principal ────────────────────────────────────────────────────────────
 
 /** Lo único que puede abrir un rol de solo-T&M, venga del menú o de la URL. */
-const VISTAS_SOLO_TYM: ReadonlySet<string> = new Set(['dashboard-tym', 'proyecto-tym', 'notifications']);
+const VISTAS_SOLO_TYM: ReadonlySet<string> = new Set([
+  'dashboard-tym', 'proyecto-tym', 'notifications',
+  // El alta de un frente T&M y el paso siguiente del asistente: el permiso
+  // fino (tym.projects.create) lo comprueba el propio asistente y el servidor.
+  'setup-project', 'setup-tasks',
+]);
 
 function AppInner() {
   const { user } = useAuth();

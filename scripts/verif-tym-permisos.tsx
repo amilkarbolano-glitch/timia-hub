@@ -39,7 +39,7 @@ const users = [
 localStorage.setItem('timia_admin_users', JSON.stringify(users));
 
 const {
-  currentMatrix, hasPermission, TYM_PERMISSIONS,
+  currentMatrix, hasPermission, TYM_PERMISSIONS, ALL_PERMISSIONS,
 } = await import('../src/lib/permissions');
 const {
   integrantesAsignablesTym,
@@ -47,6 +47,7 @@ const {
   puedeAsignarTym,
   puedeOperarTym,
   puedeTym,
+  PERMISOS_TYM_VIGENTES,
 } = await import('../src/modules/tym/permisosTym');
 const { proyectosDashboardTym } = await import('../src/modules/tym/responsables');
 const { menuDe, esGrupo } = await import('../src/components/Layout');
@@ -55,10 +56,13 @@ const coord = users[0] as any;
 const qa = users[1] as any;
 const sinPuerta = users[2] as any;
 
-// El catálogo T&M quedó en cuatro permisos; participate, dashboard.view y los
-// pares propio/ajeno de estructura y seguimiento ya no existen.
+// El catálogo T&M: los cuatro que se acordaron con Omar, más los dos que
+// necesita un líder T&M para montar sus frentes sin pisar el resto de la
+// plataforma. participate, dashboard.view y los pares propio/ajeno de
+// estructura y seguimiento ya no existen.
 assert.deepEqual([...TYM_PERMISSIONS].sort(),
-  ['tym.access', 'tym.assign', 'tym.items.delete_any', 'tym.work.view_all']);
+  ['tym.access', 'tym.assign', 'tym.items.delete_any', 'tym.projects.create',
+   'tym.team.assign', 'tym.work.view_all']);
 assert.equal(puedeAccederTym(sinPuerta, 'PERMISOS'), false, 'La puerta base es obligatoria');
 assert.equal(puedeTym(sinPuerta, 'PERMISOS', 'tym.access'), false);
 assert.deepEqual(proyectosDashboardTym(sinPuerta), []);
@@ -101,5 +105,27 @@ assert.equal(currentMatrix().developer.includes('tym.access'), true, 'Developer 
 assert.equal(currentMatrix().tech_lead.includes('tym.assign'), true, 'Líder conserva reasignación por defecto');
 assert.equal(currentMatrix().developer.includes('tym.items.delete_any'), false, 'Developer no borra lo ajeno');
 
+// Todo permiso tym.* del catálogo tiene que estar en PERMISOS_TYM_VIGENTES.
+// Lo que no figura ahí, puedeTym se lo concede a cualquiera que tenga acceso
+// al módulo: olvidarse de añadir uno nuevo es regalar el permiso en silencio.
+{
+  const catalogo = ALL_PERMISSIONS.filter((p: string) => p.startsWith('tym.'));
+  const fuera = catalogo.filter(p => !PERMISOS_TYM_VIGENTES.has(p));
+  assert.deepEqual(fuera, [], `Permisos tym.* fuera de PERMISOS_TYM_VIGENTES: ${fuera.join(', ')}`);
+}
+
+// Los dos roles de solo-T&M: el líder monta frentes y reparte equipo, el
+// desarrollador no, y ninguno de los dos toca nada fuera del módulo.
+assert.equal(currentMatrix().tym_lead.includes('tym.projects.create'), true, 'El líder T&M crea frentes');
+assert.equal(currentMatrix().tym_lead.includes('tym.team.assign'), true, 'El líder T&M reparte equipo');
+assert.equal(currentMatrix().tym_developer.includes('tym.projects.create'), false, 'El desarrollador T&M no crea frentes');
+assert.equal(currentMatrix().tym_developer.includes('tym.team.assign'), false, 'El desarrollador T&M no reparte equipo');
+for (const rol of ['tym_lead', 'tym_developer'] as const) {
+  const fuera = currentMatrix()[rol].filter((p: string) => !p.startsWith('tym.'));
+  assert.deepEqual(fuera, [], `${rol} no debería tener permisos fuera de T&M: ${fuera.join(', ')}`);
+}
+assert.equal(hasPermission('tym_lead', 'projects.create'), false, 'El líder T&M no crea proyectos cerrados');
+assert.equal(hasPermission('tym_lead', 'team.manage'), false, 'El líder T&M no administra el equipo global');
+
 dom.window.close();
-console.log('OK: permisos T&M granulares, puerta obligatoria, roles personalizados, propiedad y migración');
+console.log('OK: permisos T&M granulares, puerta obligatoria, roles personalizados, propiedad, migración y roles de solo-T&M');
