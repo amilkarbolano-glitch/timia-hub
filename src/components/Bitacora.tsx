@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Pencil, Search, Link2, Package, BookOpen, X, ExternalLink, Copy, Check, TicketCheck, ClipboardList } from 'lucide-react';
 import { adminStore, BitacoraEntry, type PlanImpact } from '../lib/adminStore';
 import { persistSet } from '../lib/persist';
+import { urlDeLink, ticketDeLink } from '../lib/links';
 import ImpactPicker, { ImpactChips, type PlanOutline } from './ImpactPicker';
 import { getPlanOutlines } from './PlanDeTrabajo';
 import { PROJECTS, useAuth, canAccess } from '../contexts/AuthContext';
@@ -584,7 +585,11 @@ export function TabLinks({ user }: { user: any }) {
           </div>
           <div style={{ marginBottom:10 }}>
             <label style={lbl()}>URL *</label>
-            <input value={form.url} onChange={e=>setForm(f=>({...f,url:e.target.value}))} placeholder="https://…" style={inp()}/>
+            <input value={form.url} onChange={e=>setForm(f=>({...f,url:e.target.value}))}
+              placeholder="https://… o el ticket de Helix: WO0000001234" style={inp()}/>
+            <p style={{ margin:'3px 0 0', fontSize:9, color:'#94a3b8' }}>
+              Si es un ticket de Helix basta con el código (WO, REQ, INC, CRQ o TAS): el link
+              de seguimiento en Smart IT se arma solo.</p>
           </div>
           <div style={{ marginBottom:14 }}>
             <label style={lbl()}>Descripción</label>
@@ -644,6 +649,11 @@ function LinkCard({ l, onDelete }: { l: any; onDelete:(id:string)=>void }) {
           <div>
             <p style={{ margin:0, fontSize:12, fontWeight:600, color:'#111', lineHeight:1.3, maxWidth:200, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' as const }}>{l.title}</p>
             <span style={{ fontSize:10, fontWeight:500, color:proj?.color??'#64748b' }}>{l.projectId}</span>
+            {ticketDeLink(l) && (
+              <span title="Ticket de Helix"
+                style={{ marginLeft:5, fontSize:9, fontWeight:700, color:'#6d28d9', background:'#ede9fe',
+                         borderRadius:10, padding:'1px 6px', fontFamily:'ui-monospace, Menlo, monospace' }}>{ticketDeLink(l)}</span>
+            )}
           </div>
         </div>
         <button onClick={()=>onDelete(l.id)} style={{ border:'none', background:'none', cursor:'pointer', color:'#cbd5e1', padding:2, flexShrink:0, display:'flex' }}><Trash2 size={12}/></button>
@@ -652,15 +662,17 @@ function LinkCard({ l, onDelete }: { l: any; onDelete:(id:string)=>void }) {
       {/* Descripción */}
       {l.descripcion && <p style={{ margin:0, fontSize:11, color:'#64748b', lineHeight:1.5 }}>{l.descripcion}</p>}
 
-      {/* URL row */}
+      {/* URL row — se muestra y se copia la URL resuelta, no la cruda: un ticket
+          de Helix anotado como `WO0000001234` se convierte en su enlace de
+          seguimiento en Smart IT, y una URL sin esquema recibe `https://`. */}
       <div style={{ display:'flex', alignItems:'center', gap:6, padding:'7px 10px', background:'#f8fafc', borderRadius:8, border:'0.5px solid #f1f5f9' }}>
         <Link2 size={11} color="#94a3b8" style={{ flexShrink:0 }}/>
-        <a href={l.url} target="_blank" rel="noreferrer"
+        <a href={urlDeLink(l)} target="_blank" rel="noreferrer"
           style={{ fontSize:10, color:'#2563eb', textDecoration:'none', flex:1, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' as const }}>
-          {l.url}
+          {urlDeLink(l)}
         </a>
-        <CopyBtn text={l.url}/>
-        <a href={l.url} target="_blank" rel="noreferrer" style={{ color:'#94a3b8', display:'flex', flexShrink:0 }}><ExternalLink size={11}/></a>
+        <CopyBtn text={urlDeLink(l)}/>
+        <a href={urlDeLink(l)} target="_blank" rel="noreferrer" style={{ color:'#94a3b8', display:'flex', flexShrink:0 }}><ExternalLink size={11}/></a>
       </div>
 
       {/* Footer */}

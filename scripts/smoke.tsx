@@ -221,7 +221,11 @@ let failed = false;
         }
         if (name === 'Plan' || name === 'Dash') {
           const lapiz = el.innerHTML.includes('Renombrar proyecto');
-          const administra = auth.canAccess(acc.role, 'projects.manage');
+          // Renombrar dejó de ser cosa del Panel Admin: tiene permiso propio,
+          // para que un líder técnico pueda cambiarle el nombre a su frente sin
+          // que le abramos la administración entera de la plataforma.
+          const administra = auth.canAccess(acc.role, 'projects.rename')
+                          || auth.canAccess(acc.role, 'projects.manage');
           if (lapiz !== administra) {
             errors.push(`${name}: el lápiz de renombrar ${lapiz ? 'aparece' : 'falta'} para ${acc.role}`);
           }

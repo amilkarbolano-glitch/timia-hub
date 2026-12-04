@@ -11,7 +11,7 @@
     "lint": "tsc --noEmit",
     "lint:real": "tsx scripts/lint-real.ts",
     "smoke": "tsx scripts/smoke.tsx",
-    "check": "npm run verif:tipos && npm run lint:real && vite build && npm run smoke && npm run verif:signo && npm run verif:esperado-unico && npm run verif:simetria",
+    "check": "npm run verif:tipos && npm run lint:real && vite build && npm run smoke && npm run verif:signo && npm run verif:esperado-unico && npm run verif:responsables && npm run verif:links && npm run verif:bloqueos && npm run verif:semanas && npm run verif:resumen && npm run verif:pm && npm run verif:nombres && npm run verif:renombrar && npm run verif:simetria",
     "api:dev": "cd ../timia-hub-api && python dev_mock.py",
     "docker:up": "docker compose up -d --build",
     "seed:sync": "cp public/db.json ../timia-hub-api/seed.json",
@@ -41,7 +41,15 @@
     "verif:tym-visible": "tsx scripts/verif-tym-visible.tsx",
     "verif:tym-detalle": "tsx scripts/verif-tym-detalle.tsx",
     "verif:tym-permisos": "tsx scripts/verif-tym-permisos.tsx",
-    "verif:simetria": "tsx scripts/verif-simetria.ts"
+    "verif:simetria": "tsx scripts/verif-simetria.ts",
+    "verif:responsables": "tsx scripts/verif-responsables.tsx",
+    "verif:links": "tsx scripts/verif-links.ts",
+    "verif:bloqueos": "tsx scripts/verif-bloqueos.ts",
+    "verif:semanas": "tsx scripts/verif-semanas.ts",
+    "verif:resumen": "tsx scripts/verif-resumen.ts",
+    "verif:pm": "tsx scripts/verif-pm.ts",
+    "verif:renombrar": "tsx scripts/verif-renombrar.ts",
+    "verif:nombres": "tsx scripts/verif-nombres.ts"
   },
   "dependencies": {
     "@tiptap/core": "^3.35.1",

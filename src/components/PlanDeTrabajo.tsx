@@ -2,17 +2,22 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   AlertTriangle, CheckCircle, Clock, ChevronRight, ChevronDown,
   FileDown, X, Users, Check, LayoutList, Search, ExternalLink,
-  Plus, Trash2, Printer, Pencil, Mail, MessageSquare, Link2,
+  Plus, Trash2, Printer, Pencil, Mail, MessageSquare, Link2, Copy,
 } from 'lucide-react';
 import { PROJECTS, useAuth, canAccess, canInProject } from '../contexts/AuthContext';
+import { puedeRenombrarProyecto } from '../lib/permissions';
 import { FlowStepper } from './SetupProject';
 import ImpactPicker, { ImpactChips, impactLabel, type PlanOutline } from './ImpactPicker';
 import { HiloBadge, HiloPanel, HiloForm, hilosDeActividad, ResponsableInput, ResponsableChip, usuariosDeProyecto } from './HilosCorreo';
 import GenerarCorreo from './GenerarCorreo';
 import { persistSet } from '../lib/persist';
 import { pathFor } from '../lib/routes';
+import { urlDeLink, ticketDeLink, lineaParaPegar, listaParaPegar } from '../lib/links';
 import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
+import { ResponsablesProyecto, responsablesDe } from './ResponsablesProyecto';
 import { snapToBusinessDay, addBusinessDays, computeBusinessWeekIdx, dateToBusinessWeekIdx, businessDaysBetween, diaHabilDeSemana } from '../lib/businessDays';
+import { diasBloqueados, etiquetaBloqueo, ventanasDeBloqueo } from '../lib/bloqueos';
+import { ultimaSemanaMarcada } from '../lib/planSemanas';
 import { sincronizarAsignados, reconciliarTablero, tarjetaDesdeActividad, type MetaActividad } from '../lib/planTablero';
 import {
   adminStore,
@@ -880,6 +885,12 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
   // cuyas tareas terminan todas más adelante daba 0% aunque ya hubiera semanas
   // corridas. Es lo que pasaba en Componentes ADA: 0% aquí contra 25% en el Excel.
   const semanasFase = planWeeks ?? Math.max(1, ...block.activities.map(a => a.endWeek));
+  // Una fase más larga que el cronograma no es una fase larga: son casillas que
+  // se quedaron fuera de cuadro en Estimaciones al bajar las semanas. La matriz
+  // no las dibuja y aquí sí, así que el plan sale con más semanas de las que se
+  // cuadraron. Se avisa donde se ve el problema, que es aquí.
+  const ultimaDeLaFase = ultimaSemanaMarcada([{ activities: block.activities }]);
+  const faseDesbordada = planWeeks !== undefined && ultimaDeLaFase > planWeeks;
   // Interpolado al día hábil en curso, igual que el general: un jueves no puede
   // exigir el trabajo que toca entregar el viernes.
   const esperadoPorCasillas = (fase: AvanceFase) =>
@@ -902,6 +913,13 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
   const diasFase = Math.round((finEfectivo - finBase) * 5);
   const diasPerdidos = extsFase.reduce((s, e) => s + e.days, 0);
   const tareasCorridas = extsFase.filter(e => e.days > 0).length;
+  // Lo que se enseña debajo del impacto no es la suma de días perdidos por
+  // tarea —eso contaba dos veces el mismo bloqueo— sino los días hábiles en que
+  // esta fase estuvo con algún bloqueante abierto, cada día una sola vez.
+  const bloqueantesFase = issues.filter(i => i.type === 'bloqueante'
+    && issueImpacts(i).some(m => m.planKey === planKey && m.entregableId === block.id));
+  const diasBloqueoFase = holidays
+    ? diasBloqueados(bloqueantesFase, holidays, new Date().toISOString().slice(0, 10)) : 0;
   // Columnas del Gantt: las semanas del plan y, si una extensión corrió el fin
   // más allá, hasta donde llegue. Nunca una constante.
   const semanasGrid = Math.max(1, semanasFase, finEfectivo);
@@ -914,7 +932,19 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
   return (
     <div data-gantt-section={sectionIdx} style={{ marginBottom: 24 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-        <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#9f1239' }}>{block.name}</h4>
+        <span style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+          <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#9f1239' }}>{block.name}</h4>
+          {faseDesbordada && (
+            <span
+              onClick={onGoEstimaciones}
+              title={`Esta fase tiene casillas hasta la semana ${ultimaDeLaFase} y el cronograma se cuadró a ${planWeeks}. En la matriz de Estimaciones no se ven, porque solo dibuja ${planWeeks} columnas. Vuelve a generar el plan desde Estimaciones y se recortan.`}
+              style={{ display:'flex', alignItems:'center', gap:4, fontSize:9.5, fontWeight:700, color:'#b45309',
+                       background:'#fffbeb', border:'1px solid #fde68a', borderRadius:6, padding:'2px 8px',
+                       cursor: onGoEstimaciones ? 'pointer' : 'default' }}>
+              <AlertTriangle size={10}/> Llega a S{ultimaDeLaFase} y el cronograma tiene {planWeeks}
+            </span>
+          )}
+        </span>
         <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
           <span style={{ fontSize: 9, color: '#94a3b8', marginRight: 2, display: 'flex', alignItems: 'center', gap: 3 }}>
             <LayoutList size={10}/> Click actividad para etapas
@@ -924,11 +954,13 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
             { label:'Diferencia', val:fmt1(dif), bg:difBg(dif), c:difColor(dif) },
             ...(sectionHasExt ? [{
               // El impacto se dice en la misma unidad siempre: 0 d es comparable
-              // con +5 d, y «cabe» no lo era. Lo que se perdió no desaparece,
-              // baja a la segunda línea: se absorbió con holgura, no es gratis.
+              // con +5 d, y «cabe» no lo era. Debajo va lo que costó de verdad:
+              // los días hábiles que la fase pasó bloqueada, sin sumar dos veces
+              // el mismo día porque hubiera dos tareas paradas a la vez.
               label:'Impacto', val: diasFase > 0 ? `+${diasFase} d` : '0 d', bg:'#5b21b6',
-              sub: diasFase <= 0 && diasPerdidos > 0 ? `${diasPerdidos} d con holgura` : undefined,
+              sub: etiquetaBloqueo(diasBloqueoFase),
               t: `${diasFase > 0 ? `El fin de la fase se corre ${diasFase} día(s) hábil(es). ` : 'El fin de la fase no se mueve: las tareas corridas no son las que marcan el cierre. '}`
+                 + `${diasBloqueoFase > 0 ? `${diasBloqueoFase} día(s) hábil(es) con algún bloqueante abierto, contados una sola vez. ` : ''}`
                  + `${diasPerdidos} d en ${tareasCorridas} tarea(s) por cambios y bloqueantes.`,
             }] : [])].map(b => (
             <div key={b.label} title={(b as { t?: string }).t} style={{ textAlign:'center', padding:'4px 12px', background: b.bg, borderRadius:7 }}>
@@ -1082,15 +1114,50 @@ function CorreosPlegable({ hilos, holidays, onAbrir, onNuevo }: {
   );
 }
 
+/**
+ * Un botón que copia y avisa. Lo usan las filas de links y la cabecera de la
+ * sección: el equipo está en plataformas distintas y casi siempre el link se
+ * pega en otra parte, no se abre aquí.
+ */
+function BotonCopiar({ texto, titulo, etiqueta }: { texto: string; titulo: string; etiqueta?: string }) {
+  const [copiado, setCopiado] = useState(false);
+  if (!texto) return null;
+  return (
+    <button type="button" title={titulo}
+      onClick={e => {
+        e.stopPropagation(); e.preventDefault();
+        navigator.clipboard?.writeText(texto).catch(() => {});
+        setCopiado(true); setTimeout(() => setCopiado(false), 1600);
+      }}
+      style={{ display:'inline-flex', alignItems:'center', gap:3, flexShrink:0, cursor:'pointer',
+               border:`0.5px solid ${copiado ? '#a7f3d0' : '#e9d5ff'}`,
+               background: copiado ? '#ecfdf5' : '#faf5ff',
+               color: copiado ? '#059669' : '#7c3aed',
+               borderRadius:6, padding: etiqueta ? '2px 7px' : '3px 5px',
+               fontSize:10, fontWeight:600 }}>
+      {copiado ? <Check size={10}/> : <Copy size={10}/>}
+      {etiqueta && (copiado ? 'Copiado' : etiqueta)}
+    </button>
+  );
+}
+
 function LinksPlegable({ links, onVerTodos }: { links: LinkProyecto[]; onVerTodos?: () => void }) {
   const porCategoria = new Map<string, LinkProyecto[]>();
   links.forEach(l => porCategoria.set(l.category || 'Otros', [...(porCategoria.get(l.category || 'Otros') ?? []), l]));
   return (
     <Plegable titulo="Links importantes" icono={<Link2 size={12}/>} cuenta={links.length} color="#7c3aed"
-      accion={onVerTodos && (
-        <button onClick={onVerTodos} title="Abrir la vista completa de links"
-          style={{ border:'0.5px solid #e9d5ff', background:'#faf5ff', color:'#7c3aed', borderRadius:6,
-                   padding:'2px 7px', fontSize:10, fontWeight:600, cursor:'pointer' }}>Ver todos</button>
+      accion={(
+        <span style={{ display:'flex', alignItems:'center', gap:5 }}>
+          {links.length > 0 && (
+            <BotonCopiar texto={listaParaPegar(links)} etiqueta="Copiar lista"
+              titulo="Copiar todos los links de este plan, agrupados por categoría"/>
+          )}
+          {onVerTodos && (
+            <button onClick={onVerTodos} title="Abrir la vista completa de links"
+              style={{ border:'0.5px solid #e9d5ff', background:'#faf5ff', color:'#7c3aed', borderRadius:6,
+                       padding:'2px 7px', fontSize:10, fontWeight:600, cursor:'pointer' }}>Ver todos</button>
+          )}
+        </span>
       )}>
       {links.length === 0
         ? <p style={{ margin:'9px 0 0', fontSize:11, color:'#94a3b8' }}>
@@ -1101,16 +1168,35 @@ function LinksPlegable({ links, onVerTodos }: { links: LinkProyecto[]; onVerTodo
                 <p style={{ margin:'0 0 4px', fontSize:9, fontWeight:700, color:'#94a3b8',
                             textTransform:'uppercase', letterSpacing:'.05em' }}>{cat}</p>
                 <div style={{ display:'flex', flexDirection:'column', gap:3 }}>
-                  {ls.map(l => (
-                    <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer"
-                      title={l.descripcion || l.url}
-                      style={{ display:'flex', alignItems:'center', gap:6, padding:'5px 8px', borderRadius:7,
-                               background:'#f8fafc', border:'0.5px solid #f1f5f9', textDecoration:'none' }}>
-                      <ExternalLink size={11} color="#7c3aed" style={{ flexShrink:0 }}/>
-                      <span style={{ fontSize:11, color:'#374151', overflow:'hidden',
-                                     textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{l.title}</span>
-                    </a>
-                  ))}
+                  {ls.map(l => {
+                    const url = urlDeLink(l);
+                    const ticket = ticketDeLink(l);
+                    return (
+                      <div key={l.id} title={l.descripcion || url}
+                        style={{ display:'flex', alignItems:'center', gap:6, padding:'5px 8px', borderRadius:7,
+                                 background:'#f8fafc', border:'0.5px solid #f1f5f9' }}>
+                        <Link2 size={11} color="#7c3aed" style={{ flexShrink:0 }}/>
+                        <span style={{ fontSize:11, color:'#374151', overflow:'hidden',
+                                       textOverflow:'ellipsis', whiteSpace:'nowrap', flex:1 }}>{l.title}</span>
+                        {ticket && (
+                          <span title="Ticket de Helix: el link copiado abre el seguimiento en Smart IT"
+                            style={{ fontSize:9, fontWeight:700, color:'#6d28d9', background:'#ede9fe',
+                                     borderRadius:10, padding:'1px 6px', flexShrink:0,
+                                     fontFamily:'ui-monospace, Menlo, monospace' }}>{ticket}</span>
+                        )}
+                        <BotonCopiar texto={url} titulo={`Copiar el link: ${url}`}/>
+                        <BotonCopiar texto={lineaParaPegar(l)} titulo={`Copiar nombre y link: ${lineaParaPegar(l)}`}
+                          etiqueta="Nombre"/>
+                        {url && (
+                          <a href={url} target="_blank" rel="noopener noreferrer" title="Abrirlo en una pestaña nueva"
+                            onClick={e => e.stopPropagation()}
+                            style={{ display:'inline-flex', color:'#94a3b8', flexShrink:0, padding:2 }}>
+                            <ExternalLink size={11}/>
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -1708,7 +1794,14 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
   const [renombrado, setRenombrado] = useState<string | null>(null);
   const proyectoAdmin = adminStore.getProjects().find(p => p.id === plan.projectId);
   const nombreProyecto = renombrado ?? proyectoAdmin?.name?.trim() ?? plan.projectId;
-  const puedeRenombrar = !!usuarioActual && canInProject(usuarioActual, 'projects.manage', plan.projectId);
+  const puedeRenombrar = puedeRenombrarProyecto(usuarioActual, plan.projectId);
+  // Los responsables se leen de correo_config, no del plan: un plan generado
+  // desde Estimaciones nace con "Por definir" fijo y la cabecera lo repetía aunque
+  // ya estuvieran escritos desde Generar correo. Se releen al guardar.
+  const [editandoResp, setEditandoResp] = useState(false);
+  const [respGuardados, setRespGuardados] = useState<{ respTimia: string; respBBVA: string } | null>(null);
+  const responsables = respGuardados
+    ?? responsablesDe(plan.projectId, { respTimia: plan.respTimia, respBBVA: plan.respBBVA });
   const linksProyecto = useMemo(
     () => leerLinks().filter(l => l.projectId === plan.projectId), [plan.projectId]);
   // ── Extra notes (persisted) ─────────────────────────────────────────────────
@@ -1891,7 +1984,13 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
     const diasCorridos = endDate && newEndDate
       ? businessDaysBetween(endDate.toISOString().slice(0,10), newEndDate.toISOString().slice(0,10), holidays)
       : 0;
-    return { n: planChanges.length, hours, absorbed, daysTotal, blockTotal, nBlock: planBlockers.length, nBlockOpen: planBlockers.filter(b => !b.endDate).length, tasks, weeksShift, endDate, newEndDate, diasCorridos };
+    // Los días que el cronograma estuvo bloqueado de verdad: la unión de las
+    // ventanas de los bloqueantes, no la suma por tarea. Dos tareas paradas los
+    // mismos diez días son diez días, no veinte.
+    const hoyISO = new Date().toISOString().slice(0, 10);
+    const diasBloqueo = holidays ? diasBloqueados(planBlockers, holidays, hoyISO) : 0;
+    const ventanas = ventanasDeBloqueo(planBlockers, hoyISO);
+    return { n: planChanges.length, hours, absorbed, daysTotal, blockTotal, nBlock: planBlockers.length, nBlockOpen: planBlockers.filter(b => !b.endDate).length, tasks, weeksShift, endDate, newEndDate, diasCorridos, diasBloqueo, ventanas };
   })();
 
   return (
@@ -1899,6 +1998,11 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
       {renombrando && proyectoAdmin && (
         <RenombrarProyecto proyecto={proyectoAdmin} onCerrar={() => setRenombrando(false)}
           onGuardado={setRenombrado}/>
+      )}
+      {editandoResp && (
+        <ResponsablesProyecto projectId={plan.projectId}
+          respaldo={{ respTimia: plan.respTimia, respBBVA: plan.respBBVA }}
+          onCerrar={() => setEditandoResp(false)} onGuardado={setRespGuardados}/>
       )}
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:14, padding:'14px 18px', background:'#fff', border:'0.5px solid #e2e8f0', borderRadius:10, flexWrap:'wrap', gap:12 }}>
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
@@ -1916,9 +2020,12 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
               {puedeRenombrar && <BotonRenombrar onClick={() => setRenombrando(true)} size={13}/>}
               {plan.cronoId && <span style={{ fontSize:11, fontWeight:600, color, background:`${color}15`, border:`0.5px solid ${color}40`, borderRadius:12, padding:'2px 9px' }}>Cronograma · {plan.cronoName ?? plan.cronoId}</span>}
             </h3>
-            <p style={{ margin:0, fontSize:10, color:'#94a3b8' }}>
-              Resp. Timia: <strong style={{ color:'#64748b' }}>{plan.respTimia}</strong>
-              {plan.respBBVA !== 'N/A · Credicorp Capital' && <> · BBVA: <strong style={{ color:'#64748b' }}>{plan.respBBVA}</strong></>}
+            <p style={{ margin:0, fontSize:10, color:'#94a3b8', display:'flex', alignItems:'center', gap:4, flexWrap:'wrap' }}>
+              <span>
+                Resp. Timia: <strong style={{ color:'#64748b' }}>{responsables.respTimia}</strong>
+                {plan.respBBVA !== 'N/A · Credicorp Capital' && <> · BBVA: <strong style={{ color:'#64748b' }}>{responsables.respBBVA}</strong></>}
+              </span>
+              <BotonRenombrar onClick={() => setEditandoResp(true)} titulo="Cambiar responsables" size={11}/>
             </p>
           </div>
         </div>
@@ -1970,15 +2077,18 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
               // pregunta es si la fecha prometida se mueve, no si la rejilla cambió.
               label:'IMPACTO EN LA ENTREGA',
               val: changeSummary.diasCorridos > 0 ? `+${changeSummary.diasCorridos} d` : '0 d',
-              sub: changeSummary.diasCorridos <= 0 && changeSummary.daysTotal + changeSummary.blockTotal > 0
-                ? `${changeSummary.daysTotal + changeSummary.blockTotal} d con holgura` : undefined,
+              sub: etiquetaBloqueo(changeSummary.diasBloqueo),
               bg:'#5b21b6', c:'#fff', sc:'#c4b5fd',
               t: [
                 changeSummary.diasCorridos > 0
                   ? `El fin del cronograma se corre ${changeSummary.diasCorridos} día(s) hábil(es)${changeSummary.newEndDate ? `: ${fmtCalDate(changeSummary.newEndDate)}` : ''}.`
                   : 'La entrega no se mueve: las tareas corridas no son las que marcan el cierre del cronograma.',
                 changeSummary.daysTotal > 0 ? `${changeSummary.daysTotal} d por cambios de alcance.` : '',
-                changeSummary.blockTotal > 0 ? `${changeSummary.blockTotal} d perdidos por bloqueantes.` : '',
+                changeSummary.diasBloqueo > 0
+                  ? `${changeSummary.diasBloqueo} día(s) hábil(es) con algún bloqueante abierto`
+                    + `${changeSummary.ventanas.length > 1 ? ` en ${changeSummary.ventanas.length} periodos` : ''}`
+                    + ', contados una sola vez aunque coincidieran varios.'
+                  : '',
                 changeSummary.tasks > 0 ? `${changeSummary.tasks} tarea(s) con fecha corrida.` : '',
               ].filter(Boolean).join(' '),
             }] : []),
@@ -2070,20 +2180,26 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
 
       {/* Resumen de cambios funcionales (Tareas) que impactan este cronograma */}
       {changeSummary && (
-        <div style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 14px', marginBottom:8, background: changeSummary.blockTotal > 0 ? '#fff7f7' : '#faf5ff', border:`0.5px solid ${changeSummary.blockTotal > 0 ? '#fecaca' : '#ddd6fe'}`, borderRadius:10, flexWrap:'wrap' }}>
+        <div style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 14px', marginBottom:8, background: changeSummary.nBlock > 0 ? '#fff7f7' : '#faf5ff', border:`0.5px solid ${changeSummary.nBlock > 0 ? '#fecaca' : '#ddd6fe'}`, borderRadius:10, flexWrap:'wrap' }}>
           {changeSummary.n > 0 && <>
             <span style={{ fontSize:11, fontWeight:700, color:'#6d28d9' }}>Δ {changeSummary.n} cambio{changeSummary.n !== 1 ? 's' : ''} funcional{changeSummary.n !== 1 ? 'es' : ''}</span>
             <span style={{ fontSize:10, color:'#374151' }}>+{changeSummary.hours} h{changeSummary.absorbed ? ` (${changeSummary.absorbed} absorbido${changeSummary.absorbed !== 1 ? 's' : ''})` : ''}{changeSummary.daysTotal > 0 ? ` · +${changeSummary.daysTotal} d hábil${changeSummary.daysTotal !== 1 ? 'es' : ''}` : ''}</span>
           </>}
           {changeSummary.nBlock > 0 && <>
             <span style={{ fontSize:11, fontWeight:700, color:'#b91c1c' }}>⛔ {changeSummary.nBlock} bloqueante{changeSummary.nBlock !== 1 ? 's' : ''}{changeSummary.nBlockOpen ? ` (${changeSummary.nBlockOpen} abierto${changeSummary.nBlockOpen !== 1 ? 's' : ''})` : ' · resueltos'}</span>
-            <span style={{ fontSize:10, color:'#374151' }}>+{changeSummary.blockTotal} d hábil{changeSummary.blockTotal !== 1 ? 'es' : ''} perdidos</span>
+            {/* Los días que se dicen aquí son los mismos de la insignia: los
+                hábiles con algún bloqueante abierto, cada uno contado una vez.
+                Antes esta línea enseñaba la suma por tarea y contradecía a la
+                insignia —48 aquí contra 16 arriba— en la misma pantalla. */}
+            <span style={{ fontSize:10, color:'#374151' }} title="Días hábiles con algún bloqueante abierto, contados una sola vez aunque coincidieran varios.">
+              {changeSummary.diasBloqueo} d hábil{changeSummary.diasBloqueo !== 1 ? 'es' : ''} bloqueado{changeSummary.diasBloqueo !== 1 ? 's' : ''}
+            </span>
           </>}
           {changeSummary.tasks > 0 && <span style={{ fontSize:10, color:'#64748b' }}>· {changeSummary.tasks} tarea{changeSummary.tasks !== 1 ? 's' : ''} con fecha corrida</span>}
           <span style={{ marginLeft:'auto', fontSize:10, color: changeSummary.weeksShift > 0 ? '#dc2626' : '#15803d', fontWeight:600 }}>
             {changeSummary.weeksShift > 0
               ? `Fin del cronograma: ${changeSummary.newEndDate ? fmtCalDate(changeSummary.newEndDate) : ''} (+${changeSummary.weeksShift} sem vs. línea base${changeSummary.endDate ? ` ${fmtCalDate(changeSummary.endDate)}` : ''})`
-              : 'Entrega sin mover — las fechas corridas se absorben con la holgura'}
+              : 'Entrega sin mover — las fechas corridas no son las que marcan el cierre'}
           </span>
         </div>
       )}
@@ -2150,8 +2266,8 @@ function PlanDetail({ plan, getActivityPct: getActivityPctHoy, setActivityPct, e
         <GenerarCorreo onClose={() => setCorreoAbierto(false)}
           datos={{
             projectId: plan.projectId,
-            respBBVA: plan.respBBVA,
-            respTimia: plan.respTimia,
+            respBBVA: responsables.respBBVA,
+            respTimia: responsables.respTimia,
             fechaCorte: fechaCorte || new Date().toISOString().slice(0, 10),
             real: overallReal,
             esperado: overallExpBase,
@@ -3009,7 +3125,10 @@ async function exportPlanPPTX(plan: WorkPlan, getActivityPct: (eid: string, ai: 
     s1.addText(c.label,{x,y:3.48,w:2.9,fontSize:7,color:GRAY,align:'center'});
     s1.addText(c.val,  {x,y:3.75,w:2.9,fontSize:26,bold:true,color:c.col,align:'center'});
   });
-  s1.addText(`Resp. Timia: ${plan.respTimia}   ·   Resp. BBVA: ${plan.respBBVA}`,{x:0.4,y:4.82,w:9.2,fontSize:9,color:MUT,align:'left'});
+  // Los mismos que enseña la cabecera y usa el correo: salen de correo_config,
+  // no del plan, que nace con "Por definir" fijo cuando viene de Estimaciones.
+  const respPortada = responsablesDe(plan.projectId, plan);
+  s1.addText(`Resp. Timia: ${respPortada.respTimia}   ·   Resp. BBVA: ${respPortada.respBBVA}`,{x:0.4,y:4.82,w:9.2,fontSize:9,color:MUT,align:'left'});
 
   // ══ SLIDES 2+: Una tabla Gantt por entregable (mismo visual que la app) ═══════
   const PAGE=13; // max actividades por slide antes de paginar
@@ -3289,13 +3408,18 @@ function buildEffectivePlans(): WorkPlan[] {
 
 /** % efectivo de una actividad sin estado React (misma lógica que getActivityPct del componente). */
 function purePct(planKey: string, eid: string, i: number, act: PlanActivity, etapaStates: EtapaStates, pcts: Record<string, number>): number {
+  // El mismo orden que usa la pantalla del plan: el % puesto a mano manda sobre
+  // el que calculan las subtareas. Aquí estaba al revés —primero las etapas— y
+  // una actividad con subtareas y % manual valía una cosa en el plan y otra en
+  // el resumen del tablero.
+  const k = `${planKey}-${eid}-${i}`;
+  if (pcts[k] !== undefined) return pcts[k];
   if (act.etapas?.length) {
     const any = act.etapas.some(e => etapaStates[`${planKey}__${eid}__${i}__${e.id}`] !== undefined);
     if (!any) return act.pct;
     return Math.min(100, act.etapas.reduce((s, e) => s + (etapaStates[`${planKey}__${eid}__${i}__${e.id}`]?.done ? e.peso : 0), 0));
   }
-  const k = `${planKey}-${eid}-${i}`;
-  return pcts[k] !== undefined ? pcts[k] : act.pct;
+  return act.pct;
 }
 
 export interface PlanSummary {
@@ -3312,20 +3436,27 @@ export function getPlanSummaries(): PlanSummary[] {
   const today = new Date(); today.setHours(12, 0, 0, 0);
   return buildEffectivePlans().map(p => {
     const todayIdx = computeCurrentWeekIdx(p.startDate, holidays);
-    let sr = 0, n = 0, done = 0, late = 0, inProg = 0, cd = 0, bd = 0, maxEnd = 0;
+    let n = 0, done = 0, late = 0, inProg = 0, cd = 0, bd = 0, maxEnd = 0;
     p.entregables.forEach(e => e.activities.forEach((a, i) => {
       const pct = purePct(p.planKey, e.id, i, a, etapaStates, pcts);
       const ex = extensionFor(changes, p.planKey, e.id, i, a.endWeek, issues, holidays);
-      sr += pct; n++;
+      n++;
       cd += ex.changeDays; bd += ex.blockDays; maxEnd = Math.max(maxEnd, ex.effEndWeek);
       const end = effectiveEndDate(p.startDate, a.endWeek, ex.days, holidays);
       if (pct >= 100) done++; else if (end && end < today) late++; else if (todayIdx + 1 >= a.startWeek) inProg++;
     }));
     const mine = issues.filter(x => !x.endDate && issueImpacts(x).some(m => m.planKey === p.planKey) || (!x.endDate && x.planKey === p.planKey));
     const weeks = Math.max(weeksOf(p), maxEnd);
-    const se = esperadoPlan(p, (eid, i, a) => purePct(p.planKey, eid, i, a, etapaStates, pcts), holidays, issues, changes);
+    // Los dos números salen de kpisDelPlan, que es el mismo cálculo que pinta la
+    // cabecera del plan. Antes el resumen los rehacía por su cuenta y no coincidía
+    // en ninguno de los dos: el real era la media simple de los % de actividad
+    // —una actividad, un voto— y el esperado era el replanificado, no el de la
+    // línea base que reporta la cabecera. El mismo plan decía 32% / 43% (-10.7)
+    // en la tarjeta y 47.4% / 46.5% (+0.9) en su pantalla.
+    const kpis = kpisDelPlan(p, (eid, i, a) => purePct(p.planKey, eid, i, a, etapaStates, pcts),
+                             holidays, issues, changes);
     return { planKey: p.planKey, projectId: p.projectId, cronoName: p.cronoId ? (p.cronoName ?? p.cronoId) : CRONO_MAIN_NAME, startDate: p.startDate,
-      real: n ? sr / n : 0, exp: se, nActs: n, done, late, inProgress: inProg,
+      real: kpis.real, exp: kpis.esperadoBase, nActs: n, done, late, inProgress: inProg,
       openBloq: mine.filter(x => x.type === 'bloqueante').length, openAlert: mine.filter(x => x.type === 'alerta').length,
       changeDays: cd, blockDays: bd, start: weekToActualDate(p.startDate, 1, holidays), end: weekToActualDate(p.startDate, weeks + 1, holidays), todayIdx, weeks };
   });
@@ -3512,6 +3643,10 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
     if (seg) return false;
     return !!user && user.role === 'account_manager';
   });
+  // Renombrar desde la lista lateral: ahí se ve el nombre mal mucho antes que
+  // en la cabecera, y era el único sitio donde no se podía corregir.
+  const [renombrandoLateral, setRenombrandoLateral] = useState<string | null>(null);
+  const [renombradosLateral, setRenombradosLateral] = useState<Record<string, string>>({});
   const [exportingPptx,     setExportingPptx]     = useState(false);
   const [exportingPdf,      setExportingPdf]      = useState(false);
   const [exportError,       setExportError]       = useState<string>('');
@@ -3887,9 +4022,10 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
       // info
       pdf.setFontSize(8.5); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(148, 163, 184);
       pdf.text(dateStr, ML + 3, 94);
-      pdf.text(`Resp. TIMIA: ${plan.respTimia}`, ML + 3, 103);
-      if (plan.respBBVA && !plan.respBBVA.includes('Credicorp')) {
-        const bbvaLines: string[] = pdf.splitTextToSize(`Resp. BBVA: ${plan.respBBVA}`, CW - 90);
+      const respPdf = responsablesDe(plan.projectId, plan);
+      pdf.text(`Resp. TIMIA: ${respPdf.respTimia}`, ML + 3, 103);
+      if (respPdf.respBBVA && !respPdf.respBBVA.includes('Credicorp')) {
+        const bbvaLines: string[] = pdf.splitTextToSize(`Resp. BBVA: ${respPdf.respBBVA}`, CW - 90);
         bbvaLines.slice(0, 2).forEach((l: string, i: number) => pdf.text(l, ML + 3, 112 + i * 7));
       }
       // barra progreso global
@@ -4277,7 +4413,7 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
         )}
         <p style={{ margin:'0 0 8px', fontSize:9, color:'#94a3b8', textTransform:'uppercase', letterSpacing:'.06em', fontWeight:600 }}>Proyectos</p>
         <div style={{ display:'flex', flexDirection:'column', gap:3 }}>
-          {Array.from(new Set(visiblePlans.map(p => p.projectId))).map(pid => {
+          {Array.from(new Set(visiblePlans.map(p => p.projectId))).map((pid: string) => {
             const group = visiblePlans.filter(p => p.projectId === pid);
             const proj=PROJECTS.find(pr=>pr.id===pid), color=proj?.color??'#64748b', isActive=!accountView && plan?.projectId===pid;
             // % consolidado ponderado por actividades (todos los cronogramas del proyecto)
@@ -4285,23 +4421,44 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
             const overall = Math.round(agg.real);
             const hasBloq = group.some(p=>p.bloqueantes.length>0 || openIssuesOf(p.planKey).some(i=>i.type==='bloqueante'));
             const hasAlert = group.some(p=>p.alertas.length>0 || openIssuesOf(p.planKey).some(i=>i.type==='alerta'));
+            // El nombre manda sobre el identificador, igual que en la cabecera:
+            // en la lista se lee el nombre y el id queda al lado solo si difieren.
+            const registro = adminStore.getProjects().find(pr => pr.id === pid);
+            const nombre = renombradosLateral[pid] ?? registro?.name?.trim() ?? pid;
+            const puedeRenombrarEste = puedeRenombrarProyecto(user, pid);
             return (
-              <button key={pid} onClick={()=>{ setSelected(group[0].planKey); setConsolidado(group.length>1); setAccountView(false); }} style={{ display:'flex', alignItems:'center', gap:6, padding:'7px 10px', background:isActive?`${color}15`:'transparent', border:isActive?`0.5px solid ${color}50`:'0.5px solid transparent', borderRadius:8, cursor:'pointer', textAlign:'left', transition:'all .12s' }}>
-                <div style={{ width:5, height:5, borderRadius:'50%', background:color, flexShrink:0 }}/>
-                <span style={{ fontSize:11, fontWeight:isActive?600:400, color:isActive?color:'#374151', flex:1 }}>
-                  {pid}
-                  {group.length>1 && <span style={{ marginLeft:4, fontSize:8, color:'#94a3b8', fontWeight:500 }}>×{group.length}</span>}
-                </span>
-                {hasBloq
-                  ? <span style={{ fontSize:9 }}>⛔</span>
-                  : hasAlert
-                    ? <span style={{ fontSize:9 }}>⚠</span>
-                    : <span style={{ fontSize:9, color:'#94a3b8' }}>{overall}%</span>
-                }
-              </button>
+              // Contenedor en vez de un solo botón: el lápiz es otro botón y
+              // un botón dentro de otro no es HTML válido.
+              <div key={pid} style={{ display:'flex', alignItems:'center', gap:2, padding:'1px 2px', background:isActive?`${color}15`:'transparent', border:isActive?`0.5px solid ${color}50`:'0.5px solid transparent', borderRadius:8, transition:'all .12s' }}>
+                <button onClick={()=>{ setSelected(group[0].planKey); setConsolidado(group.length>1); setAccountView(false); }} style={{ display:'flex', alignItems:'center', gap:6, padding:'6px 8px', background:'transparent', border:'none', borderRadius:7, cursor:'pointer', textAlign:'left', flex:1, minWidth:0 }}>
+                  <div style={{ width:5, height:5, borderRadius:'50%', background:color, flexShrink:0 }}/>
+                  <span style={{ fontSize:11, fontWeight:isActive?600:400, color:isActive?color:'#374151', flex:1, minWidth:0, overflowWrap:'anywhere' }}>
+                    {nombre}
+                    {nombre !== pid && <span style={{ marginLeft:4, fontSize:8, color:'#94a3b8', fontWeight:500 }}>{pid}</span>}
+                    {group.length>1 && <span style={{ marginLeft:4, fontSize:8, color:'#94a3b8', fontWeight:500 }}>×{group.length}</span>}
+                  </span>
+                  {hasBloq
+                    ? <span style={{ fontSize:9 }}>⛔</span>
+                    : hasAlert
+                      ? <span style={{ fontSize:9 }}>⚠</span>
+                      : <span style={{ fontSize:9, color:'#94a3b8' }}>{overall}%</span>
+                  }
+                </button>
+                {puedeRenombrarEste && registro && (
+                  <BotonRenombrar onClick={() => setRenombrandoLateral(pid)}
+                    titulo={`Renombrar ${nombre}`} size={11}/>
+                )}
+              </div>
             );
           })}
         </div>
+        {renombrandoLateral && (() => {
+          const registro = adminStore.getProjects().find(pr => pr.id === renombrandoLateral);
+          if (!registro) return null;
+          return <RenombrarProyecto proyecto={registro}
+            onCerrar={() => setRenombrandoLateral(null)}
+            onGuardado={nombre => setRenombradosLateral(previos => ({ ...previos, [registro.id]: nombre }))}/>;
+        })()}
         <div style={{ marginTop:16, padding:'8px 10px', background:'#f8fafc', borderRadius:8, border:'0.5px solid #f1f5f9' }}>
           {[['⛔','Bloqueado'],['⚠','Con alertas'],['%','En tiempo'],['▨','Extensión Δ cambios'],['▧','Días perdidos ⛔']].map(([i,l])=>(
             <div key={l} style={{ display:'flex', alignItems:'center', gap:5, marginBottom:3 }}>

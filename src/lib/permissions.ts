@@ -19,6 +19,7 @@ export const PERMISSIONS: PermissionDef[] = [
   // acceso al módulo, y cada uno borra lo propio sin permiso aparte. Las
   // reglas de integridad (estado derivado de las etapas, etapa finalizada de
   // solo lectura, etapas que suman 100%) no son permisos y se quedan.
+  { id: 'projects.rename',     module: 'Proyectos', label: 'Renombrar un proyecto propio' },
   { id: 'tym.access', module: 'Proyectos T&M', label: 'Acceder al módulo T&M' },
   { id: 'tym.assign', module: 'Proyectos T&M', label: 'Reasignar entregables, actividades y etapas' },
   { id: 'tym.work.view_all', module: 'Proyectos T&M', label: 'Ver el trabajo y los datos de cualquier integrante' },
@@ -90,6 +91,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'fabrica.view',
     'tr.view', 'tr.load_own', 'tr.load_any', 'tr.manage_features',
     'bank_status.view', 'standup.generate',
+    // Cambiar el nombre visible de su proyecto. El id no cambia, y crear,
+    // archivar o tocar cualquier otro campo sigue pidiendo projects.manage.
+    'projects.rename',
   ],
   // Desarrollador: ve lo suyo, mueve sus tareas, reporta bloqueantes, carga su TR
   developer: [
@@ -244,6 +248,25 @@ export function currentMatrix(): Record<string, string[]> {
   return out;
 }
 
+/**
+ * El rol que se le asignó a alguien EN un proyecto, si se le asignó alguno.
+ *
+ * A diferencia de `effectiveRole`, esto no decide permisos: dice quién es quién
+ * en ese proyecto. Por eso aquí sí cuenta el override de un gerente de cuenta,
+ * que `effectiveRole` ignora a propósito para que no pueda bloquearse a sí
+ * mismo. Si el PM del proyecto es el gerente de cuenta, el tablero tiene que
+ * decirlo igual.
+ */
+export function rolAsignadoEnProyecto(userId: string, projectId: string): UserRole | undefined {
+  try {
+    const raw = localStorage.getItem('timia_project_roles');
+    const map = raw ? JSON.parse(raw) : {};
+    const o = map?.[`${userId}:${projectId}`];
+    if (typeof o === 'string') return (LEGACY_ROLE[o] ?? o) as UserRole;
+  } catch {}
+  return undefined;
+}
+
 /** Rol efectivo de un usuario en un proyecto: override de timia_project_roles ("userId:projectId") o su rol base. */
 export function effectiveRole(user: { id: string; role: string } | null | undefined, projectId?: string): UserRole | undefined {
   if (!user) return undefined;
@@ -311,6 +334,21 @@ export function canInProject(user: { id: string; role: string; projectIds?: stri
   if (!hasPermission(role, permission)) return false;
   // sin projects.view_all, además debe estar asignado al proyecto
   return hasPermission(role, 'projects.view_all') || (user.projectIds ?? []).includes(projectId);
+}
+
+/** ¿Puede cambiarle el nombre a este proyecto?
+ *
+ * Antes el lápiz pedía `projects.manage`, que es el permiso del Panel Admin: a
+ * un líder técnico le dejaba el proyecto sin renombrar aunque fuera el suyo, y
+ * dárselo para eso le habría abierto la administración entera de la plataforma.
+ * Por eso el renombrado tiene permiso propio, y el de administrar sigue
+ * valiendo por sí solo para que nadie pierda lo que ya podía hacer. */
+export function puedeRenombrarProyecto(
+  user: { id: string; role: string; projectIds?: string[] } | null | undefined,
+  projectId: string,
+): boolean {
+  return canInProject(user, 'projects.rename', projectId)
+      || canInProject(user, 'projects.manage', projectId);
 }
 
 export function hasPermission(role: string | undefined, permission: string): boolean {

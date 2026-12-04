@@ -8,6 +8,7 @@ import { esTym } from '../modules/tym';
 import { adminStore, issueImpacts, type AdminProject, type AdminUser, type PlanIssue } from '../lib/adminStore';
 import { getPlanSummaries, getStandupDetalle, type PlanSummary, type ActividadStandup, type DetalleStandup } from './PlanDeTrabajo';
 import { difTexto } from '../lib/utils';
+import { rolAsignadoEnProyecto, puedeRenombrarProyecto } from '../lib/permissions';
 import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
 
 /**
@@ -43,8 +44,21 @@ export const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/
  * aplanado.
  */
 export function pmDelProyecto(p: AdminProject, equipo: AdminUser[], todos: AdminUser[]): AdminUser | undefined {
+  // Lo primero es lo que alguien asignó a mano en el proyecto. Antes no se
+  // miraba: el tablero adivinaba el PM buscando a alguien con rol pm en el
+  // equipo, y si no, a un pm cuyo nombre coincidiera con el área. Así, quien
+  // estaba asignado como PM en cada proyecto salía "sin PM" en todos menos en
+  // el que por casualidad llevaba su nombre en el campo área. Y el equipo deja
+  // fuera a los gerentes de cuenta, que es justo quien lo era.
+  const asignado = todos.find(u => rolAsignadoEnProyecto(u.id, p.id) === 'pm'
+    && (u.projectIds.includes(p.id) || equipo.some(e => e.id === u.id)));
+  if (asignado) return asignado;
   const delEquipo = equipo.find(u => u.role === 'pm');
   if (delEquipo) return delEquipo;
+  // Último recurso: alguien del proyecto cuyo rol base sea pm, aunque el equipo
+  // lo excluya por ser gerente de cuenta.
+  const enProyecto = todos.find(u => u.projectIds.includes(p.id) && u.role === 'pm');
+  if (enProyecto) return enProyecto;
   const area = plano(p.area ?? '');
   if (!area) return undefined;
   return todos.find(u => u.role === 'pm' && plano(u.name) === area)
@@ -544,7 +558,7 @@ export default function PMDashboard({ onViewChange }: PMDashboardProps) {
   const [showStandup, setShowStandup] = useState(false);
   const [showAlertas, setShowAlertas] = useState(false);
   const [renombrar, setRenombrar] = useState<AdminProject | null>(null);
-  const puedeRenombrar = (pid: string) => !!user && canInProject(user, 'projects.manage', pid);
+  const puedeRenombrar = (pid: string) => puedeRenombrarProyecto(user, pid);
   const totalActs = rows.reduce((s, r) => s + r.nActs, 0);
   const globalReal = totalActs ? rows.reduce((s, r) => s + r.real * r.nActs, 0) / totalActs : 0;
   const globalExp = totalActs ? rows.reduce((s, r) => s + r.exp * r.nActs, 0) / totalActs : 0;
