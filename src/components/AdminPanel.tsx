@@ -7,7 +7,7 @@ import {
   adminStore, AdminProject, AdminUser, AnsConfig,
   BbvaAnsConfig, Holiday, Priority, UserRole, type AccessRequest,
 } from '../lib/adminStore';
-import { PROJECTS, useAuth, canAccess } from '../contexts/AuthContext';
+import { PROJECTS, useAuth, canAccess, esRolSoloTym } from '../contexts/AuthContext';
 import { persistSet } from '../lib/persist';
 import { allRoleMeta } from '../lib/permissions';
 import ParchePermisos from './ParchePermisos';
@@ -878,7 +878,18 @@ function TabSolicitudes() {
   const pending = reqs.filter(r => r.status === 'pending').sort((a, b) => (b.lastAttemptAt ?? b.requestedAt).localeCompare(a.lastAttemptAt ?? a.requestedAt));
   const resolved = reqs.filter(r => r.status !== 'pending').sort((a, b) => (b.resolvedAt ?? '').localeCompare(a.resolvedAt ?? '')).slice(0, 20);
   const d = (r: AccessRequest) => draft[r.id] ?? { role: 'developer' as UserRole, projectIds: [] };
-  const setD = (r: AccessRequest, patch: Partial<{ role: UserRole; projectIds: string[] }>) => setDraft(x => ({ ...x, [r.id]: { ...d(r), ...patch } }));
+  /** Los proyectos que tiene sentido ofrecerle a este rol. */
+  const ofrecibles = (role: UserRole) => esRolSoloTym(role) ? projects.filter(p => p.tipo === 'tym') : projects;
+  const setD = (r: AccessRequest, patch: Partial<{ role: UserRole; projectIds: string[] }>) => setDraft(x => {
+    const siguiente = { ...d(r), ...patch };
+    // Cambiar a un rol de solo-T&M descarta lo que ya no le corresponde: si no,
+    // un Desarrollador T&M entraría con Fábrica marcada de la selección anterior.
+    if (patch.role !== undefined) {
+      const validos = new Set(ofrecibles(siguiente.role).map(p => p.id));
+      siguiente.projectIds = siguiente.projectIds.filter(id => validos.has(id));
+    }
+    return { ...x, [r.id]: siguiente };
+  });
 
   /** Marca la solicitud como resuelta, sin tocar la lista de usuarios. */
   function resolver(r: AccessRequest, status: 'approved' | 'rejected') {
@@ -903,14 +914,21 @@ function TabSolicitudes() {
       return;
     }
 
-    if (!cfg.projectIds.length && cfg.role !== 'account_manager') { alert('Asigna al menos un proyecto.'); return; }
+    // A un rol de solo-T&M no se le exige proyecto al aprobarlo: entra con su
+    // módulo y es su líder quien lo suma al frente desde Equipo del frente.
+    if (!cfg.projectIds.length && cfg.role !== 'account_manager' && !esRolSoloTym(cfg.role)) {
+      alert('Asigna al menos un proyecto.'); return;
+    }
     const name = r.name || r.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     const ini = name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'US';
     const color = COLORS[users.length % COLORS.length];
     const id = 'u-' + r.email.split('@')[0].replace(/[^a-z0-9]/gi, '').toLowerCase();
     const newUser: AdminUser = { id: users.some(u => u.id === id) ? `${id}-${Date.now().toString(36)}` : id, name, email: r.email, role: cfg.role,
       projectIds: cfg.role === 'account_manager' ? projects.map(p => p.id) : cfg.projectIds, initials: ini, avatarColor: color, active: true,
-      areaLabel: `${({ account_manager: 'Gerente de cuenta', pm: 'Project Manager', tech_lead: 'Líder técnico', developer: 'Desarrollador' } as Record<string, string>)[cfg.role]} · ${cfg.projectIds.map(pid => projects.find(p => p.id === pid)?.name ?? pid).join(' · ') || 'todos los proyectos'}` };
+      areaLabel: `${({ account_manager: 'Gerente de cuenta', pm: 'Project Manager', tech_lead: 'Líder técnico', developer: 'Desarrollador',
+        tym_lead: 'Líder T&M', tym_developer: 'Desarrollador T&M' } as Record<string, string>)[cfg.role] ?? cfg.role} · ${
+        cfg.projectIds.map(pid => projects.find(p => p.id === pid)?.name ?? pid).join(' · ')
+        || (esRolSoloTym(cfg.role) ? 'pendiente de que su líder lo sume a un frente' : 'todos los proyectos')}` };
     adminStore.saveUsers([...users, newUser]);
     resolver(r, 'approved');
   }
@@ -941,8 +959,13 @@ function TabSolicitudes() {
               <select value={cfg.role} onChange={e => setD(r, { role: e.target.value as UserRole })} style={{ padding: '6px 8px', fontSize: 11, border: '0.5px solid #e2e8f0', borderRadius: 7, background: '#fff' }}>
                 {rolesAsignables().map(x => <option key={x.value} value={x.value}>{x.label}</option>)}
               </select>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                {projects.map(p => { const on = cfg.projectIds.includes(p.id); return (
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                {esRolSoloTym(cfg.role) && !ofrecibles(cfg.role).length && (
+                  <span style={{ fontSize: 10, color: '#64748b', fontStyle: 'italic' }}>
+                    Su líder lo sumará a un frente T&amp;M
+                  </span>
+                )}
+                {ofrecibles(cfg.role).map(p => { const on = cfg.projectIds.includes(p.id); return (
                   <button key={p.id} onClick={() => setD(r, { projectIds: on ? cfg.projectIds.filter(x => x !== p.id) : [...cfg.projectIds, p.id] })}
                     style={{ fontSize: 10, padding: '3px 9px', borderRadius: 10, cursor: 'pointer', border: `0.5px solid ${on ? p.color : '#e2e8f0'}`, background: on ? p.color : '#fff', color: on ? '#fff' : '#374151', fontWeight: on ? 600 : 500 }}>{p.name}</button>
                 ); })}
