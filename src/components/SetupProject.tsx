@@ -64,17 +64,21 @@ interface SetupProjectProps {
 
 export default function SetupProject({ onNext, templates, selectedTemplateId, onSelectTemplate }: SetupProjectProps) {
   const { user } = useAuth();
-  // tym.projects.create dejó de existir: crear un proyecto T&M lo rige el
-  // permiso general de crear proyectos más el acceso al módulo.
-  const puedeCrearTym = !!user && hasPermission(user.role, 'projects.create')
-    && hasPermission(user.role, 'tym.access');
+  // Crear proyectos cerrados es del permiso general; crear frentes T&M tiene
+  // el suyo, para que un líder T&M pueda montar los suyos sin que eso le
+  // abra la creación de proyectos cerrados ni las plantillas.
+  const puedeCrearCerrado = !!user && hasPermission(user.role, 'projects.create');
+  const puedeCrearTym = !!user && (hasPermission(user.role, 'tym.projects.create')
+    || (puedeCrearCerrado && hasPermission(user.role, 'tym.access')));
   // tym.project.configure dejó de existir: quien puede crear el proyecto T&M
   // configura sus parámetros de seguimiento.
   const puedeConfigurarTym = puedeCrearTym;
   const [banco, setBanco] = useState('bbva-co');
   const [name, setName]   = useState(() => localStorage.getItem('timia_setup_draft_name') ?? '');
   const [desc, setDesc]   = useState(() => localStorage.getItem('timia_setup_draft_desc') ?? '');
-  const [tipo, setTipo]   = useState<'cerrado' | 'tym'>('cerrado');
+  // Quien solo puede crear frentes T&M entra directamente en ese tipo: ofrecer
+  // "Cerrado" para después rechazarlo sería enseñarle una puerta cerrada.
+  const [tipo, setTipo]   = useState<'cerrado' | 'tym'>(puedeCrearCerrado ? 'cerrado' : 'tym');
   const abierto = tipo === 'tym';
   const [diasSinCambio, setDiasSinCambio] = useState('7');
   const [error, setError] = useState('');
@@ -82,6 +86,9 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
   function handleNext() {
     if (abierto && !puedeCrearTym) {
       setError('No tienes permiso para crear proyectos T&M.'); return;
+    }
+    if (!abierto && !puedeCrearCerrado) {
+      setError('No tienes permiso para crear proyectos cerrados.'); return;
     }
     if (abierto && puedeConfigurarTym && (!diasSinCambio.trim() || !diasSinCambioValidos(Number(diasSinCambio)))) {
       setError('Los días sin cambio deben ser un número entero positivo.'); return;
@@ -117,6 +124,9 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
       active: true,
       tipo,
       ...(abierto ? { diasSinCambioTym: puedeConfigurarTym ? Number(diasSinCambio) : 7 } : {}),
+      // Quién lo creó: el servidor lo necesita para dejar que un líder T&M se
+      // sume al frente que acaba de montar, antes de pertenecer a él.
+      ...(user ? { createdBy: user.id } : {}),
     };
 
     // Only add if not already saved (idempotent if user clicks Next twice)
@@ -165,7 +175,7 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
         <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Tipo de proyecto</label>
         <div className="flex flex-wrap gap-3">
           {([
-            { id: 'cerrado', titulo: 'Cerrado', pie: 'Alcance y fechas comprometidos. Se estima y genera plan.' },
+            ...(puedeCrearCerrado ? [{ id: 'cerrado' as const, titulo: 'Cerrado', pie: 'Alcance y fechas comprometidos. Se estima y genera plan.' }] : []),
             ...(puedeCrearTym ? [{ id: 'tym' as const, titulo: 'Abierto · T&M', pie: 'Por tiempo y materiales. Sin estimación: se crean tareas.' }] : []),
           ] as const).map(op => (
             <button

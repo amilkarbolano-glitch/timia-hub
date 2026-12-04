@@ -58,6 +58,8 @@ export interface AdminProject {
    *  cambia: pasar un abierto a cerrado obligaría a inventarle un cronograma. */
   tipo?: 'cerrado' | 'tym';
   diasSinCambioTym?: number;
+  /** Quién lo creó: deja que un líder T&M se sume al frente que acaba de montar. */
+  createdBy?: string;
 }
 
 export interface AdminUser {
