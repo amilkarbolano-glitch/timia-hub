@@ -29,8 +29,9 @@ export default function CrearTareas({ projectId, onListo, onAtras }: Props) {
   const { user, isLoading } = useAuth();
   const puedeCrearCualquiera = puedeTym(user, projectId, 'tym.items.create_any');
   const puedeCrearPropio = puedeTym(user, projectId, 'tym.items.create_own');
+  // Sin hasPermission('projects.create'): ese es el de los proyectos cerrados.
+  // Lo que manda aquí es tym.projects.create, en este proyecto.
   const autorizado = !!user && accesoTym(user, projectId)
-    && hasPermission(user.role, 'projects.create')
     && puedeTym(user, projectId, 'tym.projects.create')
     && (puedeCrearPropio || puedeCrearCualquiera);
   const proyecto = useMemo(() => adminStore.getProjects().find(p => p.id === projectId), [projectId]);
