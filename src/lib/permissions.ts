@@ -83,6 +83,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   // Líder / Referente técnico: apoya al PM
   tech_lead: [
     'tym.access', 'tym.assign', 'tym.work.view_all', 'tym.items.delete_any',
+    // Un referente técnico no crea proyectos cerrados —eso sigue siendo del PM—
+    // pero sí monta sus frentes T&M y reparte su equipo. La asimetría es a
+    // propósito: un frente T&M es ligero y lo lleva quien está en el día a día.
+    'tym.projects.create', 'tym.team.assign',
     'plan.view', 'plan.edit_progress', 'plan.manage_issues', 'plan.export',
     'estimaciones.view', 'estimaciones.edit',
     'tasks.view', 'tasks.manage', 'tasks.update_status', 'tasks.assign', 'tasks.comment', 'tasks.link',
