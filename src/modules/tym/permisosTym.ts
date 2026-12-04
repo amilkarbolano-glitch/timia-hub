@@ -79,6 +79,13 @@ export function puedeTym(
   // Ver el Kanban, el histórico, el dashboard, generar el reporte o configurar
   // el seguimiento dejaron de ser permisos: basta con estar dentro del módulo.
   if (permiso.startsWith('tym.') && !PERMISOS_TYM_VIGENTES.has(permiso)) return true;
+  // Misma excepción que en puedeAccederTym: canInProject exige figurar en
+  // projectIds, y al frente que uno acaba de montar todavía no pertenece nadie.
+  // Sin esto el creador entraba al proyecto pero no podía crear ni una tarea.
+  const proyecto = proyectoTym(projectId);
+  if (proyecto?.createdBy && proyecto.createdBy === usuario!.id) {
+    return hasPermission(usuario!.role, permiso);
+  }
   return canInProject(usuario, permiso, projectId);
 }
 
