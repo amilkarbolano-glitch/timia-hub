@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const k of ['window', 'document', 'localStorage']) {
+for (const k of ['window', 'document', 'localStorage', 'Element', 'HTMLElement', 'Node', 'navigator']) {
   Object.defineProperty(globalThis, k, {
     value: k === 'window' ? dom.window : Reflect.get(dom.window, k), configurable: true, writable: true,
   });

@@ -37,6 +37,7 @@ import {
   enSemana, enDia, realPlan, realFase, esperadoFase, type AvanceFase,
 } from '../lib/avance';
 import { difTexto } from '../lib/utils';
+import { ESTADO_UI } from '../lib/ui';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1206,9 +1207,11 @@ function LinksPlegable({ links, onVerTodos }: { links: LinkProyecto[]; onVerTodo
 
 // ─── IssuesPanel — alertas y bloqueantes con inicio/fin e impacto ─────────────
 
+// Los colores salen de la paleta común (lib/ui): este ámbar era el tercero del
+// producto y hacía que la misma alerta se viera distinta aquí y en T&M.
 const ISSUE_STYLE = {
-  alerta:     { icon:'⚠', label:'Alerta',     tc:'#a16207', bg:'#fef9c3', bc:'#fde68a', solid:'#f59e0b' },
-  bloqueante: { icon:'⛔', label:'Bloqueante', tc:'#dc2626', bg:'#fef2f2', bc:'#fecaca', solid:'#dc2626' },
+  alerta:     { icon:'⚠', label:'Alerta',     tc:ESTADO_UI.alerta.texto,  bg:ESTADO_UI.alerta.fondo,  bc:ESTADO_UI.alerta.borde,  solid:ESTADO_UI.alerta.solido },
+  bloqueante: { icon:'⛔', label:'Bloqueante', tc:ESTADO_UI.bloqueo.texto, bg:ESTADO_UI.bloqueo.fondo, bc:ESTADO_UI.bloqueo.borde, solid:ESTADO_UI.bloqueo.solido },
 } as const;
 
 function daysBetween(aISO: string, bISO: string): number {

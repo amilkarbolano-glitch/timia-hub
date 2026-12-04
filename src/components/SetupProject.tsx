@@ -3,6 +3,9 @@ import { Rocket, ArrowRight, Database, Cloud, Cpu, Layout as LayoutIcon, Buildin
 import { ProjectTemplate } from '../types';
 import { adminStore, AdminProject } from '../lib/adminStore';
 import { PasosTym } from '../modules/tym';
+import { diasSinCambioValidos } from '../modules/tym/etapas';
+import { useAuth } from '../contexts/AuthContext';
+import { hasPermission } from '../lib/permissions';
 
 // ─── Flow Stepper ─────────────────────────────────────────────────────────────
 const FLOW_STEPS = [
@@ -60,13 +63,30 @@ interface SetupProjectProps {
 }
 
 export default function SetupProject({ onNext, templates, selectedTemplateId, onSelectTemplate }: SetupProjectProps) {
+  const { user } = useAuth();
+  // tym.projects.create dejó de existir: crear un proyecto T&M lo rige el
+  // permiso general de crear proyectos más el acceso al módulo.
+  const puedeCrearTym = !!user && hasPermission(user.role, 'projects.create')
+    && hasPermission(user.role, 'tym.access');
+  // tym.project.configure dejó de existir: quien puede crear el proyecto T&M
+  // configura sus parámetros de seguimiento.
+  const puedeConfigurarTym = puedeCrearTym;
   const [banco, setBanco] = useState('bbva-co');
   const [name, setName]   = useState(() => localStorage.getItem('timia_setup_draft_name') ?? '');
   const [desc, setDesc]   = useState(() => localStorage.getItem('timia_setup_draft_desc') ?? '');
   const [tipo, setTipo]   = useState<'cerrado' | 'tym'>('cerrado');
   const abierto = tipo === 'tym';
+  const [diasSinCambio, setDiasSinCambio] = useState('7');
+  const [error, setError] = useState('');
 
   function handleNext() {
+    if (abierto && !puedeCrearTym) {
+      setError('No tienes permiso para crear proyectos T&M.'); return;
+    }
+    if (abierto && puedeConfigurarTym && (!diasSinCambio.trim() || !diasSinCambioValidos(Number(diasSinCambio)))) {
+      setError('Los días sin cambio deben ser un número entero positivo.'); return;
+    }
+    setError('');
     // Persist form state so Back → Next doesn't lose it
     localStorage.setItem('timia_setup_draft_name', name);
     localStorage.setItem('timia_setup_draft_desc', desc);
@@ -96,6 +116,7 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
       startDate: today,
       active: true,
       tipo,
+      ...(abierto ? { diasSinCambioTym: puedeConfigurarTym ? Number(diasSinCambio) : 7 } : {}),
     };
 
     // Only add if not already saved (idempotent if user clicks Next twice)
@@ -145,7 +166,7 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
         <div className="flex flex-wrap gap-3">
           {([
             { id: 'cerrado', titulo: 'Cerrado', pie: 'Alcance y fechas comprometidos. Se estima y genera plan.' },
-            { id: 'tym', titulo: 'Abierto · T&M', pie: 'Por tiempo y materiales. Sin estimación: se crean tareas.' },
+            ...(puedeCrearTym ? [{ id: 'tym' as const, titulo: 'Abierto · T&M', pie: 'Por tiempo y materiales. Sin estimación: se crean tareas.' }] : []),
           ] as const).map(op => (
             <button
               key={op.id}
@@ -217,6 +238,17 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
               className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary/20 outline-none transition-all resize-none"
             />
           </div>
+          {abierto && puedeConfigurarTym && <label className="block space-y-2 text-sm font-bold text-slate-700">
+            Días sin cambio de estado
+            <input aria-label="Días sin cambio de estado" type="number" min="1" step="1" value={diasSinCambio}
+              onChange={ev => setDiasSinCambio(ev.target.value)}
+              className="block h-12 w-full rounded-xl border border-slate-200 px-4 font-normal"/>
+            <span className="block text-xs font-normal text-slate-500">Se avisará cuando una etapa no finalizada supere estos días sin cambiar de estado.</span>
+          </label>}
+          {abierto && !puedeConfigurarTym && <p className="text-xs text-slate-500">
+            El seguimiento usará el umbral predeterminado de 7 días.
+          </p>}
+          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </div>
 
         {abierto ? (

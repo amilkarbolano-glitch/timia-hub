@@ -3,9 +3,10 @@ import React, { useMemo, useState } from 'react';
 import { Shield, RotateCcw, Save, Check, Info, Lock, Plus, Trash2, Pencil } from 'lucide-react';
 import { useAuth, canAccess, type UserRole } from '../contexts/AuthContext';
 import { PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, ROLE_META, currentMatrix, saveMatrix,
-  customRoles, saveCustomRoles, allRoleMeta, idRolValido, type CustomRole } from '../lib/permissions';
+  customRoles, saveCustomRoles, allRoleMeta, idRolValido, TYM_PERMISSIONS, type CustomRole } from '../lib/permissions';
 import { adminStore } from '../lib/adminStore';
 import { persist } from '../lib/persist';
+import { REQUISITOS_API_TYM } from '../modules/tym/permisosTym';
 
 /** Roles de fábrica: no se borran ni se renombran. Los personalizados se agregan al final. */
 const BUILTIN: UserRole[] = ['platform_admin', 'account_manager', 'pm', 'tech_lead', 'developer'];
@@ -70,7 +71,19 @@ export default function RolesPermissions() {
 
   function toggle(role: string, perm: string) {
     if (!canEdit || role === 'account_manager') return;
-    setMatrix(m => ({ ...m, [role]: m[role].includes(perm) ? m[role].filter(p => p !== perm) : [...m[role], perm] }));
+    setMatrix(m => {
+      const actuales = m[role] ?? [];
+      const activo = actuales.includes(perm);
+      if (perm === 'tym.access' && activo) {
+        return { ...m, [role]: actuales.filter(p => !TYM_PERMISSIONS.includes(p)) };
+      }
+      if (activo) return { ...m, [role]: actuales.filter(p => p !== perm) };
+      const siguientes = [...actuales, perm];
+      if (perm.startsWith('tym.') && perm !== 'tym.access' && !siguientes.includes('tym.access')) {
+        siguientes.push('tym.access');
+      }
+      return { ...m, [role]: siguientes };
+    });
     setDirty(true); setSaved(false);
   }
   function save() {
@@ -114,7 +127,6 @@ export default function RolesPermissions() {
           <Lock size={12} /> Solo quien tenga el permiso roles.manage (gerente de cuenta / PM) puede modificar la matriz. Estás viendo la configuración vigente.
         </div>
       )}
-
       {/* Tarjetas de rol */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 8, marginBottom: 14 }}>
         {ROLES.map(r => {
@@ -189,12 +201,17 @@ export default function RolesPermissions() {
                     <td style={{ padding: '6px 14px', position: 'sticky', left: 0, background: '#fff' }}>
                       <div style={{ fontSize: 11, color: '#111' }}>{p.label}</div>
                       <div style={{ fontSize: 9, color: '#94a3b8', fontFamily: 'monospace' }}>{p.id}</div>
+                      {persist.mode === 'api' && REQUISITOS_API_TYM[p.id]?.length > 0 && (
+                        <div style={{ marginTop: 2, fontSize: 9, color: '#b45309' }}>
+                          API también exige: {REQUISITOS_API_TYM[p.id].join(', ')}
+                        </div>
+                      )}
                     </td>
                     {ROLES.map(r => {
                       const on = (matrix[r] ?? []).includes(p.id); const changed = on !== isDefault(r, p.id); const locked = r === 'account_manager' || !canEdit;
                       return (
                         <td key={r} style={{ textAlign: 'center', padding: '4px 8px' }}>
-                          <button onClick={() => toggle(r, p.id)} disabled={locked} title={r === 'account_manager' ? 'El gerente de cuenta siempre tiene todos los permisos' : changed ? 'Modificado respecto al valor por defecto' : ''}
+                          <button onClick={() => toggle(r, p.id)} disabled={locked} aria-label={`${p.label} · ${META[r].name}`} aria-pressed={on} title={r === 'account_manager' ? 'El gerente de cuenta siempre tiene todos los permisos' : changed ? 'Modificado respecto al valor por defecto' : ''}
                             style={{ width: 26, height: 26, borderRadius: 7, border: `1.5px solid ${on ? META[r].color : '#e2e8f0'}`, background: on ? META[r].color : '#fff',
                               cursor: locked ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', opacity: r === 'account_manager' ? .55 : 1,
                               outline: changed ? '2px solid #fbbf24' : 'none', outlineOffset: 1 }}>
