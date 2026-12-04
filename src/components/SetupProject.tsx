@@ -85,10 +85,10 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
 
   function handleNext() {
     if (abierto && !puedeCrearTym) {
-      setError('No tienes permiso para crear proyectos T&M.'); return;
+      setError('Tu rol no puede crear proyectos T&M. Hace falta el permiso «Crear proyectos T&M».'); return;
     }
     if (!abierto && !puedeCrearCerrado) {
-      setError('No tienes permiso para crear proyectos cerrados.'); return;
+      setError('Tu rol no puede crear proyectos cerrados. Hace falta el permiso «Crear proyectos».'); return;
     }
     if (abierto && puedeConfigurarTym && (!diasSinCambio.trim() || !diasSinCambioValidos(Number(diasSinCambio)))) {
       setError('Los días sin cambio deben ser un número entero positivo.'); return;
@@ -169,6 +169,16 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
         <h1 className="text-4xl font-black text-slate-900 tracking-tight">Nuevo Proyecto</h1>
         <p className="text-slate-500 text-lg">Define los parámetros básicos del nuevo proyecto de datos.</p>
       </div>
+
+      {!puedeCrearCerrado && !puedeCrearTym && (
+        <div role="alert" className="mb-8 rounded-xl border-2 p-4" style={{ borderColor: '#fde68a', background: '#fffbeb' }}>
+          <p className="text-sm font-bold text-amber-800">Tu rol no puede crear proyectos.</p>
+          <p className="mt-1 text-xs text-amber-800">
+            Para montar un frente T&amp;M hace falta el permiso «Crear proyectos T&amp;M»;
+            para uno cerrado, «Crear proyectos». Pídeselos a quien administra la plataforma.
+          </p>
+        </div>
+      )}
 
       {/* El tipo va antes que nada porque decide qué se pide debajo. */}
       <div className="space-y-2 mb-8">
