@@ -10,7 +10,8 @@
 //   · window.TIMIA_API_URL inyectado en runtime (public/config.js) tiene prioridad.
 //   · 'none' desactiva la API explícitamente.
 
-import { conservarEstructurasLocales, esObjeto, PLAN_CONFIGS_KEY } from './planStructure';
+import { conservarEstructurasLocales, esEstructuraLocal, esObjeto, leerConfiguraciones,
+  PLAN_CONFIGS_KEY } from './planStructure';
 
 export type PersistMode = 'api' | 'local';
 
@@ -143,7 +144,30 @@ export async function loadStateFromApi(): Promise<boolean> {
     try { cacheRemota(key, val); }
     catch (error) { console.error(`No se pudo actualizar la caché de ${key}.`, error); }
   });
+  subirEstructurasPendientes(fromApi[PLAN_CONFIGS_KEY]);
   return true;
+}
+
+/**
+ * Sube de una vez las estructuras T&M que todavía solo existen aquí.
+ *
+ * Durante un tiempo las estructuras T&M no viajaban al servidor: el frente que
+ * montaba una persona no existía para el resto de su equipo. Ya viajan, pero lo
+ * creado antes seguiría encerrado en el navegador donde nació hasta que alguien
+ * volviese a tocarlo. Esto lo empuja al conectar, sin esperar a nadie.
+ *
+ * Solo sube cuando hay algo que el servidor no tiene: si no, no escribe nada.
+ */
+function subirEstructurasPendientes(remoto: unknown): void {
+  try {
+    const enServidor = esObjeto(remoto) ? remoto : {};
+    const local = leerConfiguraciones();            // ya mezclado con lo remoto
+    const pendientes = Object.keys(local)
+      .filter(id => esEstructuraLocal(local[id]) && !(id in enServidor));
+    if (pendientes.length) persistSet(PLAN_CONFIGS_KEY, local);
+  } catch (error) {
+    console.error('No se pudieron subir las estructuras T&M pendientes.', error);
+  }
 }
 
 /** Carga todo el estado desde la API (requiere sesión). Devuelve null si no hay API o no hay sesión. */

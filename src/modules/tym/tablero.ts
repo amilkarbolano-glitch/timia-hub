@@ -91,7 +91,8 @@ export function reconciliarProyectoTym(projectId: string) {
   const seguimientos: unknown = JSON.parse(localStorage.getItem('timia_tym_planes') ?? '{}');
   if (!esObjeto(seguimientos)) throw new Error('El seguimiento guardado no es válido.');
   if (!guardadas[projectId] && leerTarjetas().some(t => t.tym && t.projectId === projectId)) {
-    throw new Error('Las tarjetas T&M no tienen su estructura local en este navegador. No se modificaron sus datos.');
+    throw new Error('Este frente todavía no se ha sincronizado desde el navegador donde se creó. '
+      + 'Pídele a quien lo montó que lo abra una vez. No se modificaron sus datos.');
   }
   if (!guardadas[projectId] && !seguimientos[projectId]) return;
   const plan = leerPlan(projectId);
