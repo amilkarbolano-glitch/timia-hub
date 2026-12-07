@@ -6,7 +6,6 @@ import { PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, ROLE_META, currentMatrix, saveMa
   customRoles, saveCustomRoles, allRoleMeta, idRolValido, TYM_PERMISSIONS, type CustomRole } from '../lib/permissions';
 import { adminStore } from '../lib/adminStore';
 import { persist } from '../lib/persist';
-import { REQUISITOS_API_TYM } from '../modules/tym/permisosTym';
 
 /** Roles de fábrica: no se borran ni se renombran. Los personalizados se agregan al final. */
 const BUILTIN: UserRole[] = ['platform_admin', 'account_manager', 'pm', 'tech_lead', 'developer'];
@@ -204,11 +203,6 @@ export default function RolesPermissions() {
                     <td style={{ padding: '6px 14px', position: 'sticky', left: 0, background: '#fff' }}>
                       <div style={{ fontSize: 11, color: '#111' }}>{p.label}</div>
                       <div style={{ fontSize: 9, color: '#94a3b8', fontFamily: 'monospace' }}>{p.id}</div>
-                      {persist.mode === 'api' && REQUISITOS_API_TYM[p.id]?.length > 0 && (
-                        <div style={{ marginTop: 2, fontSize: 9, color: '#b45309' }}>
-                          API también exige: {REQUISITOS_API_TYM[p.id].join(', ')}
-                        </div>
-                      )}
                     </td>
                     {ROLES.map(r => {
                       const on = (matrix[r] ?? []).includes(p.id); const changed = on !== isDefault(r, p.id); const locked = r === 'account_manager' || !canEdit;

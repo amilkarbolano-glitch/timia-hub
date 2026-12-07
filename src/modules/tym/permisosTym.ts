@@ -48,11 +48,6 @@ export const PERMISOS_TYM_VIGENTES: ReadonlySet<string> = new Set([
   'tym.projects.create', 'tym.team.assign', 'tym.roles.manage',
 ]);
 
-export const REQUISITOS_API_TYM: Readonly<Record<string, string[]>> = {
-  'tym.items.delete_any': ['plan.edit_progress', 'tasks.manage'],
-  'tym.assign': ['tasks.assign'],
-};
-
 function proyectoTym(projectId: string) {
   return adminStore.getProjects().find(p => p.id === projectId && p.active && p.tipo === 'tym');
 }
@@ -136,12 +131,26 @@ export function puedeAsignarTym(usuario: UsuarioPermisosTym | null | undefined, 
   return puedeTym(usuario, projectId, 'tym.assign');
 }
 
+/**
+ * ¿La API va a aceptar esta escritura? Sirve para no ofrecer en pantalla algo
+ * que el servidor rechazaría.
+ *
+ * Dentro de un frente T&M la respuesta ya no depende de los permisos clásicos:
+ * el tablero y la estructura de un proyecto de tipo T&M se escriben con
+ * tym.access (TYM_SHARED_KEYS, en el servidor). Preguntar por tasks.comment o
+ * tasks.update_status ahí dejaba a un líder T&M sin comentar, sin adjuntar
+ * enlaces y sin mover estados, porque esos permisos son de la otra capa y no
+ * los tiene ni debe tenerlos.
+ */
 export function cumplePermisoApiTym(
   usuario: UsuarioPermisosTym | null | undefined,
   projectId: string,
   permisoGenerico: string,
 ): boolean {
-  return persist.mode !== 'api' || (!!usuario && canInProject(usuario, permisoGenerico, projectId));
+  if (persist.mode !== 'api') return true;
+  if (!usuario) return false;
+  if (proyectoTym(projectId)) return puedeAccederTym(usuario, projectId);
+  return canInProject(usuario, permisoGenerico, projectId);
 }
 
 export function integrantesAsignablesTym(projectId: string): AdminUser[] {
