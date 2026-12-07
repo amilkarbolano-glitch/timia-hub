@@ -43,8 +43,9 @@ export default function EquipoTym({ projectId }: { projectId: string }) {
     setVersion(v => v + 1);
   }
 
-  const fila = (persona: AdminUser, estaDentro: boolean) => (
-    <li key={persona.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: SEPARADOR }}>
+  const fila = (persona: AdminUser, estaDentro: boolean, ultima: boolean) => (
+    <li key={persona.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0',
+      borderBottom: ultima ? 'none' : SEPARADOR }}>
       <span style={{
         width: 26, height: 26, borderRadius: '50%', flexShrink: 0, color: '#fff',
         background: persona.avatarColor, fontSize: 10, fontWeight: 600,
@@ -60,7 +61,7 @@ export default function EquipoTym({ projectId }: { projectId: string }) {
   );
 
   return (
-    <section style={{ ...PANEL, marginBottom: 20 }} key={version}>
+    <section style={{ ...PANEL, padding: '18px 20px 20px', marginBottom: 20 }} key={version}>
       <h2 style={TITULO_TARJETA}>Equipo del frente</h2>
       <p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 12px' }}>
         Solo personas ya registradas con un rol T&amp;M. Añadir a alguien aquí no le
@@ -70,13 +71,13 @@ export default function EquipoTym({ projectId }: { projectId: string }) {
 
       <h3 style={{ fontSize: 12, fontWeight: 600, color: '#334155', margin: '0 0 2px' }}>En el frente</h3>
       {dentro.length
-        ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{dentro.map(u => fila(u, true))}</ul>
-        : <p role="status" style={VACIO}>Todavía no hay nadie en este frente.</p>}
+        ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{dentro.map((u, i) => fila(u, true, i === dentro.length - 1))}</ul>
+        : <p role="status" style={{ ...VACIO, padding: '14px 0' }}>Todavía no hay nadie en este frente.</p>}
 
       <h3 style={{ fontSize: 12, fontWeight: 600, color: '#334155', margin: '16px 0 2px' }}>Disponibles</h3>
       {fuera.length
-        ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{fuera.map(u => fila(u, false))}</ul>
-        : <p role="status" style={VACIO}>No hay nadie con rol T&amp;M fuera del frente. Quien no tenga un rol T&amp;M se asocia desde el panel de administración.</p>}
+        ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{fuera.map((u, i) => fila(u, false, i === fuera.length - 1))}</ul>
+        : <p role="status" style={{ ...VACIO, padding: '14px 0' }}>No hay nadie con rol T&amp;M fuera del frente. Quien no tenga un rol T&amp;M se asocia desde el panel de administración.</p>}
     </section>
   );
 }

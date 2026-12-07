@@ -121,7 +121,10 @@ export function guardarEstructura(projectId: string, entregables: EntregableTym[
       };
     }),
   })) })) };
-  localStorage.setItem(PLAN_CONFIGS_KEY, JSON.stringify({ ...all, [projectId]: saneada }));
+  // persistSet, no localStorage a secas: la estructura del frente tiene que
+  // llegarle al resto del equipo. Guardarla solo aquí era lo que hacía que el
+  // líder no viera nada de lo que montaban los suyos.
+  persistSet(PLAN_CONFIGS_KEY, { ...all, [projectId]: saneada });
   return saneada.entregables;
 }
 
