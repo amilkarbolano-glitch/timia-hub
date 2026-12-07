@@ -62,7 +62,7 @@ const sinPuerta = users[2] as any;
 // estructura y seguimiento ya no existen.
 assert.deepEqual([...TYM_PERMISSIONS].sort(),
   ['tym.access', 'tym.assign', 'tym.items.delete_any', 'tym.projects.create',
-   'tym.team.assign', 'tym.work.view_all']);
+   'tym.roles.manage', 'tym.team.assign', 'tym.work.view_all']);
 assert.equal(puedeAccederTym(sinPuerta, 'PERMISOS'), false, 'La puerta base es obligatoria');
 assert.equal(puedeTym(sinPuerta, 'PERMISOS', 'tym.access'), false);
 assert.deepEqual(proyectosDashboardTym(sinPuerta), []);

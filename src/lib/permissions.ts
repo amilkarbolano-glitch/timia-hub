@@ -26,6 +26,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { id: 'tym.items.delete_any', module: 'Proyectos T&M', label: 'Eliminar entregables, actividades y etapas ajenos' },
   { id: 'tym.projects.create', module: 'Proyectos T&M', label: 'Crear proyectos T&M (solo de ese tipo)' },
   { id: 'tym.team.assign', module: 'Proyectos T&M', label: 'Añadir y quitar personas ya registradas de sus proyectos T&M' },
+  { id: 'tym.roles.manage', module: 'Proyectos T&M', label: 'Editar los permisos de los roles T&M' },
   { id: 'team.manage',         module: 'Equipo',    label: 'Gestionar usuarios y su asignación a proyectos' },
   { id: 'roles.manage',        module: 'Equipo',    label: 'Editar la matriz de roles y permisos' },
   { id: 'config.manage',       module: 'Equipo',    label: 'Configurar ANS, festivos y parámetros' },
@@ -86,7 +87,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     // Un referente técnico no crea proyectos cerrados —eso sigue siendo del PM—
     // pero sí monta sus frentes T&M y reparte su equipo. La asimetría es a
     // propósito: un frente T&M es ligero y lo lleva quien está en el día a día.
-    'tym.projects.create', 'tym.team.assign',
+    'tym.projects.create', 'tym.team.assign', 'tym.roles.manage',
     'plan.view', 'plan.edit_progress', 'plan.manage_issues', 'plan.export',
     'estimaciones.view', 'estimaciones.edit',
     'tasks.view', 'tasks.manage', 'tasks.update_status', 'tasks.assign', 'tasks.comment', 'tasks.link',
@@ -115,7 +116,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   // plataforma. El menú se cierra en Layout.menuDe, y el servidor vuelve a
   // comprobarlo con la misma lista (app/permissions.py).
   tym_lead: ['tym.access', 'tym.assign', 'tym.work.view_all', 'tym.items.delete_any',
-    'tym.projects.create', 'tym.team.assign'],
+    'tym.projects.create', 'tym.team.assign', 'tym.roles.manage'],
   tym_developer: ['tym.access'],
 };
 
@@ -368,6 +369,37 @@ export function hasPermission(role: string | undefined, permission: string): boo
 /** Guarda la matriz (solo PM; el servidor también lo verifica).
  *  Se anota el catálogo vigente para saber, más adelante, qué permisos decidió
  *  el administrador y cuáles aparecieron después (esos siguen el default). */
+/** Los dos roles que viven enteros dentro del módulo T&M. */
+export const ROLES_TYM = ['tym_lead', 'tym_developer'] as const;
+
+/**
+ * Guarda solo los roles de T&M, sin tocar el resto de la matriz.
+ *
+ * La pantalla de T&M la puede usar alguien que no administra la plataforma, y
+ * `saveMatrix` reescribe el objeto entero: el servidor rechazaría la escritura
+ * y, peor, se llevaría por delante lo que haya configurado el administrador.
+ *
+ * Del catálogo guardado solo se añaden los permisos T&M que falten. Hace falta:
+ * un permiso que no figure ahí sigue su valor por defecto, así que sin esto
+ * quitarle uno a un rol T&M no se mantendría. Si no hay catálogo guardado no se
+ * escribe ninguno, porque inventarlo apagaría permisos de los demás roles.
+ */
+export function saveMatrizTym(roles: Record<string, string[]>): void {
+  let stored: Record<string, unknown> = {};
+  try { stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch {}
+  const soloTym = Object.fromEntries(
+    Object.entries(roles)
+      .filter(([rol]) => (ROLES_TYM as readonly string[]).includes(rol))
+      .map(([rol, permisos]) => [rol, permisos.filter(p => p.startsWith('tym.'))]),
+  );
+  const catalogo = Array.isArray(stored._catalog) ? stored._catalog as string[] : null;
+  const conCatalogo = catalogo
+    ? { _catalog: [...new Set([...catalogo, ...TYM_PERMISSIONS])] }
+    : {};
+  persistSet(KEY, { ...stored, ...soloTym, ...conCatalogo });
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('timia-permissions-change'));
+}
+
 export function saveMatrix(matrix: Record<string, string[]>): void {
   persistSet(KEY, { ...matrix, _catalog: ALL_PERMISSIONS });   // localStorage + API
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('timia-permissions-change'));
