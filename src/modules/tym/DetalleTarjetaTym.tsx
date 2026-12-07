@@ -85,8 +85,9 @@ export default function DetalleTarjetaTym({
     </p>}
     {selectorEstado && !soloLectura && <fieldset className="min-w-0" disabled={!puedeCambiarEstado || pendiente || !!reintento}>{selectorEstado}</fieldset>}
     {etapa && <EvidenciaCierre etapa={etapa}/>}
-    <section className="grid min-w-0 gap-2"><h3 className="text-sm font-bold">Comentarios</h3>
-      {tarjeta.comments.map(c => <div key={c.id} className="rounded bg-slate-50 p-2 text-xs [overflow-wrap:anywhere]"><strong>{c.userName}</strong> · {c.date}<p>{c.text}</p></div>)}
+    <section className="grid min-w-0 gap-2 border-t border-slate-200 pt-4"><h3 className="text-sm font-bold text-slate-800">Comentarios</h3>
+      {tarjeta.comments.length === 0 && <p role="status" className="text-xs text-slate-500">Sin comentarios todavía.</p>}
+      {tarjeta.comments.map(c => <div key={c.id} className="rounded-lg bg-slate-50 p-2.5 text-xs [overflow-wrap:anywhere]"><strong>{c.userName}</strong> · {c.date}<p className="mt-1 text-slate-700">{c.text}</p></div>)}
       {puedeDocumentar('tasks.comment') && <form className="grid gap-2" onSubmit={ev => {
         ev.preventDefault();
         if (!puedeDocumentar('tasks.comment')) return;
@@ -101,7 +102,8 @@ export default function DetalleTarjetaTym({
         <button type="submit" className={boton}>Agregar comentario</button>
       </form>}
     </section>
-    <section className="grid min-w-0 gap-2"><h3 className="text-sm font-bold">Enlaces</h3>
+    <section className="grid min-w-0 gap-2 border-t border-slate-200 pt-4"><h3 className="text-sm font-bold text-slate-800">Enlaces</h3>
+      {tarjeta.links.length === 0 && <p role="status" className="text-xs text-slate-500">Sin enlaces todavía.</p>}
       {tarjeta.links.map(l => {
         const url = urlSegura(l.url);
         return <div key={l.id} className="flex min-w-0 flex-wrap gap-2">
@@ -128,6 +130,8 @@ export default function DetalleTarjetaTym({
       {editable && (reintento || (pendiente && onReintentar)) && <button type="button" className={boton}
         onClick={() => { if (reintento) guardar(reintento); else onReintentar?.(); }}>Reintentar guardado</button>}
     </div>}
-    <button type="button" className={boton} onClick={onCerrar}>Cerrar</button>
+    <div className="flex justify-end border-t border-slate-200 pt-4">
+      <button type="button" className={boton} onClick={onCerrar}>Cerrar</button>
+    </div>
   </DialogoTym>;
 }
