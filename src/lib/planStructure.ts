@@ -77,8 +77,16 @@ export function soloCronogramas<T>(value: Record<string, T>): Record<string, T> 
   return Object.fromEntries(Object.entries(value).filter(([, cfg]) => !esEstructuraLocal(cfg)));
 }
 
+/**
+ * Mezcla lo que llega del servidor con las estructuras T&M de este navegador.
+ *
+ * Manda el servidor. Antes mandaba lo local, porque las estructuras T&M no
+ * viajaban: ahora sí lo hacen, y conservar la copia vieja por encima pisaría
+ * lo que acabe de hacer otra persona del frente. Lo local solo rellena los
+ * huecos — las estructuras que todavía no se han subido desde este navegador.
+ */
 export function conservarEstructurasLocales(value: unknown): Record<string, unknown> {
   if (!esObjeto(value)) throw new Error('Las configuraciones recibidas no tienen un formato válido.');
   const locales = Object.entries(leerConfiguraciones()).filter(([, cfg]) => esEstructuraLocal(cfg));
-  return { ...value, ...Object.fromEntries(locales) };
+  return { ...Object.fromEntries(locales), ...value };
 }
