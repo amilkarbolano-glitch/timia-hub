@@ -10,6 +10,7 @@ import SetupProject from './components/SetupProject';
 // SetupTeam removed — team management via Admin panel
 import BankStatus from './components/BankStatus';
 import RolesPermissions from './components/RolesPermissions';
+import RolesPermissionsTym from './components/RolesPermissionsTym';
 import ProjectTemplates from './components/ProjectTemplates';
 import PMDashboard, { ProyectosPage } from './components/PMDashboard';
 import { CrearTareas, ProyectoTym } from './modules/tym';
@@ -62,6 +63,8 @@ const VISTAS_SOLO_TYM: ReadonlySet<string> = new Set([
   // El alta de un frente T&M y el paso siguiente del asistente: el permiso
   // fino (tym.projects.create) lo comprueba el propio asistente y el servidor.
   'setup-project', 'setup-tasks',
+  // Los roles del propio módulo: el permiso fino lo comprueba la pantalla.
+  'roles-tym',
 ]);
 
 function AppInner() {
@@ -310,6 +313,9 @@ function AppInner() {
         return <AuditLog />;
 
       // standards removed
+
+      case 'roles-tym':
+        return <RolesPermissionsTym/>;
 
       case 'roles-permissions':
         return <RolesPermissions />;

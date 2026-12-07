@@ -45,7 +45,7 @@ export const PERMISOS_TYM_VIGENTES: ReadonlySet<string> = new Set([
   // Estos dos tienen que estar aquí sí o sí: lo que no figure en esta lista
   // se le concede a cualquiera que tenga acceso al módulo, así que omitirlos
   // le daría al desarrollador T&M el alta de proyectos y el reparto de equipo.
-  'tym.projects.create', 'tym.team.assign',
+  'tym.projects.create', 'tym.team.assign', 'tym.roles.manage',
 ]);
 
 export const REQUISITOS_API_TYM: Readonly<Record<string, string[]>> = {
