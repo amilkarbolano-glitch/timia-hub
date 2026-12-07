@@ -28,7 +28,10 @@ export default function RolesPermissions() {
 
   const modules = useMemo(() => {
     const m = new Map<string, typeof PERMISSIONS>();
-    PERMISSIONS.filter(p => !filter || `${p.module} ${p.label} ${p.id}`.toLowerCase().includes(filter.toLowerCase()))
+    // Los permisos de T&M viven en su propia pantalla (Roles y permisos T&M):
+    // aquí estorbaban, porque no aplican a ninguno de estos roles.
+    PERMISSIONS.filter(p => p.module !== 'Proyectos T&M')
+      .filter(p => !filter || `${p.module} ${p.label} ${p.id}`.toLowerCase().includes(filter.toLowerCase()))
       .forEach(p => { m.set(p.module, [...(m.get(p.module) ?? []), p]); });
     return Array.from(m.entries());
   }, [filter]);

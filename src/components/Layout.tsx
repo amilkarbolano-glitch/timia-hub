@@ -22,7 +22,7 @@ import { TimiaMark, TimiaWordmark } from './TimiaLogo';
 import ParchePermisos from './ParchePermisos';
 import { proyectosDashboardTym, useCambiosTym, type UsuarioTym } from '../modules/tym/responsables';
 
-export type View = 'dashboard-tym' | 'correos' | 'notas' | 'setup-project' | 'setup-team' | 'setup-tasks' | 'proyecto-tym' | 'dashboard' | 'standards' | 'analytics' | 'audit' | 'bank-status' | 'notifications' | 'roles-permissions' | 'project-templates' | 'admin' | 'circuitos-bbva' | 'bitacora' | 'estimaciones' | 'plan-trabajo' | 'imputaciones' | 'inventario' | 'links' | 'proyectos' | 'activity-report' | 'fabrica';
+export type View = 'dashboard-tym' | 'correos' | 'notas' | 'setup-project' | 'setup-team' | 'setup-tasks' | 'proyecto-tym' | 'dashboard' | 'standards' | 'analytics' | 'audit' | 'bank-status' | 'notifications' | 'roles-permissions' | 'roles-tym' | 'project-templates' | 'admin' | 'circuitos-bbva' | 'bitacora' | 'estimaciones' | 'plan-trabajo' | 'imputaciones' | 'inventario' | 'links' | 'proyectos' | 'activity-report' | 'fabrica';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -62,6 +62,8 @@ export function menuDe(rol: string, usuario?: UsuarioTym | null): (ItemMenu | Gr
       // Un líder T&M monta sus propios frentes; el desarrollador no ve esta entrada.
       ...(canAccess(rol as UserRole, 'tym.projects.create')
         ? [{ view: 'setup-project' as View, label: 'Nuevo proyecto T&M', icon: <Building2 size={13}/> }] : []),
+      ...(canAccess(rol as UserRole, 'tym.roles.manage')
+        ? [{ view: 'roles-tym' as View, label: 'Roles y permisos T&M', icon: <Shield size={13}/> }] : []),
     ];
   }
 
@@ -104,6 +106,9 @@ export function menuDe(rol: string, usuario?: UsuarioTym | null): (ItemMenu | Gr
     grupo('Admin', 'Administración', [
       { view: 'admin',             label: 'Equipo y proyectos', icon: <Building2 size={13}/>, perm: 'view_admin' },
       { view: 'roles-permissions', label: 'Roles y Permisos',   icon: <Shield size={13}/>,    perm: 'u_roles' },
+      // Los roles del módulo T&M viven en su propia pantalla: aquí la ve
+      // quien administra la plataforma, y en su menú, el líder T&M.
+      { view: 'roles-tym',         label: 'Roles y Permisos T&M', icon: <Shield size={13}/>, perm: 'u_roles' },
       { view: 'audit',             label: 'Auditoría',          icon: <Shield size={13}/>,    perm: 's_audit' },
       { view: 'project-templates', label: 'Plantillas',         icon: <GitBranch size={13}/>, perm: 'create_projects' },
     ]),

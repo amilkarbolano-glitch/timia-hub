@@ -10,7 +10,7 @@ export const VIEW_PATHS: Record<View, string> = {
   'analytics': '/', 'dashboard': '/tablero', 'plan-trabajo': '/plan', 'estimaciones': '/estimaciones',
   'bitacora': '/tareas', 'imputaciones': '/imputaciones', 'activity-report': '/activity-report',
   'inventario': '/inventario', 'fabrica': '/fabrica', 'links': '/links', 'circuitos-bbva': '/circuitos', 'proyectos': '/proyectos', 'correos': '/correos', 'notas': '/notas',
-  'admin': '/admin', 'roles-permissions': '/admin/roles', 'audit': '/auditoria', 'bank-status': '/banco',
+  'admin': '/admin', 'roles-permissions': '/admin/roles', 'roles-tym': '/admin/roles-tym', 'audit': '/auditoria', 'bank-status': '/banco',
   'standards': '/estandares', 'notifications': '/notificaciones', 'project-templates': '/plantillas',
   'setup-project': '/nuevo-proyecto', 'setup-team': '/nuevo-proyecto/equipo', 'setup-tasks': '/nuevo-proyecto/tareas', 'proyecto-tym': '/abierto',
 };
