@@ -10,12 +10,15 @@
 //   · window.TIMIA_API_URL inyectado en runtime (public/config.js) tiene prioridad.
 //   · 'none' desactiva la API explícitamente.
 
-import { conservarEstructurasLocales, esObjeto, PLAN_CONFIGS_KEY, soloCronogramas } from './planStructure';
+import { conservarEstructurasLocales, esObjeto, PLAN_CONFIGS_KEY } from './planStructure';
 
 export type PersistMode = 'api' | 'local';
 
+// Las estructuras T&M también viajan. Mientras se quedaron en el navegador, el
+// frente no era compartido: lo que montaba una persona no existía para nadie
+// más, y el tablero del resto fallaba con "no tienen su estructura local".
 function valorRemoto(key: string, value: unknown): unknown {
-  return key === PLAN_CONFIGS_KEY && esObjeto(value) ? soloCronogramas(value) : value;
+  return value;
 }
 
 function cacheRemota(key: string, value: unknown): void {
@@ -207,7 +210,10 @@ async function flush(key: string, reintento = 0) {
 /** Escribe una key: siempre en localStorage; si hay API, la replica (debounce 300 ms por key). */
 export function persistSet(fullKey: string, value: unknown): void {
   if (fullKey === PLAN_CONFIGS_KEY) {
-    cacheRemota(fullKey, value);
+    // Sin conservarEstructurasLocales: lo que se acaba de escribir ya trae las
+    // estructuras de este navegador, y volver a superponer la copia de disco
+    // resucitaría un entregable recién borrado.
+    try { localStorage.setItem(fullKey, JSON.stringify(value)); } catch {}
   } else {
     try { localStorage.setItem(fullKey, JSON.stringify(value)); } catch {}
   }
