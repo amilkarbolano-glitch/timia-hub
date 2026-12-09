@@ -30,14 +30,28 @@ function filtrarEtapas(entregables: EntregableTym[], incluir: (et: EtapaTym) => 
   })).filter(e => e.activities.length > 0);
 }
 
+/** Si una etapa de Backlog entra igual al correo de alertas y bloqueantes.
+ *
+ *  El correo excluye Backlog porque una etapa que nadie ha empezado no es
+ *  novedad que reportar. Pero una alerta o un bloqueante registrados sobre una
+ *  etapa que todavía no arranca son exactamente lo que ese correo existe para
+ *  contar —muchas veces el bloqueante es la razón de que siga en Backlog—, y
+ *  el filtro los tiraba junto con todo lo demás: un frente entero con sus
+ *  etapas sin empezar producía un correo vacío, como si no pasara nada.
+ *
+ *  Se exige `incidenciaCompleta`: tipo (alerta o bloqueante) y texto escrito.
+ *  Marcar el tipo y no explicar nada no mete la etapa al correo. */
+const entraDesdeBacklog = (et: EtapaTym) => incidenciaCompleta(et);
+
 export function seleccionarEtapasReporte(entregables: EntregableTym[], equipo: AdminUser[], personaId: string | null,
   desde: string, hasta: string, excluirBacklog = false) {
   const error = errorRangoReporte(desde, hasta);
   if (error) throw new Error(error);
   const vigentes = equipo.filter(u => u.active && (!personaId || u.id === personaId));
   const ids = new Set(vigentes.map(u => u.id));
+  const enBacklog = (et: EtapaTym) => (et.estado ?? 'backlog') === 'backlog';
   const seleccion = filtrarEtapas(entregables, et => !!et.responsableId && ids.has(et.responsableId)
-    && (!excluirBacklog || (et.estado ?? 'backlog') !== 'backlog') && cumpleFechaFin(et, desde, hasta));
+    && (!excluirBacklog || !enBacklog(et) || entraDesdeBacklog(et)) && cumpleFechaFin(et, desde, hasta));
   const grupos = vigentes.map(persona => ({
     persona, entregables: filtrarEtapas(seleccion, et => et.responsableId === persona.id),
   })).filter(g => g.entregables.length > 0);

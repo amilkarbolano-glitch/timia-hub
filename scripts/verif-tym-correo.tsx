@@ -60,6 +60,13 @@ const etapas = [
   et('alerta2', { estado: 'review', tipoIncidencia: 'alerta', alerta: 'Otro aviso' }),
   et('bloqueo', { estado: 'review', tipoIncidencia: 'bloqueante', alerta: 'Acceso pendiente' }),
   et('completada', { estado: 'done' }), et('backlog', { estado: 'backlog' }),
+  // Backlog con incidencia registrada: el correo de alertas y bloqueantes
+  // existe para contar justamente esto, y el filtro de Backlog lo tiraba.
+  et('backlogBloqueante', { estado: 'backlog', tipoIncidencia: 'bloqueante', alerta: 'Falta el acceso' }),
+  et('backlogAlerta', { estado: 'backlog', tipoIncidencia: 'alerta', alerta: 'Sin definición funcional' }),
+  // Marcar el tipo sin escribir nada no alcanza para entrar.
+  et('backlogSinTexto', { estado: 'backlog', tipoIncidencia: 'bloqueante' }),
+  et('sinEstadoBloqueante', { estado: undefined, tipoIncidencia: 'bloqueante', alerta: 'Aún sin arrancar' }),
   et('sinEstado', { estado: undefined }), et('otroColaborador', { responsableId: 'bob' }),
   et('noVigente', { responsableId: 'ausente' }), et('inactivo', { responsableId: 'inactivo' }),
   et('sinFecha', { estadoDesde: undefined }),
@@ -79,7 +86,11 @@ const desde = '2026-11-01', hasta = '2026-11-30';
 const seleccion = seleccionarCorreoTym(estructura, [ana, bob, inactivo], 'ana', desde, hasta);
 assert.equal(seleccion.revisionesIncompletas, 1);
 const ids = seleccion.entregables.flatMap(e => e.activities.flatMap(a => a.etapas.map(x => x.id)));
-for (const id of ['backlog', 'sinEstado', 'otroColaborador', 'noVigente', 'inactivo', 'fuera', 'anterior']) assert.ok(!ids.includes(id), id);
+for (const id of ['backlog', 'sinEstado', 'otroColaborador', 'noVigente', 'inactivo', 'fuera', 'anterior',
+  'backlogSinTexto']) assert.ok(!ids.includes(id), id);
+// Una alerta o un bloqueante entran aunque la etapa no haya arrancado: el
+// bloqueante suele ser la razón de que siga en Backlog.
+for (const id of ['backlogBloqueante', 'backlogAlerta', 'sinEstadoBloqueante']) assert.ok(ids.includes(id), id);
 assert.ok(ids.includes('finRango'));
 for (const id of ['inicioRango', 'sinFecha', 'porCreacion', 'cambioFuera']) assert.ok(ids.includes(id), id);
 assert.equal(seleccion.entregables[0].activities.length, 2, 'Agrupa por id, no por nombres iguales');
