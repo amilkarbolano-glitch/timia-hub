@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Rocket, ArrowRight, Database, Cloud, Cpu, Layout as LayoutIcon, Building2, CheckCircle2, X, Check } from 'lucide-react';
 import { ProjectTemplate } from '../types';
 import { adminStore, AdminProject } from '../lib/adminStore';
@@ -79,6 +79,16 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
   // Quien solo puede crear frentes T&M entra directamente en ese tipo: ofrecer
   // "Cerrado" para después rechazarlo sería enseñarle una puerta cerrada.
   const [tipo, setTipo]   = useState<'cerrado' | 'tym'>(puedeCrearCerrado ? 'cerrado' : 'tym');
+  // Si al montar la sesión todavía no estaba resuelta, `puedeCrearCerrado` era
+  // false y el tipo arrancó en T&M: el valor inicial de un useState no se
+  // vuelve a leer. Quien sí puede crear proyectos cerrados se encontraba el
+  // formulario de T&M sin haberlo pedido. Se corrige al llegar el usuario,
+  // salvo que ya haya elegido a mano: su elección manda.
+  const eligioTipo = useRef(false);
+  useEffect(() => {
+    if (!eligioTipo.current) setTipo(puedeCrearCerrado ? 'cerrado' : 'tym');
+  }, [puedeCrearCerrado]);
+  const elegirTipo = (id: 'cerrado' | 'tym') => { eligioTipo.current = true; setTipo(id); };
   const abierto = tipo === 'tym';
   const [diasSinCambio, setDiasSinCambio] = useState('7');
   const [error, setError] = useState('');
@@ -190,7 +200,7 @@ export default function SetupProject({ onNext, templates, selectedTemplateId, on
           ] as const).map(op => (
             <button
               key={op.id}
-              onClick={() => setTipo(op.id)}
+              onClick={() => elegirTipo(op.id)}
               aria-pressed={tipo === op.id}
               className="flex-1 min-w-[260px] text-left rounded-xl border-2 p-4 transition-all"
               style={{
