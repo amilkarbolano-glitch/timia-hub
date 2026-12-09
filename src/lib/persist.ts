@@ -319,3 +319,38 @@ if (typeof window !== 'undefined') {
     });
   });
 }
+
+/** Una entrada de la bitácora de accesos del servidor. */
+export interface EntradaAuditoria {
+  at: string;
+  accion: string;
+  actorId: string;
+  actorEmail: string;
+  actorRole: string;
+  key: string | null;
+  resultado: string;
+  motivo: string;
+  ip: string;
+}
+
+/**
+ * La bitácora de accesos. Vive en el servidor y solo ahí: no es una key del
+ * estado, porque una auditoría que el propio usuario pudiera reescribir con
+ * un PUT no sería una auditoría.
+ *
+ * Devuelve null si no hay API —en modo local no hay nada que auditar— y lanza
+ * con el motivo si el servidor la niega, para que la pantalla lo pueda decir.
+ */
+export async function apiAuditoria(params: { limite?: number; actor?: string; accion?: string;
+  desde?: string; hasta?: string } = {}): Promise<EntradaAuditoria[] | null> {
+  if (state.mode !== 'api' || state.base === null) return null;
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, String(v)); });
+  const res = await fetchWithTimeout(`${state.base}/api/audit?${q}`, { headers: headers(), cache: 'no-store' }, 12000);
+  if (!res.ok) {
+    let detalle = `Error ${res.status}`;
+    try { detalle = detailMessage((await res.json())?.detail) || detalle; } catch { /* sin cuerpo */ }
+    throw new Error(detalle);
+  }
+  return await res.json() as EntradaAuditoria[];
+}
