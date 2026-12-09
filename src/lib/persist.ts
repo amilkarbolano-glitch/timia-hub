@@ -45,6 +45,7 @@ const state = {
   failures: 0,
   listeners: new Set<() => void>(),
   authConfig: null as ApiAuthConfig | null,
+  probeFallido: false,
   sessionLost: false,
   lastError: null as { key: string; detail: string; at: number } | null,
 };
@@ -55,6 +56,10 @@ export const persist = {
   get pendingWrites(): number { return state.queue.size; },
   get failures(): number { return state.failures; },
   get sessionLost(): boolean { return state.sessionLost; },
+  /** Hay una API declarada (config.js o VITE_API_URL distinto de 'none'). */
+  get apiConfigurada(): boolean { return state.base !== null; },
+  /** La API estaba declarada pero no contestó al arrancar. */
+  get probeFallido(): boolean { return state.probeFallido; },
   get lastError() { return state.lastError; },
   clearError() { state.lastError = null; state.failures = 0; notify(); },
   resetSession() { state.sessionLost = false; notify(); },
@@ -86,14 +91,22 @@ export interface ApiUser { id: string; name: string; email: string; role: string
 /** Detecta la API (público). Si responde, entra en modo API aunque no haya sesión todavía. */
 export async function probeApi(): Promise<ApiAuthConfig | null> {
   if (state.base === null) return null;
-  try {
-    const res = await fetchWithTimeout(`${state.base}/api/auth/config`, { cache: 'no-store' }, 5000);
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/json')) return null;
-    const cfg = await res.json() as ApiAuthConfig;
-    if (typeof cfg?.demo !== 'boolean') return null;
-    state.mode = 'api'; state.authConfig = cfg; notify();
-    return cfg;
-  } catch { return null; }
+  // Dos intentos y 12 s de tope por intento. Con 5 s y un solo intento, una
+  // tarea ECS fría o un CloudFront lento bastaban para que el arranque se
+  // rindiera y la app se quedara en modo local — el modo sin servidor, con su
+  // selector de cuentas de ejemplo. Un arranque lento no es "no hay API".
+  for (let intento = 0; intento < 2; intento++) {
+    try {
+      const res = await fetchWithTimeout(`${state.base}/api/auth/config`, { cache: 'no-store' }, 12000);
+      if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/json')) continue;
+      const cfg = await res.json() as ApiAuthConfig;
+      if (typeof cfg?.demo !== 'boolean') continue;
+      state.mode = 'api'; state.authConfig = cfg; state.probeFallido = false; notify();
+      return cfg;
+    } catch { /* se reintenta una vez */ }
+  }
+  state.probeFallido = true; notify();
+  return null;
 }
 export function apiAuthConfig(): ApiAuthConfig | null { return state.authConfig; }
 
@@ -134,6 +147,29 @@ export async function apiLogout(): Promise<void> { try { await authCall('/api/au
 
 /** Keys de sesión/navegación que nunca se sobrescriben desde la API */
 export const SEED_SKIP_KEYS = new Set(['timia_hub_user', 'timia_current_view']);
+
+/** Preferencias del navegador que sobreviven al cierre de sesión. */
+const CLAVES_PREFERENCIA = new Set(['timia_densidad']);
+
+/**
+ * Borra del navegador la caché de lectura del estado compartido.
+ *
+ * `loadStateFromApi()` deja todas las claves `timia_` en localStorage para que
+ * el app pueda leer de forma síncrona. Al cerrar sesión eso se quedaba escrito
+ * en el disco: quien abriera después ese navegador seguía teniendo encima la
+ * base completa, sin sesión y sin que el servidor tuviera nada que decir.
+ * Se limpia al salir y solo se conservan las preferencias de interfaz.
+ */
+export function limpiarCacheLocal(): void {
+  try {
+    const claves: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('timia_') && !CLAVES_PREFERENCIA.has(k)) claves.push(k);
+    }
+    claves.forEach(k => { try { localStorage.removeItem(k); } catch {} });
+  } catch { /* navegador sin localStorage disponible */ }
+}
 
 /** Vuelca el estado de la API a localStorage (tras iniciar sesión). Devuelve true si cargó. */
 export async function loadStateFromApi(): Promise<boolean> {

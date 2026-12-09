@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { persist, apiMe, apiLoginDemo, apiLoginGoogle, apiLoginFirebase, apiLogout, loadStateFromApi, apiAuthConfig } from '../lib/persist';
+import { persist, apiMe, apiLoginDemo, apiLoginGoogle, apiLoginFirebase, apiLogout, loadStateFromApi, apiAuthConfig, limpiarCacheLocal } from '../lib/persist';
 import { signInWithGoogleFirebase, signOutFirebase } from '../lib/firebaseAuth';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -156,22 +156,32 @@ refreshProjects();
 // ─── Equipo real Timia ────────────────────────────────────────────────────────
 // En producción: reemplazar login() por token de Cloudflare Access / Google OAuth
 
+/**
+ * Cuentas de ejemplo para trabajar sin API (desarrollo offline).
+ *
+ * Aquí vivían tres personas reales del equipo, con nombre, correo, rol y
+ * proyecto. Como este módulo se compila en el bundle, esos datos viajaban a
+ * cualquiera que abriera la URL, y el login sin API los ofrecía como un
+ * selector sin contraseña: bastaba con que el arranque no alcanzara a hablar
+ * con el servidor para poder entrar con la identidad de otro. Son identidades
+ * genéricas a propósito: nadie debe poder deducir de este archivo quién
+ * trabaja aquí, ni suplantarlo si alguna vez se vuelve a caer en modo local.
+ */
 export const MOCK_ACCOUNTS: AuthUser[] = [
-  // ── Cuentas de prueba (hasta integrar Google) — mismas que en db.json ─────
   {
-    id: 'u-amilkar', name: 'Amilkar José Bolaño', email: 'amilkar.bolano@timia.ai',
-    initials: 'AB', role: 'tech_lead', avatarColor: '#7c3aed', projectIds: ['MIGBD'],
-    areaLabel: 'Líder técnico · Migración BD a ADA',
+    id: 'demo-lider', name: 'Líder de ejemplo', email: 'lider@ejemplo.local',
+    initials: 'LE', role: 'tech_lead', avatarColor: '#7c3aed', projectIds: ['MIGBD'],
+    areaLabel: 'Líder técnico · Proyecto de ejemplo',
   },
   {
-    id: 'u-rodolfo', name: 'Rodolfo Pereda', email: 'rodolfo.pereda@timia.ai',
-    initials: 'RP', role: 'account_manager', avatarColor: '#dc2626', projectIds: ['MIGBD'],
-    areaLabel: 'Gerente de cuenta · BBVA Colombia',
+    id: 'demo-cuenta', name: 'Gerente de ejemplo', email: 'cuenta@ejemplo.local',
+    initials: 'GE', role: 'account_manager', avatarColor: '#dc2626', projectIds: ['MIGBD'],
+    areaLabel: 'Gerente de cuenta · Proyecto de ejemplo',
   },
   {
-    id: 'u-juan', name: 'Juan Pablo Arévalo', email: 'juanpablo.arevalo@timia.ai',
-    initials: 'JA', role: 'pm', avatarColor: '#7c3aed', projectIds: ['MIGBD'],
-    areaLabel: 'Project Manager · Migración BD a ADA',
+    id: 'demo-pm', name: 'PM de ejemplo', email: 'pm@ejemplo.local',
+    initials: 'PE', role: 'pm', avatarColor: '#7c3aed', projectIds: ['MIGBD'],
+    areaLabel: 'Project Manager · Proyecto de ejemplo',
   },
 ];
 
@@ -278,6 +288,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = () => {
     setUser(null);
     try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    // La caché del estado compartido se va con la sesión: hasta ahora la base
+    // entera seguía en el navegador después de cerrar.
+    limpiarCacheLocal();
     if (persist.mode === 'api') { apiLogout(); signOutFirebase(); }
   };
 
