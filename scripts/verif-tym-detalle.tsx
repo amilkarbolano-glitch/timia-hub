@@ -136,19 +136,23 @@ try {
   saveMatrix({ ...matriz, developer: [...matriz.developer, 'tym.developers.view_all'] });
   await render({ usuario: bob });
   assert.ok(container.querySelector('form'), 'Documentar lo ajeno está permitido con o sin consulta ampliada');
-  // Comentar y enlazar también los exige el servidor, así que se comprueban
-  // como si se estuviera guardando contra el API: si no, la vista ofrecería
-  // formularios que mueren con un 403.
-  saveMatrix({ ...matriz, developer: matriz.developer.filter(p => p !== 'tasks.comment') });
+  // Antes esto afirmaba que sin tasks.comment desaparecía el campo de
+  // comentario y sin tasks.link el de enlace, comprobado contra el API porque
+  // el servidor los exigía. Esa dependencia del módulo clásico es la que dejó
+  // al líder T&M sin poder comentar ni enlazar dentro de su propio frente:
+  // dentro de un proyecto T&M la puerta es tym.access y nada más.
+  saveMatrix({ ...matriz, developer: matriz.developer.filter(p => p !== 'tasks.comment' && p !== 'tasks.link') });
+  await conApi(async () => {
+    await render();
+    assert.ok(container.querySelector('[aria-label="Comentario T&M"]'),
+      'Comentar dentro de un frente T&M no depende de los permisos del tablero clásico');
+    assert.ok(container.querySelector('[aria-label="URL del enlace T&M"]'));
+  });
+  // Lo que sí los quita es quedarse sin acceso al módulo.
+  saveMatrix({ ...matriz, developer: matriz.developer.filter(p => p !== 'tym.access') });
   await conApi(async () => {
     await render();
     assert.equal(!!container.querySelector('[aria-label="Comentario T&M"]'), false);
-    assert.ok(container.querySelector('[aria-label="URL del enlace T&M"]'));
-  });
-  saveMatrix({ ...matriz, developer: matriz.developer.filter(p => p !== 'tasks.link') });
-  await conApi(async () => {
-    await render();
-    assert.ok(container.querySelector('[aria-label="Comentario T&M"]'));
     assert.equal(!!container.querySelector('[aria-label="URL del enlace T&M"]'), false);
   });
   saveMatrix(matriz);

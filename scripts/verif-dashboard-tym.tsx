@@ -50,7 +50,7 @@ const { createRoot } = await import('react-dom/client');
 const { AuthProvider, useAuth, normalizeRole } = await import('../src/contexts/AuthContext');
 const { resumenesDashboardTym } = await import('../src/modules/tym/resumenDashboard');
 const { proyectosDashboardTym, consultaAmpliadaTym } = await import('../src/modules/tym/responsables');
-const { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, currentMatrix, saveMatrix } = await import('../src/lib/permissions');
+const { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, TYM_PERMISSIONS, ROLE_META, currentMatrix, saveMatrix } = await import('../src/lib/permissions');
 const { menuDe, esGrupo } = await import('../src/components/Layout');
 const { pathFor, parsePath } = await import('../src/lib/routes');
 const DashboardTym = (await import('../src/modules/tym/DashboardTym')).default;
@@ -197,17 +197,26 @@ try {
   await render(usuario('nadie', 'developer', []));
   assert.ok(container.querySelector('[role="alert"]'));
   await render(pm, true);
-  assert.ok(container.textContent?.includes('Proyectos T&M'));
-  assert.ok(container.textContent?.includes('Ver el trabajo y los datos de cualquier integrante'));
-  assert.equal(container.querySelectorAll('button[aria-pressed]').length, ALL_PERMISSIONS.length * 5);
-  const permisoDeveloper = container.querySelector<HTMLButtonElement>(
-    'button[aria-label="Ver el trabajo y los datos de cualquier integrante · Desarrollador"]',
-  )!;
-  assert.equal(permisoDeveloper.getAttribute('aria-pressed'), 'false');
-  await act(async () => { permisoDeveloper.click(); });
+  // Esto afirmaba lo contrario: que los permisos de T&M salían en la pantalla
+  // clásica. Se separaron en dos capas a propósito —«Roles y permisos» quedó
+  // intacta y T&M tiene la suya, que también gestiona el líder T&M—, así que
+  // aquí lo que hay que vigilar es que no se hayan vuelto a mezclar. Los
+  // permisos T&M y su guardado los cubre verif:tym-permisos.
+  assert.ok(!container.textContent?.includes('Proyectos T&M'), 'La pantalla clásica no mezcla permisos de T&M');
+  assert.ok(!container.textContent?.includes('Ver el trabajo y los datos de cualquier integrante'));
+  const clasicos = ALL_PERMISSIONS.filter(p => !TYM_PERMISSIONS.includes(p));
+  assert.equal(container.querySelectorAll('button[aria-pressed]').length, clasicos.length * 5);
+  const permisoClasico = container.querySelector<HTMLButtonElement>(
+    'button[aria-label^="Ver auditoría · "]',
+  );
+  assert.ok(permisoClasico, 'La matriz clásica sigue siendo editable');
+  const antes = permisoClasico.getAttribute('aria-pressed');
+  await act(async () => { permisoClasico.click(); });
   const guardar = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Guardar cambios'))!;
   await act(async () => { guardar.click(); });
-  assert.equal(currentMatrix().developer.includes('tym.work.view_all'), true, 'Admin guarda permiso del nuevo modulo');
+  const rol = permisoClasico.getAttribute('aria-label')!.split(' · ')[1];
+  const idRol = Object.entries(ROLE_META).find(([, meta]) => (meta as { name: string }).name === rol)?.[0] ?? '';
+  assert.notEqual(currentMatrix()[idRol]?.includes('audit.view'), antes === 'true', 'Guarda el cambio clásico');
   assert.equal(errors.length, 0);
   console.log('OK: errores visibles por proyecto, sin sobrescritura, seccion Admin y limite frontend');
 } finally {
