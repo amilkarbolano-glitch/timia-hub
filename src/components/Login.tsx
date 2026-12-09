@@ -21,7 +21,10 @@ const features = [
   'Inventario de objetos y Control-M',
   'Bitácora de cambios funcionales',
   'Monitor de ANS y alertas en tiempo real',
-  'Asistente Gemini con contexto TIMIA',
+  // Había una quinta línea que prometía un «Asistente Gemini con contexto
+  // TIMIA». No existe: la dependencia estaba declarada y no se importaba en
+  // ningún sitio. La pantalla de entrada no es el lugar para anunciar algo que
+  // no está, y menos la que ve el cliente.
 ];
 
 declare global { interface Window { google?: any } }
