@@ -1,6 +1,8 @@
 import React from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { persist } from '../lib/persist';
 import Login from './Login';
+import SinApi from './SinApi';
 
 interface Props {
   children: React.ReactNode;
@@ -26,6 +28,15 @@ export default function ProtectedRoute({ children, devBypass = false }: Props) {
         </div>
       </div>
     );
+  }
+
+  // Si esta instalación declara una API y la API no contestó al arrancar, el
+  // app NO cae al modo local. Antes sí lo hacía, en silencio: el modo local no
+  // consulta al servidor, así que el login pasaba a ser un selector de cuentas
+  // de ejemplo y cualquiera podía entrar con la identidad que escogiera. Un
+  // servidor que tarda o que está caído tiene que verse como lo que es.
+  if (persist.apiConfigurada && persist.mode !== 'api' && !devBypass) {
+    return <SinApi />;
   }
 
   // En desarrollo puedes activar devBypass para saltar el login
