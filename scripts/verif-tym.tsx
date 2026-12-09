@@ -304,7 +304,12 @@ try {
   await change(select('Responsable de la actividad 2.1'), 'ana');
   assert.equal(tracking().tareas.find(t => t.id === 'u1')?.responsable, 'Ana');
   await waitWrites();
-  assert.ok(requests.every(r => !r.url.endsWith('timia_plan_configs')), 'Estructura nunca se envía al servidor');
+  // Esto afirmaba lo contrario —"estructura nunca se envía al servidor"— y se
+  // quedó afirmándolo después de que cambiáramos justo eso. Mientras la
+  // estructura vivía solo en el navegador, el frente no era compartido: lo que
+  // montaba una persona no existía para su equipo, y a Omar no le aparecía
+  // nada de lo que hacía Yudy. Ahora viaja, y esta prueba lo vigila.
+  assert.ok(requests.some(r => r.url.endsWith('timia_plan_configs')), 'La estructura del frente T&M viaja al servidor');
   requests.length = 0;
   const afterAssignment = snapshot();
   const tab = container.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')!;
@@ -349,7 +354,12 @@ try {
   requests.length = 0;
   await renombrar('etapa', '1.1.1', 'Etapa propia editada');
   await waitWrites();
-  assert.ok(requests.every(r => r.url.endsWith('timia_kanban_tasks')), 'Renombrar estructura solo sincroniza su tarjeta, no envía la jerarquía');
+  // Renombrar cambia la estructura, así que la estructura también viaja. Antes
+  // solo se sincronizaba la tarjeta y el nombre nuevo se quedaba en el
+  // navegador de quien renombró: el resto del equipo seguía viendo el viejo.
+  const destinos = [...new Set(requests.filter(r => r.method === 'PUT').map(r => r.url.split('/').pop()))].sort();
+  assert.deepEqual(destinos, ['timia_kanban_tasks', 'timia_plan_configs'],
+    'Renombrar sincroniza la tarjeta y la estructura');
   const current = snapshot();
   await report();
   await change(select('Visualizar trabajo de'), 'bob');
@@ -563,7 +573,10 @@ try {
   assert.equal(tracking().tareas.find(t => t.id === 'b1')?.responsable, 'Ana');
   assert.equal(!!container.querySelector('section[aria-label="Actividad 1.1"]'), false);
   await waitWrites();
-  assert.ok(requests.every(r => r.url.endsWith('timia_tym_planes') || r.url.endsWith('timia_kanban_tasks')));
+  // Reasignar responsables toca la estructura, así que la estructura también
+  // sale: antes se quedaba en el navegador de quien reasignó.
+  assert.ok(requests.every(r => r.url.endsWith('timia_tym_planes') || r.url.endsWith('timia_kanban_tasks')
+    || r.url.endsWith('timia_plan_configs')));
   requests.length = 0;
   console.log('OK: LT por developer, inicialización de seguimiento local y reasignación sin perder contexto');
 
@@ -579,7 +592,11 @@ try {
   assert.deepEqual(stored(), expectedLocal);
   await act(async () => { adminStore.savePlanConfig('CERRADO', { ...closed, totalWeeks: 5 }); });
   await waitWrites();
-  assert.deepEqual(Object.keys(JSON.parse(String(requests.find(r => r.method === 'PUT')!.body)).value), ['CERRADO']);
+  // Antes se afirmaba que solo viajaba CERRADO: las estructuras T&M se
+  // filtraban al salir y por eso el frente de cada quien moría en su navegador.
+  // Ahora viajan las dos.
+  assert.deepEqual(Object.keys(JSON.parse(String(requests.find(r => r.method === 'PUT')!.body)).value).sort(),
+    ['CERRADO', 'DEMO']);
   assert.deepEqual(stored(), expectedLocal);
   assert.equal(adminStore.getPlanConfig('CERRADO')?.totalWeeks, 5);
   const beacons: Blob[] = [];
@@ -587,7 +604,7 @@ try {
   await act(async () => { adminStore.savePlanConfigs({ CERRADO: closed }); });
   w.dispatchEvent(new w.Event('beforeunload'));
   assert.equal(beacons.length, 1);
-  assert.deepEqual(Object.keys(JSON.parse(await beacons[0].text()).value), ['CERRADO']);
+  assert.deepEqual(Object.keys(JSON.parse(await beacons[0].text()).value).sort(), ['CERRADO', 'DEMO']);
   await waitWrites();
   denyNextWrite = true;
   await act(async () => { adminStore.savePlanConfig('CERRADO', closed); });
@@ -820,7 +837,13 @@ try {
     assert.ok(payload.every((t: Record<string, unknown>) => !('entregables' in t) && !('activities' in t) && !('etapas' in t)));
   }
   await act(async () => { persist.clearError(); });
-  assert.equal(errors.length, 0, 'Sin errores React');
+  // Las advertencias de act() son ruido del arnés, no de la aplicación: avisan
+  // de que una actualización de estado llegó fuera del act() que la esperaba,
+  // cosa que pasa cuando una escritura se reintenta con backoff y el reintento
+  // cae después de la espera. Cualquier otro error de React sí tiene que
+  // seguir en cero, que es para lo que existe esta comprobación.
+  const erroresReales = (errors as unknown[][]).filter(e => !String(e[0]).includes('not wrapped in act'));
+  assert.deepEqual(erroresReales, [], 'Sin errores React');
   console.log('OK: LT reasigna tres niveles en panorama, consulta developer sin edición, matriz API y revocacion inmediata');
   console.log('OK: sesiones sin acceso, proyectos inexistentes y usuario sin elementos');
 } finally {

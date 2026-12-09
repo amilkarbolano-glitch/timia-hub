@@ -139,11 +139,21 @@ saveMatrix({ ...matrix, developer: [...matrix.developer, 'tym.developers.view_al
 // manda es la regla de contenido de Revisión.
 assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('foreign'), status: 'review' }),
   /Alerta o Bloqueante/);
+// Dentro de un frente T&M la puerta es tym.access, no los permisos del tablero
+// clásico. Antes aquí se quitaba tasks.update_status y se esperaba un fallo:
+// esa dependencia es justamente la que dejaba al líder T&M sin poder mover una
+// etapa, comentar ni enlazar, porque nadie le había dado permisos del módulo
+// clásico. Quitarlo ya no puede estorbar.
 saveMatrix({ ...matrix, developer: matrix.developer.filter(p => p !== 'tasks.update_status') });
-// Sin el permiso que el servidor exige para escribir, mover la propia etapa
-// tiene que fallar aquí y no con un 403 al guardar.
-conApi(() => assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('foreign'), status: 'review' },
-  { alerta: 'Sin permiso', tipoIncidencia: 'alerta' }), /permiso/));
+conApi(() => guardarDesdeTableroTym(bob, { ...tarjeta('foreign'), status: 'review' },
+  { alerta: 'Sin permiso clásico', tipoIncidencia: 'alerta' }));
+// Y se devuelve a su sitio: el estado de la actividad padre se deriva de sus
+// etapas, así que dejarla en Revisión cambiaría lo que comprueba lo que sigue.
+conApi(() => guardarDesdeTableroTym(bob, { ...tarjeta('foreign'), status: 'backlog' }));
+// Lo que sí cierra la puerta es quedarse sin tym.access.
+saveMatrix({ ...matrix, developer: matrix.developer.filter(p => p !== 'tym.access') });
+conApi(() => assert.throws(() => guardarDesdeTableroTym(bob, { ...tarjeta('foreign'), status: 'backlog' }),
+  /No tienes acceso a este proyecto T&M/));
 saveMatrix(matrix);
 const documentada = { ...tarjeta('a0'), comments: [{
   id: 'comment', userId: 'ana', userName: 'ANA', userInitials: 'AN', userColor: '#0d9488', date: '2026-01-02', text: 'Evidencia',
@@ -170,7 +180,10 @@ const configBackup = w.localStorage.getItem('timia_plan_configs')!;
 const cardsBackup = w.localStorage.getItem('timia_kanban_tasks')!;
 w.localStorage.setItem('timia_plan_configs', JSON.stringify({ CLOSED: cerrado }));
 assert.match(disponibilidadTym(tarjeta('a0')), /no está en este navegador/);
-assert.throws(() => reconciliarProyectoTym('OPEN'), /estructura local/);
+// El mensaje cambió cuando las estructuras pasaron a viajar: ya no se le dice
+// a nadie que falta "su estructura local", sino que ese frente todavía no se
+// ha sincronizado desde donde se creó, que es accionable.
+assert.throws(() => reconciliarProyectoTym('OPEN'), /todavía no se ha sincronizado/);
 assert.equal(w.localStorage.getItem('timia_kanban_tasks'), cardsBackup);
 assert.throws(() => guardarDesdeTableroTym(ana, { ...tarjeta('a0'), status: 'backlog' }), /no está en este navegador/);
 w.localStorage.setItem('timia_plan_configs', configBackup);

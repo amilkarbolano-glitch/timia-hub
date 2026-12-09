@@ -121,10 +121,17 @@ export function guardarEstructura(projectId: string, entregables: EntregableTym[
       };
     }),
   })) })) };
-  // persistSet, no localStorage a secas: la estructura del frente tiene que
-  // llegarle al resto del equipo. Guardarla solo aquí era lo que hacía que el
-  // líder no viera nada de lo que montaban los suyos.
-  persistSet(PLAN_CONFIGS_KEY, { ...all, [projectId]: saneada });
+  // Las dos escrituras, y en este orden, igual que en `timia_tym_planes`:
+  //   · El setItem directo primero, para que un fallo de cuota llegue a quien
+  //     llamó. persistSet se lo traga, y al pasar esta clave a persistSet se
+  //     perdió esa señal: la vista daba por guardado —y por eliminado— algo
+  //     que nunca se escribió, sin ofrecer reintentar.
+  //   · persistSet después, porque la estructura del frente tiene que llegarle
+  //     al resto del equipo. Guardarla solo aquí era lo que hacía que el líder
+  //     no viera nada de lo que montaban los suyos.
+  const siguienteConfig = { ...all, [projectId]: saneada };
+  localStorage.setItem(PLAN_CONFIGS_KEY, JSON.stringify(siguienteConfig));
+  persistSet(PLAN_CONFIGS_KEY, siguienteConfig);
   return saneada.entregables;
 }
 
