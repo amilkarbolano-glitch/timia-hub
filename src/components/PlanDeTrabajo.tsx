@@ -10,7 +10,7 @@ import { FlowStepper } from './SetupProject';
 import ImpactPicker, { ImpactChips, impactLabel, type PlanOutline } from './ImpactPicker';
 import { HiloBadge, HiloPanel, HiloForm, hilosDeActividad, ResponsableInput, ResponsableChip, usuariosDeProyecto } from './HilosCorreo';
 import GenerarCorreo from './GenerarCorreo';
-import { persistSet } from '../lib/persist';
+import { persist, persistSet } from '../lib/persist';
 import { pathFor } from '../lib/routes';
 import { urlDeLink, ticketDeLink, lineaParaPegar, listaParaPegar } from '../lib/links';
 import { RenombrarProyecto, BotonRenombrar } from './RenombrarProyecto';
@@ -3604,6 +3604,26 @@ export default function PlanDeTrabajo({ onGoEstimaciones }: { onGoEstimaciones?:
   // Hilos de correo: viven aparte de los issues porque no son un problema del
   // plan, son una conversación con el banco que puede acabar en uno.
   const [mailHilos,         setMailHilos]         = useState<MailHilo[]>(() => adminStore.getMailHilos());
+  // Reactividad: cuando el sondeo trae un cambio del servidor, se vuelve a
+  // leer del almacén. Hasta ahora estas instantáneas se tomaban solo al montar,
+  // así que lo que editaba otra persona no existía aquí hasta recargar la
+  // página — revisar el plan en una videollamada era dictar los cambios en voz
+  // alta y pedir F5. Se escucha `onRemoteChange` y no `onChange` a propósito:
+  // aquel se dispara también con cada escritura propia y repintaría el plan
+  // entero en cada tecla.
+  useEffect(() => persist.onRemoteChange(() => {
+    setEffectivePlans(buildEffectivePlans());
+    setEtapaStates(adminStore.getEtapaStates());
+    setHistorial(adminStore.getHistorial());
+    setActivityAssignees(adminStore.getActivityAssignees());
+    setPctOverrides(adminStore.getPlanPcts());
+    setPctHistorial(adminStore.getPctHistorial());
+    setActivityJiras(adminStore.getActivityJiras());
+    setActivityDoneDates(adminStore.getActivityDoneDates());
+    setIssues(adminStore.getPlanIssues());
+    setMailHilos(adminStore.getMailHilos());
+  }), []);
+
   const [hiloAbierto,       setHiloAbierto]       = useState<MailHilo | null>(null);
   const [hiloNuevo,         setHiloNuevo]         = useState<PlanImpact[] | null>(null);
   function guardarHilo(h: MailHilo) {

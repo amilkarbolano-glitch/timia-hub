@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { persist, apiMe, apiLoginDemo, apiLoginGoogle, apiLoginFirebase, apiLogout, loadStateFromApi, apiAuthConfig, limpiarCacheLocal } from '../lib/persist';
+import { persist, apiMe, apiLoginDemo, apiLoginGoogle, apiLoginFirebase, apiLogout, loadStateFromApi, apiAuthConfig, limpiarCacheLocal, detenerSondeo } from '../lib/persist';
 import { signInWithGoogleFirebase, signOutFirebase } from '../lib/firebaseAuth';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -291,6 +291,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // La caché del estado compartido se va con la sesión: hasta ahora la base
     // entera seguía en el navegador después de cerrar.
     limpiarCacheLocal();
+    // Sin sesión no hay nada que sincronizar: el sondeo se apaga al salir.
+    detenerSondeo();
     if (persist.mode === 'api') { apiLogout(); signOutFirebase(); }
   };
 
