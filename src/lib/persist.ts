@@ -44,8 +44,16 @@ const state = {
   queue: new Map<string, unknown>(),
   failures: 0,
   listeners: new Set<() => void>(),
+  //  Canal aparte para los cambios que vienen del servidor. Las pantallas
+  //  grandes se suscriben aquí y no a `listeners`: ese se dispara también en
+  //  cada escritura propia, así que repintarían entero el plan en cada tecla.
+  oyentesRemotos: new Set<() => void>(),
   authConfig: null as ApiAuthConfig | null,
   probeFallido: false,
+  //  Último `updatedAt` conocido de cada colección. Es lo que permite al
+  //  sondeo traerse solo lo que cambió, y no volver a traerse lo que uno
+  //  mismo acaba de escribir.
+  vistos: new Map<string, string>(),
   sessionLost: false,
   lastError: null as { key: string; detail: string; at: number } | null,
 };
@@ -62,10 +70,20 @@ export const persist = {
   get probeFallido(): boolean { return state.probeFallido; },
   get lastError() { return state.lastError; },
   clearError() { state.lastError = null; state.failures = 0; notify(); },
-  resetSession() { state.sessionLost = false; notify(); },
+  resetSession() { state.sessionLost = false; state.vistos.clear(); notify(); },
+  /** Cuántos segundos hay entre pasadas del sondeo. Para el badge y las pruebas. */
+  get msSondeo(): number { return MS_SONDEO; },
   onChange(fn: () => void) { state.listeners.add(fn); return () => { state.listeners.delete(fn); }; },
+  /** Avisa solo cuando el cambio lo trajo el sondeo desde el servidor.
+   *  Es a lo que se suscribe una pantalla que quiere enterarse de lo que
+   *  editó otra persona, sin repintarse por lo que escribe uno mismo. */
+  onRemoteChange(fn: () => void) { state.oyentesRemotos.add(fn); return () => { state.oyentesRemotos.delete(fn); }; },
 };
 function notify() { state.listeners.forEach(fn => { try { fn(); } catch {} }); }
+function notifyRemoto() {
+  state.oyentesRemotos.forEach(fn => { try { fn(); } catch {} });
+  notify();                                        // el badge y demás también se enteran
+}
 
 /** La base de la API ('' si comparte dominio, null si no hay API configurada).
  *  La necesitan las subidas que no pasan por el almacén de estado. */
@@ -181,7 +199,22 @@ export async function loadStateFromApi(): Promise<boolean> {
     catch (error) { console.error(`No se pudo actualizar la caché de ${key}.`, error); }
   });
   subirEstructurasPendientes(fromApi[PLAN_CONFIGS_KEY]);
+  // Se anota el estado de partida —qué sello tenía cada colección al cargar—
+  // para que la primera pasada del sondeo no se traiga la base entera otra vez,
+  // y después se enciende. Si falla, se queda sin reactividad pero con todo lo
+  // demás: no es motivo para dejar al usuario sin entrar.
+  try { await sembrarSellos(); } catch { /* el sondeo lo reintenta solo */ }
+  iniciarSondeo();
   return true;
+}
+
+/** Deja anotado el sello actual de cada colección, sin traerse ningún valor. */
+async function sembrarSellos(): Promise<void> {
+  if (state.mode !== 'api' || state.base === null) return;
+  const res = await fetchWithTimeout(`${state.base}/api/keys`, { headers: headers(), cache: 'no-store' }, 10000);
+  if (!res.ok) return;
+  const meta = await res.json() as { _id: string; updatedAt?: string }[];
+  meta.forEach(m => { if (m?._id && m.updatedAt) state.vistos.set(String(m._id), String(m.updatedAt)); });
 }
 
 /**
@@ -258,6 +291,9 @@ async function flush(key: string, reintento = 0) {
       notify(); return;
     }
     if (!res.ok) throw new Error(String(res.status));
+    // El servidor devuelve el sello de la escritura: anotarlo evita que el
+    // sondeo se traiga de vuelta lo que acabamos de mandar nosotros.
+    try { const eco = await res.json(); if (eco?.updatedAt) state.vistos.set(key, String(eco.updatedAt)); } catch { /* sin cuerpo */ }
     state.failures = 0; state.lastError = null;
   } catch {
     state.failures++;
@@ -353,4 +389,126 @@ export async function apiAuditoria(params: { limite?: number; actor?: string; ac
     throw new Error(detalle);
   }
   return await res.json() as EntradaAuditoria[];
+}
+
+// ─── Reactividad: enterarse de lo que cambió en el servidor ──────────────────
+//
+// `loadStateFromApi()` corre una sola vez al arrancar, así que hasta ahora lo
+// que editaba una persona no existía para las demás hasta que recargaran. En
+// una videollamada repasando el plan eso significa dictar los cambios en voz
+// alta y pedir F5.
+//
+// El sondeo pregunta a `/api/keys` —metadatos, no datos: qué colección cambió
+// y quién la tocó— y solo se trae las que cambiaron. Son unas decenas de
+// documentos diminutos frente a la base entera, y funciona igual con las dos
+// tareas de ECS que hay en producción, cosa que un push por SSE no haría sin
+// vigilar la colección desde cada contenedor.
+
+const MS_SONDEO = 7000;
+//  Con la pestaña oculta no hay nadie mirando: se para y se retoma al volver.
+//  Es lo que evita que diez pestañas olvidadas sondeen toda la noche.
+let temporizadorSondeo: ReturnType<typeof setTimeout> | null = null;
+let sondeando = false;
+let avisoPendiente = false;
+let tiempoLimiteAviso: ReturnType<typeof setTimeout> | null = null;
+
+/** Si el foco está en algo que se está escribiendo. */
+function escribiendo(): boolean {
+  const el = typeof document !== 'undefined' ? document.activeElement : null;
+  if (!el) return false;
+  const etiqueta = el.tagName;
+  return etiqueta === 'INPUT' || etiqueta === 'TEXTAREA' || etiqueta === 'SELECT'
+    || (el as HTMLElement).isContentEditable === true;
+}
+
+/**
+ * Avisa del cambio remoto, pero no mientras alguien teclea.
+ *
+ * Los datos ya están guardados cuando esto corre: lo que se aplaza es el
+ * repintado, no el dato. Repintar con el foco dentro de un campo le arranca
+ * de las manos lo que estaba escribiendo, que es la forma más rápida de que
+ * la reactividad se sienta como un estorbo. Se suelta al salir del campo, y
+ * de todos modos a los 20 s: un campo enfocado y olvidado no puede congelar
+ * la pantalla indefinidamente.
+ */
+function avisarRemoto(): void {
+  if (!escribiendo()) { notifyRemoto(); return; }
+  if (avisoPendiente) return;
+  avisoPendiente = true;
+  const soltar = () => {
+    if (!avisoPendiente) return;
+    avisoPendiente = false;
+    if (tiempoLimiteAviso) { clearTimeout(tiempoLimiteAviso); tiempoLimiteAviso = null; }
+    document.removeEventListener('focusout', soltar);
+    notifyRemoto();
+  };
+  document.addEventListener('focusout', soltar);
+  tiempoLimiteAviso = setTimeout(soltar, 20000);
+}
+
+/** Una pasada: qué cambió y traerse solo eso. Devuelve cuántas colecciones trajo. */
+export async function sincronizarCambios(): Promise<number> {
+  if (state.mode !== 'api' || state.base === null || state.sessionLost) return 0;
+  let traidas = 0;
+  try {
+    const res = await fetchWithTimeout(`${state.base}/api/keys`, { headers: headers(), cache: 'no-store' }, 10000);
+    if (!res.ok) return 0;
+    const meta = await res.json() as { _id: string; updatedAt?: string; updatedBy?: string }[];
+    for (const m of meta) {
+      const key = m?._id;
+      if (!key || typeof key !== 'string') continue;
+      const sello = String(m.updatedAt ?? '');
+      if (!sello || state.vistos.get(key) === sello) continue;
+      // Lo que uno mismo tiene sin mandar todavía no se pisa: su escritura va
+      // en camino y traer la versión del servidor le borraría la edición.
+      if (state.queue.has(key) || state.pending.has(key)) continue;
+      try {
+        const r = await fetchWithTimeout(`${state.base}/api/state/${encodeURIComponent(key)}`,
+          { headers: headers(), cache: 'no-store' }, 10000);
+        if (!r.ok) continue;
+        cacheRemota(key, await r.json());
+        state.vistos.set(key, sello);
+        traidas++;
+      } catch { /* esta colección se reintenta en la siguiente pasada */ }
+    }
+  } catch { return 0; }                              // sin red: se reintenta sola
+  if (traidas > 0) avisarRemoto();
+  return traidas;
+}
+
+function programarSondeo(): void {
+  if (temporizadorSondeo) clearTimeout(temporizadorSondeo);
+  temporizadorSondeo = setTimeout(async () => {
+    if (sondeando) { programarSondeo(); return; }
+    const oculta = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    if (!oculta) {
+      sondeando = true;
+      try { await sincronizarCambios(); } finally { sondeando = false; }
+    }
+    if (state.mode === 'api' && !state.sessionLost) programarSondeo();
+  }, MS_SONDEO);
+  // En el navegador no cambia nada. En Node —los scripts de verificación— un
+  // temporizador pendiente mantiene vivo el bucle de eventos y el proceso no
+  // termina nunca: el primer script que cargara el estado se colgaba sin
+  // decir por qué. `unref` deja que Node salga con el sondeo programado.
+  (temporizadorSondeo as unknown as { unref?: () => void }).unref?.();
+}
+
+/** Arranca el sondeo. Idempotente: llamarlo dos veces no duplica temporizadores. */
+export function iniciarSondeo(): void {
+  if (state.mode !== 'api' || temporizadorSondeo) return;
+  programarSondeo();
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      // Al volver a la pestaña se mira ya, sin esperar el siguiente turno: es
+      // justo cuando más probable es haberse perdido algo.
+      if (document.visibilityState === 'visible' && state.mode === 'api' && !state.sessionLost) {
+        void sincronizarCambios();
+      }
+    });
+  }
+}
+
+export function detenerSondeo(): void {
+  if (temporizadorSondeo) { clearTimeout(temporizadorSondeo); temporizadorSondeo = null; }
 }
