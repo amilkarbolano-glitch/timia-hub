@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { PROJECTS, useAuth, canAccess } from '../contexts/AuthContext';
 import { adminStore, makePlanKey, CRONO_MAIN_NAME, puedeVerPlantilla, alcanceDe, type PlanEtapa, type PlanActivityConfig, type PlanEntregableConfig, type PlanConfig, type PlantillaPropia } from '../lib/adminStore';
+import { persist } from '../lib/persist';
 import type { View } from './Layout';
 import { FlowStepper } from './SetupProject';
 import { snapToBusinessDay, addBusinessDays } from '../lib/businessDays';
@@ -788,6 +789,19 @@ export default function Estimaciones({ onViewChange, onBack }: EstimacionesProps
   const [teamOpen,   setTeamOpen]   = useState(false);
   const [teamSearch, setTeamSearch] = useState('');
   const [teamRev,    setTeamRev]    = useState(0); // incrementar fuerza re-render del equipo
+
+  // Reactividad: traer lo que cambió en el servidor sin pisar lo que se está
+  // editando. `dirty` significa que hay cambios sin guardar en pantalla, y
+  // refrescar entonces los borraría sin avisar: ahí se deja como está y el
+  // siguiente aviso, ya guardado, lo pondrá al día. Se lee de una ref porque
+  // la suscripción se registra una sola vez y capturaría el valor inicial.
+  const dirtyRef = React.useRef(dirty);
+  React.useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
+  React.useEffect(() => persist.onRemoteChange(() => {
+    if (dirtyRef.current) return;
+    setConfigs(adminStore.getPlanConfigs());
+    setTeamRev(v => v + 1);
+  }), []);
 
   // ── Auto-limpiar flag del wizard al montar ──────────────────────────────────
   // Si el usuario abandona el wizard por el navbar (sin usar Volver/Siguiente),
