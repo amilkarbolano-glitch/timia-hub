@@ -905,6 +905,12 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
     : esperadoPorCasillas(faseAvance);
   const extsFase = block.activities.map((a, i) => extensionFor(changes, planKey, block.id, i, a.endWeek, issues, holidays));
   const sectionHasExt = extsFase.some(e => e.days > 0);
+  // La celda morada de «Impacto» por fase queda oculta por ahora, a pedido.
+  // El cálculo se mantiene a propósito: no cuesta nada, y volver a enseñarla
+  // es cambiar esta línea a `true` y nada más. Ojo: la del pie del cronograma
+  // («IMPACTO EN LA ENTREGA») es otra celda distinta y no depende de esto.
+  const MOSTRAR_IMPACTO_FASE = false;
+
   // Cuánto se corre el fin de la fase: el de la tarea que más tarde acaba ahora
   // menos el que acababa antes. Sumar los días de todas las tareas diría que
   // dos bloqueadas la misma semana cuestan el doble de calendario, y no.
@@ -952,7 +958,7 @@ function EntregableSection({ block, projectId, sectionIdx, getActivityPct, setAc
           {[{ label:'Avance real', val:`${effectivePctReal}%`, bg:'#374151' },
             { label: sectionHasExt ? 'Esperado · base' : 'Esperado', val:`${basePctExp}%`, bg:'#4b5563' },
             { label:'Diferencia', val:fmt1(dif), bg:difBg(dif), c:difColor(dif) },
-            ...(sectionHasExt ? [{
+            ...(sectionHasExt && MOSTRAR_IMPACTO_FASE ? [{
               // El impacto se dice en la misma unidad siempre: 0 d es comparable
               // con +5 d, y «cabe» no lo era. Debajo va lo que costó de verdad:
               // los días hábiles que la fase pasó bloqueada, sin sumar dos veces
