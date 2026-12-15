@@ -207,7 +207,11 @@ export function HiloForm({ plans, planKey, impactsIniciales = [], hilo, onSave, 
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 70, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+    // Este diálogo se abre desde dentro del panel del hilo. Corta la
+    // propagación en su propio fondo para que nada de lo que se haga aquí
+    // dentro llegue nunca a un manejador de más arriba.
+    <div onClick={e => e.stopPropagation()}
+         style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 70, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div style={{ background: '#fff', borderRadius: 12, width: 520, maxWidth: '100%', maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 20px 50px rgba(15,23,42,.25)' }}>
         <div style={{ padding: '14px 18px', borderBottom: '0.5px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 8 }}>
           <Mail size={15} color="#0f6e56"/>
@@ -333,7 +337,13 @@ export function HiloPanel({ hilo, plans, holidays, puedeEditar, onSave, onEscala
   const movs = [...hilo.seguimiento].reverse();
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 65, display: 'flex', justifyContent: 'flex-end', background: 'rgba(15,23,42,.35)' }} onClick={onClose}>
+    // Cerrar solo si el clic cayó en el fondo, no en algo de dentro. Antes era
+    // `onClick={onClose}` a secas y se apoyaba en que el panel cortara la
+    // propagación: cualquier cosa montada fuera de ese panel —como el editor de
+    // hilo, que es hermano suyo— cerraba el panel entero al primer clic. Darle
+    // a la × de una tarea cerraba todo en vez de quitar el chip.
+    <div style={{ position: 'fixed', inset: 0, zIndex: 65, display: 'flex', justifyContent: 'flex-end', background: 'rgba(15,23,42,.35)' }}
+         onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div onClick={e => e.stopPropagation()} style={{ width: 560, maxWidth: '100%', background: '#fff', display: 'flex', flexDirection: 'column', boxShadow: '-10px 0 40px rgba(15,23,42,.18)' }}>
 
         <div style={{ padding: '16px 20px', borderBottom: '0.5px solid #e2e8f0', background: '#fdf2f6' }}>

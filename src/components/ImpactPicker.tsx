@@ -32,7 +32,18 @@ export function ImpactChips({ impacts, plans, onRemove, max = 6 }: { impacts: Pl
       {shown.map(i => (
         <span key={impactKey(i)} title={impactLabel(i, plans)} style={{ display:'inline-flex', alignItems:'center', gap:4, fontSize:9, color:'#374151', background:'#f1f5f9', border:'0.5px solid #e2e8f0', borderRadius:4, padding:'1px 6px', maxWidth:240 }}>
           <span style={{ overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>↳ {impactLabel(i, plans)}</span>
-          {onRemove && <button onClick={() => onRemove(i)} style={{ border:'none', background:'none', cursor:'pointer', padding:0, display:'flex', color:'#94a3b8' }}><X size={9}/></button>}
+          {/* `type="button"`: sin él es de envío por defecto, y el día que estos
+              chips caigan dentro de un formulario la × lo mandaría en vez de
+              quitar la tarea. `stopPropagation` por lo mismo: quitar un chip es
+              asunto de este control y de nadie de más arriba. */}
+          {/* Área de clic, no solo el icono: a 9 px y sin relleno, fallar por un
+              píxel era lo corriente, y el clic se iba a parar a quien estuviera
+              escuchando más arriba. El icono se ve igual de pequeño; lo que
+              crece es la zona que lo acepta. */}
+          {onRemove && <button type="button" aria-label="Quitar esta tarea"
+            onClick={e => { e.stopPropagation(); onRemove(i); }}
+            style={{ border:'none', background:'none', cursor:'pointer', padding:'3px 2px', margin:'-3px -1px -3px 0',
+                     display:'flex', alignItems:'center', color:'#94a3b8' }}><X size={10}/></button>}
         </span>
       ))}
       {impacts.length > max && <span style={{ fontSize:9, color:'#64748b' }}>+{impacts.length - max} más</span>}
