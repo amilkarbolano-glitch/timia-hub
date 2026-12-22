@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   ChevronDown, ChevronRight, Plus, Trash2, Save, ArrowRight, ArrowLeft,
-  LayoutList, Clock, CalendarDays, Settings2, CheckSquare, Users, BarChart3, Grid3x3, List, Sparkles, GripVertical, ChevronUp,
+  LayoutList, Clock, CalendarDays, Settings2, CheckSquare, Users, BarChart3, Grid3x3, List, Sparkles, GripVertical, ChevronUp, FileSpreadsheet,
 } from 'lucide-react';
 import { PROJECTS, useAuth, canAccess } from '../contexts/AuthContext';
 import { adminStore, makePlanKey, CRONO_MAIN_NAME, puedeVerPlantilla, alcanceDe, type PlanEtapa, type PlanActivityConfig, type PlanEntregableConfig, type PlanConfig, type PlantillaPropia } from '../lib/adminStore';
@@ -14,6 +14,7 @@ import { recortarEntregables, ultimaSemanaMarcada } from '../lib/planSemanas';
 import MatrizCronograma from './MatrizCronograma';
 import PreviewPlantilla, { type PreviewProps } from './PreviewPlantilla';
 import { PLANTILLAS, BLOQUES, generarDesdePlantilla, insertarBloque, resumenBloque } from '../lib/plantillas';
+import { descargarEstimacion } from '../lib/estimacionExcel';
 
 // ─── Week label computation (días hábiles reales) ─────────────────────────────
 // Cada semana = 5 días hábiles. S1 empieza en startDate (snapped a día hábil),
@@ -1220,6 +1221,19 @@ export default function Estimaciones({ onViewChange, onBack }: EstimacionesProps
                 </div>
               );
             })()}
+
+            {/* Descargar la estimación como el Excel que se llevaba a mano:
+                misma forma y mismos nombres de fila, y con las cuentas vivas
+                en vez de números cocinados. */}
+            <button onClick={() => descargarEstimacion(currentConfig, adminStore.getProjects().find(p => p.id === currentConfig.projectId))}
+              title="Descargar el plan de trabajo en Excel, con las fórmulas dentro"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px',
+                fontSize: 12, background: '#fff', color: '#374151',
+                border: '1px solid #d1d5db', borderRadius: 8, cursor: 'pointer', fontWeight: 500,
+              }}>
+              <FileSpreadsheet size={13}/> Excel
+            </button>
 
             <button onClick={saveConfig} style={{
               display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px',
