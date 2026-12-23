@@ -5,7 +5,7 @@ import { adminStore } from '../lib/adminStore';
 import { persist, apiAuthConfig, apiDemoAccounts } from '../lib/persist';
 import { TimiaWordmark, TimiaMark } from './TimiaLogo';
 
-type Step = 'initial' | 'picker' | 'verifying';
+type Step = 'initial' | 'picker' | 'verifying' | 'otp-correo' | 'otp-codigo';
 
 const GoogleIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24">
@@ -30,7 +30,7 @@ const features = [
 declare global { interface Window { google?: any } }
 
 export default function Login() {
-  const { login, loginDemo, loginWithGoogle, loginWithFirebase } = useAuth();
+  const { login, loginDemo, loginWithGoogle, loginWithFirebase, pedirCodigo, entrarConCodigo } = useAuth();
   const [step, setStep] = useState<Step>('initial');
   const [selected, setSelected] = useState<AuthUser | null>(null);
   const [progress, setProgress] = useState(0);
@@ -50,6 +50,28 @@ export default function Login() {
     if (r.pending) setPending(r.error ?? 'Solicitud registrada');
     else if (r.error) setError(r.error);
   };
+  // ── Entrar con un código al correo ────────────────────────────────────────
+  // Para cuando la cuenta de Google está en otro equipo: el código se lee allí
+  // y se teclea aquí. El servidor solo lo ofrece si tiene con qué enviarlo.
+  const otpEnabled = apiMode && !!cfg?.otp;
+  const [correo, setCorreo] = useState('');
+  const [codigo, setCodigo] = useState('');
+  const dominio = cfg?.allowedDomains?.[0] ?? 'timia.ai';
+
+  const enviarCodigo = async () => {
+    setError(''); setPending(''); setBusy(true);
+    const r = await pedirCodigo(correo);
+    setBusy(false);
+    if (r.error) { setError(r.error); return; }
+    setCodigo(''); setStep('otp-codigo');
+  };
+  const canjearCodigo = async () => {
+    setError(''); setBusy(true);
+    const r = await entrarConCodigo(correo, codigo);
+    setBusy(false);
+    if (r.error) setError(r.error);
+  };
+
   const demoEnabled = !apiMode || !!cfg?.demo;
   const [apiAccounts, setApiAccounts] = useState<AuthUser[] | null>(null);
   const [apiAccountsError, setApiAccountsError] = useState('');
@@ -166,6 +188,62 @@ export default function Login() {
               </div>
             )}
 
+            {/* Entrar con código: escribir el correo */}
+            {step === 'otp-correo' && (
+              <div className="flex flex-col gap-3">
+                <p className="text-xs text-slate-500 text-center leading-relaxed">
+                  Te mandamos un código de 6 cifras. Ábrelo donde tengas el correo
+                  —otro equipo o el teléfono— y escríbelo aquí.
+                </p>
+                <input
+                  type="email" autoFocus value={correo} inputMode="email" autoComplete="username"
+                  onChange={e => setCorreo(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && correo.includes('@') && !busy) void enviarCodigo(); }}
+                  placeholder={`tu.nombre@${dominio}`}
+                  aria-label="Correo corporativo"
+                  className="w-full px-3 py-2.5 rounded-lg border text-sm outline-none focus:ring-2"
+                  style={{ borderColor: '#dadce0' }}
+                />
+                <button onClick={enviarCodigo} disabled={busy || !correo.includes('@')}
+                  className="w-full px-4 py-2.5 rounded-lg text-sm font-medium text-white transition-opacity disabled:opacity-50"
+                  style={{ background: '#dc2626' }}>
+                  {busy ? 'Enviando…' : 'Enviarme el código'}
+                </button>
+                <button onClick={() => { setError(''); setStep('initial'); }}
+                  className="w-full text-xs text-slate-400 hover:text-slate-600 transition-colors">
+                  Volver
+                </button>
+              </div>
+            )}
+
+            {/* Entrar con código: escribirlo */}
+            {step === 'otp-codigo' && (
+              <div className="flex flex-col gap-3">
+                <p className="text-xs text-slate-500 text-center leading-relaxed">
+                  Código enviado a <strong>{correo}</strong>. Caduca en 10 minutos
+                  y sirve una sola vez.
+                </p>
+                <input
+                  type="text" autoFocus value={codigo} inputMode="numeric" autoComplete="one-time-code"
+                  maxLength={6} aria-label="Código de 6 cifras"
+                  onChange={e => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  onKeyDown={e => { if (e.key === 'Enter' && codigo.length === 6 && !busy) void canjearCodigo(); }}
+                  placeholder="······"
+                  className="w-full px-3 py-3 rounded-lg border outline-none focus:ring-2 text-center"
+                  style={{ borderColor: '#dadce0', fontSize: 24, letterSpacing: 10, fontVariantNumeric: 'tabular-nums' }}
+                />
+                <button onClick={canjearCodigo} disabled={busy || codigo.length !== 6}
+                  className="w-full px-4 py-2.5 rounded-lg text-sm font-medium text-white transition-opacity disabled:opacity-50"
+                  style={{ background: '#dc2626' }}>
+                  {busy ? 'Comprobando…' : 'Entrar'}
+                </button>
+                <button onClick={() => { setError(''); setStep('otp-correo'); }}
+                  className="w-full text-xs text-slate-400 hover:text-slate-600 transition-colors">
+                  Usar otro correo o pedir uno nuevo
+                </button>
+              </div>
+            )}
+
             {/* Paso 1: botón inicial */}
             {step === 'initial' && (
               <div>
@@ -178,6 +256,12 @@ export default function Login() {
                       {busy ? 'Conectando con Google…' : 'Continuar con Google'}
                     </button>
                     <p className="text-xs text-slate-400 text-center mt-3">Se abrirá la ventana de Google (Firebase Authentication)</p>
+                    {otpEnabled && (
+                      <button onClick={() => { setError(''); setPending(''); setStep('otp-correo'); }}
+                        className="w-full mt-3 text-xs text-slate-500 hover:text-slate-700 transition-colors underline">
+                        ¿La cuenta de Google está en otro equipo? Entrar con un código
+                      </button>
+                    )}
                     {demoEnabled && (
                       <button onClick={() => setStep('picker')} className="w-full mt-3 text-xs text-slate-400 hover:text-slate-600 transition-colors">
                         Acceso de prueba (cuentas demo)

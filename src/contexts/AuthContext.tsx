@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { persist, apiMe, apiLoginDemo, apiLoginGoogle, apiLoginFirebase, apiLogout, loadStateFromApi, apiAuthConfig, limpiarCacheLocal, detenerSondeo } from '../lib/persist';
+import { persist, apiMe, apiLoginDemo, apiLoginGoogle, apiLoginFirebase, apiLogout, loadStateFromApi, apiAuthConfig, limpiarCacheLocal, detenerSondeo, apiOtpPedir, apiOtpVerificar } from '../lib/persist';
 import { signInWithGoogleFirebase, signOutFirebase } from '../lib/firebaseAuth';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -198,6 +198,10 @@ interface AuthContextType {
   loginWithGoogle: (credential: string) => Promise<{ error?: string }>;
   /** Login con Google vía Firebase Authentication (popup) contra la API */
   loginWithFirebase: () => Promise<{ error?: string; pending?: boolean }>;
+  /** Pide que manden un código de un solo uso al correo. */
+  pedirCodigo: (email: string) => Promise<{ error?: string }>;
+  /** Canjea ese código por una sesión. */
+  entrarConCodigo: (email: string, code: string) => Promise<{ error?: string }>;
   logout: () => void;
   isLoading: boolean;
 }
@@ -205,6 +209,8 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
   loginWithGoogle: async () => ({ error: 'no disponible' }),
   loginWithFirebase: async () => ({ error: 'no disponible' }),
+  pedirCodigo: async () => ({ error: 'no disponible' }),
+  entrarConCodigo: async () => ({ error: 'no disponible' }),
   loginDemo: async () => ({ error: 'no disponible' }),
   user: null, login: () => {}, logout: () => {}, isLoading: true,
 });
@@ -279,6 +285,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { error: e?.message ?? 'No se pudo iniciar sesión con Google' };
     }
   };
+  // ── Entrar con un código enviado al correo ────────────────────────────────
+  // El correo de Timia vive en otro equipo, así que un enlace no sirve:
+  // iniciaría sesión allí. Un código se lee allí y se teclea aquí.
+  const pedirCodigo = async (email: string) => {
+    try { await apiOtpPedir(email.trim().toLowerCase()); return {}; }
+    catch (e: any) { return { error: e?.message ?? 'No se pudo enviar el código' }; }
+  };
+  const entrarConCodigo = async (email: string, code: string) => {
+    try {
+      const u = await apiOtpVerificar(email.trim().toLowerCase(), code.trim());
+      if (!u) return { error: 'Código incorrecto o vencido' };
+      await afterApiLogin({ ...(u as AuthUser), role: normalizeRole(u.role) });
+      return {};
+    } catch (e: any) { return { error: e?.message ?? 'Código incorrecto o vencido' }; }
+  };
+
   const loginWithGoogle = async (credential: string) => {
     const r = await apiLoginGoogle(credential);
     if (r.user) { await afterApiLogin({ ...(r.user as AuthUser), role: normalizeRole(r.user.role) }); return {}; }
@@ -297,7 +319,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, loginDemo, loginWithGoogle, loginWithFirebase, logout, isLoading }}>
+    <AuthContext.Provider value={{ user, login, loginDemo, loginWithGoogle, loginWithFirebase, pedirCodigo, entrarConCodigo, logout, isLoading }}>
       {children}
     </AuthContext.Provider>
   );

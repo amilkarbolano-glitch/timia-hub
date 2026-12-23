@@ -103,8 +103,31 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Pro
 }
 
 // ─── Autenticación contra la API ─────────────────────────────────────────────
-export interface ApiAuthConfig { firebase?: { apiKey: string; authDomain: string; projectId: string; appId?: string } | null; google: boolean; googleClientId: string | null; demo: boolean; allowedDomains: string[] }
+export interface ApiAuthConfig { otp?: boolean; firebase?: { apiKey: string; authDomain: string; projectId: string; appId?: string } | null; google: boolean; googleClientId: string | null; demo: boolean; allowedDomains: string[] }
 export interface ApiUser { id: string; name: string; email: string; role: string; projectIds: string[]; initials: string; avatarColor: string; areaLabel?: string }
+
+/** Pide un código de acceso al correo. Lanza con el motivo si el servidor lo niega. */
+export async function apiOtpPedir(email: string): Promise<{ expiresInMinutes: number }> {
+  const res = await fetchWithTimeout(`${state.base}/api/auth/otp/request`,
+    { method: 'POST', headers: headers(), body: JSON.stringify({ email }) }, 20000);
+  if (!res.ok) throw new Error(await mensajeDeError(res));
+  return await res.json();
+}
+
+/** Canjea el código por una sesión. El servidor devuelve el usuario, como el resto de logins. */
+export async function apiOtpVerificar(email: string, code: string): Promise<ApiUser | null> {
+  const res = await fetchWithTimeout(`${state.base}/api/auth/otp/verify`,
+    { method: 'POST', headers: headers(), body: JSON.stringify({ email, code }) }, 20000);
+  if (!res.ok) throw new Error(await mensajeDeError(res));
+  const data = await res.json();
+  return (data?.user ?? null) as ApiUser | null;
+}
+
+/** El `detail` que manda la API, que es el que hay que enseñar. */
+async function mensajeDeError(res: Response): Promise<string> {
+  try { return detailMessage((await res.json())?.detail) || `Error ${res.status}`; }
+  catch { return `Error ${res.status}`; }
+}
 
 /** Detecta la API (público). Si responde, entra en modo API aunque no haya sesión todavía. */
 export async function probeApi(): Promise<ApiAuthConfig | null> {
