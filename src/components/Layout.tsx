@@ -17,7 +17,7 @@ import {
   Link2,
   Package,
   Layers,
-  Activity, Factory, Mail, NotebookPen } from 'lucide-react';
+  Activity, Factory, Mail, NotebookPen, Menu as IconoMenu, X as IconoCerrar } from 'lucide-react';
 import { TimiaMark, TimiaWordmark } from './TimiaLogo';
 import ParchePermisos from './ParchePermisos';
 import { proyectosDashboardTym, useCambiosTym, type UsuarioTym } from '../modules/tym/responsables';
@@ -126,6 +126,9 @@ export default function Layout({ children, currentView, onViewChange, userRole }
   // Un solo desplegable abierto a la vez, identificado por su etiqueta.
   const [abierto, setAbierto] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
+  // Por debajo de md la barra de navegación está oculta y no había nada en su
+  // lugar: en un iPhone la app se quedaba sin menú. Esto es ese menú.
+  const [cajon, setCajon] = useState(false);
 
   const menu = menuDe(userRole, user);
 
@@ -138,7 +141,23 @@ export default function Layout({ children, currentView, onViewChange, userRole }
   }, []);
 
   // Cerrar al cambiar de pantalla: si no, el menú queda abierto encima.
-  useEffect(() => { setAbierto(null); }, [currentView]);
+  useEffect(() => { setAbierto(null); setCajon(false); }, [currentView]);
+
+  // Con el cajón abierto, el fondo no se mueve. En iOS no basta con overflow:
+  // hidden en el body, hay que fijar la posición y devolver el scroll al salir.
+  useEffect(() => {
+    if (!cajon) return;
+    const y = window.scrollY;
+    const previo = document.body.style.cssText;
+    document.body.style.cssText += `;position:fixed;top:${-y}px;left:0;right:0;overflow:hidden;`;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setCajon(false); };
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.body.style.cssText = previo;
+      window.scrollTo(0, y);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [cajon]);
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
@@ -148,6 +167,16 @@ export default function Layout({ children, currentView, onViewChange, userRole }
           bloques pueden encogerse (min-w-0), así entra desde 1280px sin scroll. */}
       <header data-print-hide className="sticky top-0 z-50 flex items-center justify-between h-16 px-3 xl:px-6 bg-white border-b border-slate-200">
         <div className="flex items-center gap-3 xl:gap-8 min-w-0">
+            {/* Solo por debajo de md, que es donde la nav de arriba desaparece. */}
+            <button
+              onClick={() => setCajon(true)}
+              aria-label="Abrir el menú"
+              aria-expanded={cajon}
+              className="md:hidden flex items-center justify-center flex-shrink-0 rounded-lg text-slate-600 hover:bg-slate-100 active:bg-slate-200 transition-colors"
+              style={{ width: 44, height: 44, marginLeft: -6 }}
+            >
+              <IconoMenu size={22} />
+            </button>
             <div 
               className="flex items-center gap-3 cursor-pointer" 
               onClick={() => onViewChange('setup-project')}
@@ -281,6 +310,86 @@ export default function Layout({ children, currentView, onViewChange, userRole }
           </div>
         </div>
       </header>
+
+      {/* ── Menú de móvil ──────────────────────────────────────────────────────
+          Las mismas entradas que la barra de arriba (menuDe), pero en vertical
+          y con los grupos abiertos: en una pantalla de teléfono un desplegable
+          dentro de otro desplegable se vuelve inmanejable. */}
+      {cajon && (
+        <div
+          data-print-hide
+          className="md:hidden fixed inset-0 z-[60]"
+          onClick={() => setCajon(false)}
+        >
+          <div className="absolute inset-0 bg-slate-900/40" style={{ backdropFilter: 'blur(2px)' }} />
+          <nav
+            onClick={e => e.stopPropagation()}
+            aria-label="Menú principal"
+            className="absolute inset-y-0 left-0 bg-white shadow-2xl flex flex-col"
+            style={{
+              width: 'min(86vw, 320px)',
+              // El notch arriba y la raya del gesto abajo se comen contenido si
+              // no se respetan; sin esto la última opción queda bajo la raya.
+              paddingTop: 'env(safe-area-inset-top)',
+              paddingBottom: 'env(safe-area-inset-bottom)',
+              paddingLeft: 'env(safe-area-inset-left)',
+            }}
+          >
+            <div className="flex items-center justify-between px-4 border-b border-slate-200 flex-shrink-0" style={{ height: 64 }}>
+              <TimiaWordmark variant="dark" height={20} />
+              <button
+                onClick={() => setCajon(false)}
+                aria-label="Cerrar el menú"
+                className="flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 active:bg-slate-200 transition-colors"
+                style={{ width: 44, height: 44, marginRight: -8 }}
+              >
+                <IconoCerrar size={20} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto overscroll-contain py-2" style={{ WebkitOverflowScrolling: 'touch' }}>
+              {menu.map(entrada => {
+                if (!esGrupo(entrada)) {
+                  const act = currentView === entrada.view;
+                  return (
+                    <button key={entrada.label} onClick={() => { setCajon(false); onViewChange(entrada.view); }}
+                      className={`w-full flex items-center gap-3 px-4 text-left text-[15px] transition-colors ${
+                        act ? 'bg-primary/10 text-primary font-semibold' : 'text-slate-700 active:bg-slate-100'}`}
+                      style={{ minHeight: 48 }}>
+                      {entrada.icon} {entrada.label}
+                    </button>
+                  );
+                }
+                return (
+                  <div key={entrada.label} className="pt-3">
+                    <p className="px-4 pb-1" style={{ margin:0, fontSize:10, color:'#94a3b8', fontWeight:700,
+                                                      textTransform:'uppercase', letterSpacing:'.08em' }}>
+                      {entrada.titulo}
+                    </p>
+                    {entrada.items.map(i => (
+                      <button key={i.view} onClick={() => { setCajon(false); onViewChange(i.view); }}
+                        className={`w-full flex items-center gap-3 px-4 text-left text-[15px] transition-colors ${
+                          currentView === i.view ? 'bg-primary/10 text-primary font-semibold' : 'text-slate-700 active:bg-slate-100'}`}
+                        style={{ minHeight: 48 }}>
+                        {i.icon} {i.label}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="border-t border-slate-200 p-3 flex-shrink-0">
+              <button
+                onClick={() => { setCajon(false); setShowProfile(true); }}
+                className="w-full flex items-center gap-3 px-3 rounded-lg text-left text-[15px] text-slate-700 active:bg-slate-100 transition-colors"
+                style={{ minHeight: 48 }}>
+                <Settings size={18} /> Perfil y configuración
+              </button>
+            </div>
+          </nav>
+        </div>
+      )}
 
       <div className="flex flex-1">
         {/* UserProfile modal */}
