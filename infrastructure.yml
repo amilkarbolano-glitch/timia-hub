@@ -85,8 +85,16 @@ Resources:
             paths:
               - node_modules/**/*
       CustomRules:
-        # SPA: cualquier ruta que no sea un archivo → index.html
-        - Source: '</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json)$)([^.]+$)/'
+        # SPA: cualquier ruta que no sea un archivo → index.html.
+        # El patrón de abajo cubre las rutas "limpias"; la segunda regla, un
+        # comodín, atrapa lo que se le escapa — en particular las rutas con
+        # barra final (/abierto/<id>/), que Amplify redirige con 301 y antes
+        # devolvía como 404 aunque sirviera el index. Sin la segunda regla,
+        # refrescar una pantalla honda deja un 404 en la consola.
+        - Source: '</^[^.]+$|\.(?!(css|gif|ico|jpg|jpeg|js|mjs|png|webp|avif|txt|svg|woff|woff2|ttf|map|json|wasm)$)([^.]+$)/'
+          Target: '/index.html'
+          Status: '200'
+        - Source: '/<*>'
           Target: '/index.html'
           Status: '200'
       EnvironmentVariables:

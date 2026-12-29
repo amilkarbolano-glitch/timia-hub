@@ -725,7 +725,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
           </label>}
           {creacion.tipo === 'etapa' && <CamposEtapaTym value={camposEtapa} onChange={c => setCamposEtapa({ ...camposEtapa, ...c })}
             disabled={!!pendiente} nombreLabel="Nombre de la nueva etapa"/>}
-          {creacion.tipo === 'entregable' && <label>Descripción
+          {creacion.tipo === 'entregable' && <label>Descripción <span className="text-xs text-rose-600">(obligatoria)</span>
             <textarea aria-label="Descripción del entregable" rows={3} required value={creacion.descripcion ?? ''} disabled={!!pendiente}
               placeholder="Describe el alcance o propósito del entregable"
               onChange={ev => setCreacion({ ...creacion, descripcion: ev.target.value })}
