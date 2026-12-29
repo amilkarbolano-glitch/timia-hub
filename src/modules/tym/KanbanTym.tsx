@@ -8,7 +8,7 @@ import { ESTADOS, esEstado, type EntregableTym, type EstadoTarea, type PlanTym }
 import { CLASES_VACIO } from '../../lib/ui';
 import { AntiguedadEstado, colorIncidencias, DialogoTym, ResumenIncidencias, useAhoraTym } from './PresentacionTym';
 import { CamposIncidencia } from './CamposEtapaTym';
-import { ErrorOperacionTym, etapasConContexto, incidenciaCompleta } from './etapas';
+import { ErrorOperacionTym, etapasConContexto, incidenciaCompleta, semanaLaboral } from './etapas';
 import CierreEtapaTym from './CierreEtapaTym';
 import DetalleTarjetaTym from './DetalleTarjetaTym';
 import { puedeOperarTym } from './permisosTym';
@@ -39,6 +39,17 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
   useEffect(() => { setDetalle(null); setRevision(null); setCierre(null); setError(''); }, [personaId]);
   const ahora = useAhoraTym();
   const nodos = new Map(etapasConContexto(entregables).map(n => [n.etapa.id, n]));
+  // La columna Finalizadas muestra solo lo cerrado en la semana en curso
+  // (lunes a viernes del día de consulta). Se mide por la fecha fin de la etapa.
+  const { lunes, viernes } = semanaLaboral(ahora);
+  const cerradaEstaSemana = (t: KanbanTask) => {
+    const et = nodos.get(t.tym!.nodoId)?.etapa;
+    const iso = et?.fin ? `${et.fin}T12:00:00` : et?.estadoDesde;
+    if (!iso) return false;
+    const d = new Date(iso);
+    return !Number.isNaN(d.getTime()) && d >= lunes && d <= viernes;
+  };
+  const rangoSemana = `${lunes.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit' })}–${viernes.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit' })}`;
   const visibles = tarjetas.filter(t => t.projectId === plan.projectId && t.tym?.tipo === 'etapa' && nodos.has(t.tym.nodoId));
   const seleccionada = visibles.find(t => t.id === detalle);
   const puedeMover = (t: KanbanTask) => !bloqueado && !pendiente && puedeMoverTym(usuario, t)
@@ -94,9 +105,12 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
     <DragDropContext onDragEnd={arrastrar}>
       <div className="grid min-w-0 grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
         {ESTADOS.map(estado => {
-          const columna = visibles.filter(t => t.status === estado.id);
+          const columna = visibles.filter(t => t.status === estado.id && (estado.id !== 'done' || cerradaEstaSemana(t)));
           return <section key={estado.id} aria-label={`Columna ${estado.label}`} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-2">
-            <h3 className="m-0 flex justify-between p-2 text-sm font-semibold" style={{ color: estado.texto }}>{estado.label}<span>{columna.length}</span></h3>
+            <h3 className="m-0 flex items-baseline justify-between gap-2 p-2 text-sm font-semibold" style={{ color: estado.texto }}>
+              <span>{estado.label}{estado.id === 'done' && <span className="ml-1 font-normal text-[10px] text-slate-500">· semana {rangoSemana}</span>}</span>
+              <span>{columna.length}</span>
+            </h3>
             <Droppable droppableId={estado.id}>{provided => <div ref={provided.innerRef} {...provided.droppableProps} className="min-h-24">
               {columna.map((t, i) => <Draggable key={t.id} draggableId={t.id} index={i} isDragDisabled={!puedeMover(t)}>
                 {drag => <article ref={drag.innerRef} {...drag.draggableProps} {...drag.dragHandleProps}

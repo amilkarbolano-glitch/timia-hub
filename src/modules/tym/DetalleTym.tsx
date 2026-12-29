@@ -8,7 +8,7 @@ import PanelAvance from './PanelAvance';
 import { avisarCambioTym, CAMBIO_TYM, sincronizarTableroTym } from './tablero';
 import { colorIncidencias, DialogoTym, FechasEtapa, NombreEtapa, ResumenIncidencias, TextoTym } from './PresentacionTym';
 import CamposEtapaTym, { CamposIncidencia, type BorradorEtapa } from './CamposEtapaTym';
-import { ErrorOperacionTym, errorEtapa, fechaLocal, htmlDeTexto, incidenciaCompleta, inicioEtapa, sanearNombre, textoDeHtml } from './etapas';
+import { ErrorOperacionTym, errorEtapa, fechaLocal, htmlDeTexto, incidenciaCompleta, inicioEtapa, sanearNombre, semanaLaboral, textoDeHtml } from './etapas';
 import KanbanTym from './KanbanTym';
 import SeguimientoTym from './SeguimientoTym';
 import ReporteCorreoTym from './ReporteCorreoTym';
@@ -66,8 +66,9 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     || (tab.id === 'kanban' && puedeTym(usuario, plan.projectId, 'tym.kanban.view')));
   const soloLectura = pestana === 'historico';
   const panorama = personaId === null;
-  const [desde, setDesde] = useState(() => { const hoy = new Date(); return fechaLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1)); });
-  const [hasta, setHasta] = useState(() => fechaLocal());
+  // El reporte arranca en la semana en curso: lunes a viernes del día de hoy.
+  const [desde, setDesde] = useState(() => fechaLocal(semanaLaboral().lunes));
+  const [hasta, setHasta] = useState(() => fechaLocal(semanaLaboral().viernes));
   const [inicial] = useState<{ entregables: EntregableTym[]; error: string }>(() => {
     try { return { entregables: estructuraConResponsables(leerEstructura(plan).entregables, plan, equipo), error: '' }; }
     catch (error) { return { entregables: [], error: mensajeError(error) }; }
@@ -122,6 +123,21 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   }, [plan, equipo, pendiente, errorGuardado]);
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set(entregables.slice(0, 1).map(e => e.id)));
   const visibles = filtrarEntregables(entregables, personaId);
+  // Tareas Activas muestra solo lo que no está finalizado. Lo cerrado se
+  // consulta en Reporte Histórico. Se filtra en los tres niveles; un padre
+  // finalizado implica hijos finalizados (lo normaliza el tablero), así que no
+  // se oculta trabajo en curso.
+  // Tareas Activas oculta lo finalizado. Las etapas finalizadas ya las esconde
+  // cada actividad más abajo (con su aviso de cuántas quedaron ocultas), así que
+  // aquí NO se tocan las etapas: se dejan completas para que ese conteo funcione.
+  // Lo que se añade es ocultar la actividad entera cuando todas sus etapas están
+  // finalizadas, y el entregable cuando además él mismo está finalizado y no le
+  // queda ninguna actividad activa. Una actividad sin etapas sigue visible: es
+  // trabajo por arrancar.
+  const actividadActiva = (a: ActividadTym) => (a.etapas?.length ?? 0) === 0 || (a.etapas ?? []).some(et => et.estado !== 'done');
+  const activas = visibles
+    .filter(e => e.estado !== 'done' || e.activities.some(actividadActiva))
+    .map(e => ({ ...e, activities: e.activities.filter(actividadActiva) }));
   const persona = equipo.find(u => u.id === personaId);
   const disponibles = estructuraVisible(entregables);
   const disponible = (nodo: { id?: string }) => disponibles.some(e => e.id === nodo.id
@@ -543,12 +559,13 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         </button>}
       </div>
 
-      {!visibles.length && !inicial.error && (
+      {!activas.length && !inicial.error && (
         <p style={{ padding: 32, textAlign: 'center', fontSize: 13, color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: 10 }}>
-          {panorama ? 'Este proyecto todavía no tiene entregables para mostrar.' : 'No hay elementos asignados a esta persona. Puedes crear su primer entregable desde Tareas Activas.'}
+          {visibles.length ? 'No hay tareas activas: todo lo visible está finalizado. Lo cerrado se consulta en Reporte Histórico.'
+            : panorama ? 'Este proyecto todavía no tiene entregables para mostrar.' : 'No hay elementos asignados a esta persona. Puedes crear su primer entregable desde Tareas Activas.'}
         </p>
       )}
-      {visibles.map((ent, ei) => (
+      {activas.map((ent, ei) => (
         <section key={ent.id} aria-label={`Entregable ${ei + 1}`} className="mb-4 min-w-0 rounded-xl border border-slate-200 border-l-4 bg-white"
           style={{ borderLeftColor: colorIncidencias(ent.activities.flatMap(a => a.etapas ?? [])) }}>
           <div className="flex flex-wrap items-start gap-3 p-4 sm:p-5">

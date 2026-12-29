@@ -16,7 +16,7 @@ import { BOTON_SECUNDARIO, PANEL, TITULO_TARJETA, VACIO, SEPARADOR } from '../..
  * El servidor comprueba lo mismo por su cuenta (tym.team.assign): aquí se
  * ofrece, allá se permite.
  */
-export default function EquipoTym({ projectId }: { projectId: string }) {
+export default function EquipoTym({ projectId, enModal = false }: { projectId: string; enModal?: boolean }) {
   const [version, setVersion] = useState(0);
   const [error, setError] = useState('');
   const usuarios = adminStore.getUsers().filter(u => u.active);
@@ -61,8 +61,8 @@ export default function EquipoTym({ projectId }: { projectId: string }) {
   );
 
   return (
-    <section style={{ ...PANEL, padding: '18px 20px 20px', marginBottom: 20 }} key={version}>
-      <h2 style={TITULO_TARJETA}>Equipo del frente</h2>
+    <section style={enModal ? { minWidth: 0 } : { ...PANEL, padding: '18px 20px 20px', marginBottom: 20 }} key={version}>
+      {!enModal && <h2 style={TITULO_TARJETA}>Equipo del frente</h2>}
       <p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 12px' }}>
         Solo personas ya registradas con un rol T&amp;M. Añadir a alguien aquí no le
         cambia el rol ni le abre ningún otro proyecto.
