@@ -349,6 +349,8 @@ try {
   await click('Finalizar del entregable 2', project());
   assert.equal(arbol().entregables.at(-1)!.estado, 'done', 'El cierre del entregable sigue siendo manual');
   await render();
+  // El entregable está finalizado pero conserva una etapa en Revisión, así que
+  // sigue en Tareas Activas (no se esconde trabajo pendiente) con su badge.
   assert.equal(project().querySelector('[aria-label="Estado del entregable 2"]')?.textContent, 'Finalizado');
   await click('Reporte Histórico', project());
   const report = project().querySelector('#tym-panel-historico')!;

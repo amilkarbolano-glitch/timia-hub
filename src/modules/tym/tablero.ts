@@ -3,7 +3,7 @@ import { esObjeto, leerConfiguraciones } from '../../lib/planStructure';
 import { guardarEstructura, guardarPlan, leerEstructura, leerPlan } from './almacen';
 import { accesoTym, developersDelProyecto, estructuraConResponsables, type UsuarioTym } from './responsables';
 import { esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
-import { ErrorOperacionTym, incidenciaCompleta, sanearNombre } from './etapas';
+import { ErrorOperacionTym, fechaLocal, fechaValida, incidenciaCompleta, sanearNombre } from './etapas';
 import { esVisible, normalizarEstadosPadres } from './visibilidad';
 import { cumplePermisoApiTym, puedeOperarTym } from './permisosTym';
 
@@ -185,7 +185,8 @@ export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
       ...e, activities: e.activities.map(a => ({
         ...a, etapas: a.etapas?.map(et => et.id === nodo.id
           ? { ...et, estado: tarjeta.status, ...(tarjeta.status === 'review' && incidencia ? incidencia : {}),
-            ...(tarjeta.status === 'done' ? { justificacionCierreHtml } : {}) } : et),
+            ...(tarjeta.status === 'done' ? { justificacionCierreHtml,
+              ...(!et.fin && et.inicio && fechaValida(et.inicio) && et.inicio <= fechaLocal() ? { fin: fechaLocal() } : {}) } : {}) } : et),
       })),
     }));
     const normalizados = normalizarEstadosPadres(propuesta, plan);

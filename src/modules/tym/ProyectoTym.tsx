@@ -4,6 +4,8 @@
 // mentiría.
 import React, { useEffect, useState } from 'react';
 import EquipoTym from './EquipoTym';
+import { Users } from 'lucide-react';
+import { DialogoTym } from './PresentacionTym';
 import { useAuth } from '../../contexts/AuthContext';
 import { adminStore } from '../../lib/adminStore';
 import { ChipTym } from './PasosTym';
@@ -35,6 +37,7 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
     catch (error) { return { plan: planVacio(projectId), error: error instanceof Error ? error.message : 'No se pudo leer el proyecto.' }; }
   });
   const [plan, setPlan] = useState<PlanTym>(carga.plan);
+  const [verEquipo, setVerEquipo] = useState(false);
   const [cargado, setCargado] = useState(!carga.error);
   const [version, setVersion] = useState(0);
   const [errorSincronizacion, setErrorSincronizacion] = useState(carga.error);
@@ -116,7 +119,15 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
           </select>
         </label> : <p style={{ fontSize: 14, fontWeight: 600 }}>Mi trabajo · {user?.name}</p>}
         {puedeRepartirEquipo
-          ? <EquipoTym projectId={projectId}/>
+          ? <div style={{ marginBottom: 20 }}>
+              <button type="button" onClick={() => setVerEquipo(true)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 14px', border: '1px solid #cbd5e1', borderRadius: 9, background: '#fff', color: '#334155', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>
+                <Users size={16}/> Equipo del frente
+              </button>
+              {verEquipo && <DialogoTym titulo="Equipo del frente" onCerrar={() => setVerEquipo(false)}>
+                <EquipoTym projectId={projectId} enModal/>
+              </DialogoTym>}
+            </div>
           : !equipo.length && <p role="status" style={VACIO}>No hay integrantes T&amp;M activos asociados a este proyecto. Pide que te asocien el equipo desde el panel de administración.</p>}
         {errorSincronizacion && <p role="alert" style={{ color: '#b91c1c' }}>
           No se pudo cargar o sincronizar el proyecto: {errorSincronizacion}{' '}

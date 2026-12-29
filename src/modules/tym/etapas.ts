@@ -8,6 +8,17 @@ export function fechaLocal(fecha = new Date()): string {
   return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
 }
 
+/** Lunes a viernes de la semana que contiene `base` (hora local).
+ *  La usan el rango del reporte y la columna Finalizadas del tablero: ambos
+ *  deben mirar "esta semana" tomando el lunes y el viernes del día de consulta. */
+export function semanaLaboral(base = new Date()): { lunes: Date; viernes: Date } {
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  const desplazamiento = (d.getDay() + 6) % 7;   // 0 si ya es lunes
+  const lunes = new Date(d); lunes.setDate(d.getDate() - desplazamiento); lunes.setHours(0, 0, 0, 0);
+  const viernes = new Date(lunes); viernes.setDate(lunes.getDate() + 4); viernes.setHours(23, 59, 59, 999);
+  return { lunes, viernes };
+}
+
 export function fechaValida(fecha: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(fecha) && Number.isFinite(Date.parse(fecha))
     && new Date(fecha).toISOString().slice(0, 10) === fecha;

@@ -61,21 +61,8 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
           {proyectos.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </label>
-      {!!consultables.length && <label style={{ flex: '1 1 240px', minWidth: 0, fontSize: 12, color: '#475569' }}>Integrante
-        <select aria-label="Integrante T&M" style={campo} value={developerActual} onChange={ev => setDeveloperId(ev.target.value)}>
-          <option value="">Panorama General</option>
-          <option value="__mio">Mi trabajo</option>
-          {developers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </select>
-      </label>}
       {!consultables.length && <p style={{ alignSelf: 'center', margin: 0, color: '#0f766e', fontSize: 13 }}><strong>Mi trabajo</strong> · {user.name}</p>}
     </div>
-    {!!consultables.length && !developers.length && <p role="status" style={{ ...VACIO, padding: 20, marginBottom: 16 }}>
-      No hay integrantes T&amp;M activos asociados a estos proyectos. Puedes revisar los elementos Sin asignar en Panorama General.
-    </p>}
-    {consultables.length > 0 && consultables.length !== seleccionados.length && <p role="note" style={{ fontSize: 12, color: '#475569' }}>
-      El filtro de desarrollador se aplica solo donde tienes permiso. Las demás tarjetas conservan «Mi trabajo».
-    </p>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: 12, marginBottom: 20 }}>
       {[
         { label: 'Proyectos T&M', value: filas.length, icon: <Briefcase size={ICONO.accion}/>, color: '#7c3aed' },
@@ -90,7 +77,7 @@ export default function DashboardTym({ onViewChange }: { onViewChange: (view: Vi
     <p style={{ fontSize: 12, color: '#64748b' }}>Los contadores incluyen solo elementos del alcance indicado, no contenedores ajenos de contexto.
       {incompleto && ' Resumen parcial: se excluyen los proyectos que no pudieron leerse.'}
     </p>
-    {!filas.length && <p role="status" style={VACIO}>No hay proyectos para el integrante seleccionado. Cambia el filtro de integrante o elige Panorama General.</p>}
+    {!filas.length && <p role="status" style={VACIO}>No hay proyectos T&amp;M para mostrar.</p>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 16 }}>
       {filas.map(f => <article key={f.proyecto.id} aria-label={`Proyecto ${f.proyecto.name}`}
         style={{ ...tarjeta, borderTop: `4px solid ${f.proyecto.color || '#0d9488'}`, overflowWrap: 'anywhere' }}>

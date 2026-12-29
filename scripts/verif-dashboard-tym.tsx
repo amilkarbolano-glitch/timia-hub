@@ -156,28 +156,25 @@ try {
   for (const texto of ['Avance real', 'Tareas cerradas', 'esperado', 'semáforo', 'riesgo']) {
     assert.equal(container.textContent?.includes(texto), false, texto);
   }
+  // pm con consulta ampliada ve el panorama completo, y ya no hay filtro de
+  // integrante: se quitó a propósito, queda solo el de proyecto.
   await render(pm);
-  assert.ok(container.textContent?.includes('Las demás tarjetas conservan «Mi trabajo»'));
-  await change('Integrante T&M', 'bob');
-  assert.equal(container.querySelectorAll('article').length, 2);
+  assert.equal(!!container.querySelector('select[aria-label="Integrante T&M"]'), false, 'El filtro de integrante ya no existe');
+  assert.ok(container.querySelectorAll('article').length >= 1);
   await change('Proyecto T&M', 'B');
-  assert.equal(!!container.querySelector('select[aria-label="Integrante T&M"]'), false);
   assert.equal(container.querySelectorAll('article').length, 1);
+  // Conceder o revocar "ver a todo el equipo" ajusta el alcance de los datos,
+  // pero nunca trae de vuelta el select de integrante.
   await render(ana);
   await act(async () => { saveMatrix({ ...matrix, developer: [...matrix.developer, 'tym.developers.view_all'] }); });
-  // Al conceder el permiso aparece el filtro, y arranca en Panorama General
-  // (valor ''): quien puede ver a todo el equipo lo ve completo de entrada.
-  assert.equal(container.querySelector<HTMLSelectElement>('select[aria-label="Integrante T&M"]')!.value, '');
-  await change('Integrante T&M', 'bob');
-  assert.equal(container.querySelectorAll('article').length, 1);
+  assert.equal(!!container.querySelector('select[aria-label="Integrante T&M"]'), false, 'Ni con el permiso aparece el filtro');
   await act(async () => { saveMatrix(matrix); });
   assert.equal(!!container.querySelector('select[aria-label="Integrante T&M"]'), false);
-  assert.equal(container.querySelectorAll('article').length, 2, 'Revocar vuelve a propios proyectos sin filtro ajeno');
   await act(async () => { saveMatrix({ ...matrix, developer: [] }); });
   assert.ok(container.querySelector('[role="alert"]'));
   assert.equal(container.querySelectorAll('article').length, 0, 'Ruta directa respeta permiso');
   await act(async () => { saveMatrix(matrix); });
-  console.log('OK: dashboard, filtros, apertura, revocacion inmediata y ausencia de escrituras de consulta');
+  console.log('OK: dashboard, solo filtro de proyecto, apertura, revocacion inmediata y ausencia de escrituras de consulta');
 
   const tracking = w.localStorage.getItem('timia_tym_planes')!;
   w.localStorage.setItem('timia_tym_planes', JSON.stringify({ A: { ...plan, historial: { a: {} } } }));

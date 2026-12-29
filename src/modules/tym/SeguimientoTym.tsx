@@ -45,8 +45,9 @@ export default function SeguimientoTym({ entregables, equipo, umbralDias = 7 }: 
                   <span>Responsable: {equipo.find(u => u.id === etapa.responsableId)?.name ?? 'Sin asignar'}</span>
                   <span>Estado: {estadoDe(etapa.estado ?? 'backlog').label}</span>
                 </div>
-                {etapa.estado === 'review' && etapa.alerta?.trim() && <p className="m-0 text-sm text-slate-700 [overflow-wrap:anywhere]">
-                  <strong>Justificación: </strong><TextoTym>{etapa.alerta}</TextoTym>
+                {etapa.estado === 'review' && etapa.alerta?.trim() && <p className={`m-0 text-sm font-bold [overflow-wrap:anywhere] ${
+                  etapa.tipoIncidencia === 'bloqueante' ? 'text-red-700' : etapa.tipoIncidencia === 'alerta' ? 'text-amber-600' : 'text-slate-700'}`}>
+                  <strong>{etapa.tipoIncidencia === 'bloqueante' ? 'Bloqueante: ' : etapa.tipoIncidencia === 'alerta' ? 'Alerta: ' : 'Justificación: '}</strong><TextoTym>{etapa.alerta}</TextoTym>
                 </p>}
                 <AntiguedadEstado etapa={etapa} ahora={ahora} umbralDias={umbralDias}/>
               </li>)}
