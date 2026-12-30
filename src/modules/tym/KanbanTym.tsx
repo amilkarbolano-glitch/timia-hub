@@ -7,6 +7,7 @@ import { type UsuarioTym } from './responsables';
 import { ESTADOS, esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
 import { CLASES_VACIO } from '../../lib/ui';
 import { AntiguedadEstado, colorIncidencias, DialogoTym, ResumenIncidencias, useAhoraTym } from './PresentacionTym';
+import JustificarSinCambioTym from './JustificarSinCambioTym';
 import { CamposIncidencia } from './CamposEtapaTym';
 import { ErrorOperacionTym, etapasConContexto, incidenciaCompleta, semanaLaboral } from './etapas';
 import CierreEtapaTym from './CierreEtapaTym';
@@ -24,6 +25,7 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
 }) {
   const [tarjetas, setTarjetas] = useState(() => adminStore.getKanbanTasks());
   const [detalle, setDetalle] = useState<string | null>(null);
+  const [justificar, setJustificar] = useState<KanbanTask | null>(null);
   const [revision, setRevision] = useState<{ tarjeta: KanbanTask; alerta: string; tipoIncidencia: string } | null>(null);
   const [error, setError] = useState('');
   const [pendiente, setPendiente] = useState<{ tarjeta: KanbanTask; incidencia?: Incidencia; cierreHtml?: string } | null>(null);
@@ -36,7 +38,7 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
     const unsubscribe = persist.onChange(actualizar);
     return () => { window.removeEventListener(CAMBIO_TYM, actualizar); window.removeEventListener('storage', actualizar); unsubscribe(); };
   }, []);
-  useEffect(() => { setDetalle(null); setRevision(null); setCierre(null); setError(''); }, [personaId]);
+  useEffect(() => { setDetalle(null); setJustificar(null); setRevision(null); setCierre(null); setError(''); }, [personaId]);
   const ahora = useAhoraTym();
   const nodos = new Map(etapasConContexto(entregables).map(n => [n.etapa.id, n]));
   // La columna Finalizadas muestra solo lo cerrado en la semana en curso
@@ -123,7 +125,7 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
                     <p><strong>Actividad:</strong> {nodos.get(t.tym!.nodoId)!.actividad}</p>
                   </div>
                   <ResumenIncidencias etapas={[nodos.get(t.tym!.nodoId)!.etapa]}/>
-                  <div className="mt-2"><AntiguedadEstado etapa={nodos.get(t.tym!.nodoId)!.etapa} ahora={ahora} umbralDias={umbralDias}/></div>
+                  <div className="mt-2"><AntiguedadEstado etapa={nodos.get(t.tym!.nodoId)!.etapa} ahora={ahora} umbralDias={umbralDias} onJustificar={bloqueado ? undefined : () => { setJustificar(t); setError(''); }}/></div>
                   <div className="mt-3">{selector(t)}</div>
                   <button type="button" className={`${boton} mt-2`} aria-label={`Detalle tarjeta T&M ${t.tym!.nodoId}`}
                     onClick={() => { setDetalle(t.id); setError(''); }}>Ver detalle</button>
@@ -142,6 +144,8 @@ export default function KanbanTym({ plan, entregables, usuario, bloqueado, perso
       onGuardar={guardar} error={error} pendiente={!!pendiente}
       onReintentar={() => { if (pendiente) guardar(pendiente.tarjeta, pendiente.incidencia, pendiente.cierreHtml); }}
       onCerrar={() => setDetalle(null)}/>}
+    {justificar && <JustificarSinCambioTym key={`j-${justificar.id}`} tarjeta={justificar} etapa={nodos.get(justificar.tym!.nodoId)!.etapa}
+      usuario={usuario} ahora={ahora} onGuardado={() => {}} onCerrar={() => setJustificar(null)}/>}
     {cierre && <CierreEtapaTym etapa={nodos.get(cierre.tym!.nodoId)!.etapa} pendiente={!!pendiente}
       errorExterno={error} onCerrar={() => setCierre(null)}
       onReintentar={() => { if (pendiente) guardar(pendiente.tarjeta, pendiente.incidencia, pendiente.cierreHtml); }}

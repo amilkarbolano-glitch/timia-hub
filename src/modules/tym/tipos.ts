@@ -23,6 +23,16 @@ export interface EtapaTym extends PlanEtapa {
   nombreHtml?: string;
   estadoDesde?: string;
   justificacionCierreHtml?: string;
+  /** Justificaciones de "sin cambio": cada una reinicia el conteo de días que
+   *  dispara la alerta. Se miran en Ver detalle. */
+  seguimientos?: SeguimientoSinCambioTym[];
+}
+export interface SeguimientoSinCambioTym {
+  /** ISO del momento en que se registró; es la fecha desde la que se recuenta. */
+  fecha: string;
+  texto: string;
+  porId?: string;
+  porNombre?: string;
 }
 export interface ActividadTym extends PlanActivityStructure {
   visible?: boolean;
