@@ -767,7 +767,6 @@ try {
   // resto del flujo necesita ver y editar todo, así que pasa a Panorama.
   assert.equal(select('Visualizar trabajo de').value, '__mio');
   await change(select('Visualizar trabajo de'), '');
-  const ultima = stored().entregables[0].activities[0];
   await change(select('Responsable del entregable 1'), 'ana');
   await change(select('Responsable de la actividad 1.1'), 'bob');
   await click('Desplegar actividad 1.1');
@@ -775,7 +774,11 @@ try {
   assert.equal(stored().entregables[0].responsableId, 'ana');
   assert.equal(stored().entregables[0].activities[0].responsableId, 'bob');
   assert.equal(stored().entregables[0].activities[0].etapas![0].responsableId, 'bob');
-  assert.equal(stored().entregables[0].activities[0].etapas![1].responsableId, ultima.etapas![1].responsableId, 'Reasignacion no propaga a hermanos');
+  // La etapa s2 era de Bob y el entregable era de Bob: reasignar el entregable a
+  // Ana la arrastró (cascada del Bug 2). Reasignar luego su hermana s1 no la toca.
+  // s2 era de Ana; reasignar su actividad 1.1 a Bob la arrastró a Bob (cascada
+  // del Bug 2). Reasignar luego la etapa hermana s1 no la vuelve a tocar.
+  assert.equal(stored().entregables[0].activities[0].etapas![1].responsableId, 'bob', 'La cascada de la actividad movió la etapa; reasignar su hermana no la cambia');
   assert.equal(tracking().tareas.find(t => t.id === 'a1')?.responsable, 'Bob');
   assert.equal(container.querySelectorAll('#tym-panel-activas input').length, 0, 'LT en panorama no edita nombres o pesos');
   assert.equal(!!container.querySelector('[aria-label^="Actualizar avance"]'), false);

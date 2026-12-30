@@ -66,10 +66,18 @@ const snapshot = () => JSON.stringify([w.localStorage.getItem('timia_plan_config
 const ids = (ramas: EntregableTym[]) => ramas.flatMap(e => e.activities).flatMap(a => a.etapas ?? []).map(et => et.id);
 assert.deepEqual(ids(estructuraVisible(estructura)), ['s', 'done'], 'Ausencia de bandera equivale a visible');
 assert.equal(estadoDerivado('backlog', ['done']), 'backlog', 'Sin hijos operativos conserva estado');
-assert.equal(estadoDerivado('done', ['in-progress']), 'done', 'Padre finalizado permanece manual');
+assert.equal(estadoDerivado('done', ['done', 'done']), 'done', 'Todo finalizado conserva el cierre manual');
+assert.equal(estadoDerivado('in-progress', ['done']), 'in-progress', 'Cerrar la última etapa no finaliza al padre (cierre manual)');
+// Bug 1: un padre marcado 'done' al que le llega trabajo activo REABRE a En proceso.
+assert.equal(estadoDerivado('done', ['in-progress']), 'in-progress', 'Entregable finalizado reabre si tiene trabajo activo');
+assert.equal(estadoDerivado('done', ['in-progress'], false), 'done', 'La actividad conserva su cierre manual aunque le llegue una etapa activa');
+assert.equal(estadoDerivado('done', ['in-progress', 'done']), 'in-progress', 'Entregable finalizado con una actividad activa y otra cerrada: En proceso');
 assert.equal(estadoDerivado('backlog', ['review', 'done']), 'review', 'Finalizados no impiden todos en Revisión');
 assert.equal(estadoDerivado('review', ['review', 'in-progress']), 'in-progress', 'En Progreso domina');
-assert.equal(estadoDerivado('review', ['review', 'backlog']), 'backlog', 'Mezcla restante vuelve a Backlog');
+// Regla 1: Revisión + Backlog (mezcla de activos) → En proceso.
+assert.equal(estadoDerivado('backlog', ['review', 'backlog']), 'in-progress', 'Mezcla Revisión + Backlog es En proceso');
+assert.equal(estadoDerivado('backlog', ['backlog']), 'backlog', 'Una sola etapa en Backlog mantiene Backlog');
+assert.equal(estadoDerivado('backlog', ['backlog', 'backlog']), 'backlog', 'Todas en Backlog mantiene Backlog');
 const derivados = normalizarEstadosPadres(estructura, plan);
 assert.equal(derivados.plan.tareas[0].estado, 'review');
 assert.equal(derivados.entregables[0].estado, 'in-progress', 'Otra actividad En Progreso domina el entregable');

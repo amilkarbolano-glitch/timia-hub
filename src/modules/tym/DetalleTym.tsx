@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Folder, Message
 import { guardarEstructura, leerEstructura, leerPlan, nuevoId, nuevaTarea, conAvance } from './almacen';
 import { ESTADOS, esEstado, estadoDe, type PlanTym, type EntregableTym, type ActividadTym, type EstadoTarea, type EtapaTym } from './tipos';
 import { adminStore, type AdminUser, type KanbanTask } from '../../lib/adminStore';
-import { estructuraConResponsables, filtrarEntregables, type UsuarioTym } from './responsables';
+import { estructuraConResponsables, filtrarEntregables, reasignarActividad, reasignarEntregable, type UsuarioTym } from './responsables';
 import PanelAvance from './PanelAvance';
 import { avisarCambioTym, CAMBIO_TYM, sincronizarTableroTym } from './tablero';
 import { AntiguedadEstado, colorIncidencias, DialogoTym, FechasEtapa, NombreEtapa, ResumenIncidencias, TextoTym, useAhoraTym } from './PresentacionTym';
@@ -601,7 +601,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
             </div>
             <div className="flex w-full min-w-0 flex-wrap items-center gap-3">
               {responsable(ent, `del entregable ${ei + 1}`, id =>
-                aplicar(entregables.map(e => e.id === ent.id ? { ...e, responsableId: id } : e)))}
+                aplicar(entregables.map(e => e.id === ent.id ? reasignarEntregable(e, id) : e)))}
               {estadoPadre(ent, ent.estado ?? 'backlog', `del entregable ${ei + 1}`, () =>
                 aplicar(entregables.map(e => e.id === ent.id ? { ...e, estado: 'done' } : e)),
               impedimentoEntregable(ent, planActual))}
@@ -638,7 +638,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                       <h4 style={{ ...texto, margin: 0, fontSize: 14, fontWeight: 600 }}><TextoTym>{act.label || 'Sin nombre'}</TextoTym></h4>
                       <ResumenIncidencias etapas={etapasActividad}/>
                       {responsable(act, `de la actividad ${ei + 1}.${ai + 1}`, id =>
-                        cambiarActividad(ent.id, act.id!, a => ({ ...a, responsableId: id })))}
+                        cambiarActividad(ent.id, act.id!, a => reasignarActividad(a, id)))}
                       {estadoPadre(act, tarea?.estado ?? 'backlog', `de la actividad ${ei + 1}.${ai + 1}`, () => {
                         const base = tarea ? planActual : { ...planActual, tareas: [...planActual.tareas, tareaPara(act, ent)] };
                         aplicar(entregables, { ...base, tareas: base.tareas.map(t => t.id === act.id ? { ...t, estado: 'done' } : t) });
