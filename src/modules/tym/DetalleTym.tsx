@@ -6,11 +6,12 @@ import { adminStore, type AdminUser, type KanbanTask } from '../../lib/adminStor
 import { estructuraConResponsables, filtrarEntregables, type UsuarioTym } from './responsables';
 import PanelAvance from './PanelAvance';
 import { avisarCambioTym, CAMBIO_TYM, sincronizarTableroTym } from './tablero';
-import { colorIncidencias, DialogoTym, FechasEtapa, NombreEtapa, ResumenIncidencias, TextoTym } from './PresentacionTym';
+import { colorIncidencias, DialogoTym, FechasEtapa, NombreEtapa, ResumenIncidencias, TextoTym, useAhoraTym } from './PresentacionTym';
 import CamposEtapaTym, { CamposIncidencia, type BorradorEtapa } from './CamposEtapaTym';
 import { ErrorOperacionTym, errorEtapa, fechaLocal, htmlDeTexto, incidenciaCompleta, inicioEtapa, sanearNombre, semanaLaboral, textoDeHtml } from './etapas';
 import KanbanTym from './KanbanTym';
 import SeguimientoTym from './SeguimientoTym';
+import JustificarSinCambioTym from './JustificarSinCambioTym';
 import ReporteCorreoTym from './ReporteCorreoTym';
 import CierreEtapaTym, { EvidenciaCierre } from './CierreEtapaTym';
 import HistoricoTym from './HistoricoTym';
@@ -98,6 +99,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
   } | null>(null);
   const [eliminacion, setEliminacion] = useState<{ entId: string; actId?: string; etapaId?: string; tipo: 'entregable' | 'actividad' | 'etapa'; nombre: string } | null>(null);
   const [detalleTarjeta, setDetalleTarjeta] = useState<KanbanTask | null>(null);
+  const [justificar, setJustificar] = useState<KanbanTask | null>(null);
+  const ahoraTym = useAhoraTym();
   const [errorEdicion, setErrorEdicion] = useState('');
   const [errorCreacion, setErrorCreacion] = useState('');
   const planActual = pendiente ?? plan;
@@ -105,7 +108,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
     if (!pestanas.some(tab => tab.id === pestana)) setPestana('activas');
   }, [pestana, pestanas]);
   useEffect(() => { onPendiente((!!errorGuardado && !inicial.error) || pendienteKanban); }, [errorGuardado, inicial.error, onPendiente, pendienteKanban]);
-  useEffect(() => { setAbierta(null); setCreacion(null); setEdicion(null); setRevision(null); setCierre(null); setEliminacion(null); setDetalleTarjeta(null); setErrorOperacion(''); }, [personaId, pestana, bloqueado]);
+  useEffect(() => { setAbierta(null); setCreacion(null); setEdicion(null); setRevision(null); setCierre(null); setEliminacion(null); setDetalleTarjeta(null); setJustificar(null); setErrorOperacion(''); }, [personaId, pestana, bloqueado]);
   useEffect(() => {
     function actualizar() {
       if (pendiente || errorGuardado) return;
@@ -539,7 +542,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       </div>}
       {!errorGuardado && guardado && <p role="status" style={{ fontSize: 12, color: '#15803d' }}>Cambios guardados en este navegador.</p>}
       {errorOperacion && <p role="alert" className="text-sm text-red-700">{errorOperacion}</p>}
-      {!inicial.error && !soloLectura && <SeguimientoTym entregables={visibles} equipo={equipo} umbralDias={umbralDias}/>}
+      {!inicial.error && !soloLectura && <SeguimientoTym entregables={visibles} equipo={equipo} umbralDias={umbralDias} onJustificar={soloLectura ? undefined : etapaId => { const t = buscarTarjeta('etapa', etapaId); if (t) setJustificar(t); }}/>}
       {soloLectura ? !inicial.error && <HistoricoTym entregables={entregables} equipo={equipo} personaId={personaId}
         desde={desde} hasta={hasta} usuario={usuario} projectId={plan.projectId} umbralDias={umbralDias} plan={planActual}
         onVerDetalle={abrirDetalle}/>
@@ -840,6 +843,12 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
         bloqueado={bloqueado || !!pendiente} personal={personal}
         onGuardado={() => setDetalleTarjeta(buscarTarjeta(detalleTarjeta.tym!.tipo, detalleTarjeta.tym!.nodoId) ?? null)}
         onCerrar={() => setDetalleTarjeta(null)}/>}
+      {justificar && (() => {
+        const etapa = entregables.flatMap(e => e.activities).flatMap(a => a.etapas ?? []).find(et => et.id === justificar.tym?.nodoId);
+        return etapa ? <JustificarSinCambioTym key={justificar.id} tarjeta={justificar} etapa={etapa} usuario={usuario} ahora={ahoraTym}
+          onGuardado={() => {}}
+          onCerrar={() => setJustificar(null)}/> : null;
+      })()}
       {cierre && <CierreEtapaTym etapa={cierre.etapa} onCerrar={() => setCierre(null)} pendiente={!!pendiente}
         errorExterno={errorGuardado} onReintentar={reintentar} onConfirmar={justificacionCierreHtml => {
           if (!puedeFinalizar(cierre.etapa) || pendiente) { setErrorGuardado('La etapa ya no está disponible para finalizar.'); return false; }

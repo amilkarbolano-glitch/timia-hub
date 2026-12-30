@@ -2,7 +2,7 @@ import { adminStore, type KanbanTask } from '../../lib/adminStore';
 import { esObjeto, leerConfiguraciones } from '../../lib/planStructure';
 import { guardarEstructura, guardarPlan, leerEstructura, leerPlan } from './almacen';
 import { accesoTym, developersDelProyecto, estructuraConResponsables, type UsuarioTym } from './responsables';
-import { esEstado, type EntregableTym, type EstadoTarea, type PlanTym } from './tipos';
+import { esEstado, type EntregableTym, type EstadoTarea, type PlanTym, type SeguimientoSinCambioTym } from './tipos';
 import { ErrorOperacionTym, fechaLocal, fechaValida, incidenciaCompleta, sanearNombre } from './etapas';
 import { esVisible, normalizarEstadosPadres } from './visibilidad';
 import { cumplePermisoApiTym, puedeOperarTym } from './permisosTym';
@@ -199,5 +199,31 @@ export function guardarDesdeTableroTym(usuario: UsuarioTym, tarjeta: KanbanTask,
     ...t, status: tarjeta.status, comments: tarjeta.comments, links: tarjeta.links,
   } : t));
   sincronizarTableroTym(planGuardado, estructuraGuardada);
+  avisarCambioTym();
+}
+
+/** Registra una justificación de "sin cambio" en una etapa. Reinicia el conteo
+ *  de días (desdeSinCambio mira la justificación más reciente) y queda visible en
+ *  Ver detalle. No cambia el estado ni la tarjeta: solo documenta y reinicia. */
+export function agregarSeguimientoSinCambioTym(usuario: UsuarioTym, tarjeta: KanbanTask, texto: string) {
+  const limpio = texto.trim();
+  if (!limpio) throw new ErrorOperacionTym('Escribe la justificación.');
+  const { plan, estructura, nodo } = origen(tarjeta);
+  if (!accesoTym(usuario, plan.projectId)) throw new ErrorOperacionTym('No tienes acceso a este proyecto T&M.');
+  if (nodo.tipo !== 'etapa') throw new ErrorOperacionTym('Solo las etapas registran justificaciones de seguimiento.');
+  if (nodo.estado === 'done') throw new ErrorOperacionTym('Una etapa finalizada es de solo lectura y no se puede modificar.');
+  if (!puedeOperarTym(usuario, plan.projectId, nodo.responsableId, 'tym.documentation.own', 'tym.documentation.any')) {
+    throw new ErrorOperacionTym('No tienes permiso para registrar seguimiento en esta etapa T&M.');
+  }
+  const entrada: SeguimientoSinCambioTym = { fecha: new Date().toISOString(), texto: limpio, porId: usuario.id, porNombre: usuario.name };
+  const propuesta = estructura.entregables.map(e => ({
+    ...e, activities: e.activities.map(a => ({
+      ...a, etapas: a.etapas?.map(et => et.id === nodo.id ? { ...et, seguimientos: [...(et.seguimientos ?? []), entrada] } : et),
+    })),
+  }));
+  const normalizados = normalizarEstadosPadres(propuesta, plan);
+  const estructuraGuardada = guardarEstructura(plan.projectId, normalizados.entregables, normalizados.plan);
+  if (JSON.stringify(normalizados.plan) !== JSON.stringify(plan)) guardarPlan(normalizados.plan);
+  sincronizarTableroTym(normalizados.plan, estructuraGuardada);
   avisarCambioTym();
 }

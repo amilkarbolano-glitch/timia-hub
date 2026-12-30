@@ -72,19 +72,28 @@ export function useAhoraTym() {
   return new Date();
 }
 
-export function AntiguedadEstado({ etapa, ahora, umbralDias = 7 }: { etapa: EtapaTym; ahora: Date; umbralDias?: number }) {
+export function AntiguedadEstado({ etapa, ahora, umbralDias = 7, onJustificar }: { etapa: EtapaTym; ahora: Date; umbralDias?: number; onJustificar?: () => void }) {
   const tiempo = tiempoEnEstado(etapa, ahora);
   if (tiempo === null) return <span className="text-xs text-slate-500">Sin historial de estado</span>;
   const dias = Math.floor(tiempo / 86400000);
   const horas = Math.floor(tiempo / 3600000) % 24;
   const estancada = etapa.estado !== 'done' && tiempo / 86400000 > umbralDias;
-  return <span className={`inline-flex flex-wrap items-center gap-1 text-xs ${estancada ? 'font-medium text-amber-800' : 'text-slate-600'}`}>
+  const cuerpo = <>
     <Clock size={ICONO.linea} aria-hidden="true"/>
     {estancada ? `Más de ${umbralDias} días sin cambio` : 'En este estado'} · {dias}d {horas}h
     {etapa.estadoDesde && <time dateTime={etapa.estadoDesde} className="basis-full font-normal text-slate-500">
       Desde {new Date(etapa.estadoDesde).toLocaleString('es-CO')}
     </time>}
-  </span>;
+  </>;
+  // Cuando la etapa alerta por sin-cambio y se puede justificar, el reloj es un
+  // botón: al pulsarlo se abre el modal para registrar la justificación, que
+  // reinicia el conteo.
+  if (estancada && onJustificar) return <button type="button" onClick={onJustificar}
+    aria-label={`Justificar sin cambio (${dias} días)`}
+    className="inline-flex flex-wrap items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-left text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100">
+    {cuerpo}<span className="basis-full font-semibold underline">Justificar y reiniciar conteo</span>
+  </button>;
+  return <span className={`inline-flex flex-wrap items-center gap-1 text-xs ${estancada ? 'font-medium text-amber-800' : 'text-slate-600'}`}>{cuerpo}</span>;
 }
 
 export function FechaEtapa({ creada }: { creada?: string }) {

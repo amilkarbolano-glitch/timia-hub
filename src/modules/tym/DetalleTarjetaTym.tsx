@@ -3,7 +3,7 @@ import { adminStore, type KanbanTask } from '../../lib/adminStore';
 import { urlSegura } from '../../lib/markdownMini';
 import { EvidenciaCierre } from './CierreEtapaTym';
 import { ErrorOperacionTym } from './etapas';
-import { DialogoTym, NombreEtapa } from './PresentacionTym';
+import { DialogoTym, NombreEtapa, TextoTym } from './PresentacionTym';
 import { accesoTym, type UsuarioTym } from './responsables';
 import { guardarDesdeTableroTym, TIPOS_TYM } from './tablero';
 import type { EtapaTym } from './tipos';
@@ -85,6 +85,13 @@ export default function DetalleTarjetaTym({
     </p>}
     {selectorEstado && !soloLectura && <fieldset className="min-w-0" disabled={!puedeCambiarEstado || pendiente || !!reintento}>{selectorEstado}</fieldset>}
     {etapa && <EvidenciaCierre etapa={etapa}/>}
+    {etapa && (etapa.seguimientos?.length ?? 0) > 0 && <section className="grid min-w-0 gap-2 border-t border-slate-200 pt-4">
+      <h3 className="text-sm font-bold text-slate-800">Justificaciones de sin cambio</h3>
+      {[...(etapa.seguimientos ?? [])].reverse().map((sg, i) => <div key={i} className="rounded-lg bg-amber-50 p-2.5 text-xs [overflow-wrap:anywhere]">
+        <strong>{sg.porNombre ?? 'Alguien'}</strong> · {new Date(sg.fecha).toLocaleString('es-CO')}
+        <p className="mt-1 text-slate-700"><TextoTym>{sg.texto}</TextoTym></p>
+      </div>)}
+    </section>}
     <section className="grid min-w-0 gap-2 border-t border-slate-200 pt-4"><h3 className="text-sm font-bold text-slate-800">Comentarios</h3>
       {tarjeta.comments.length === 0 && <p role="status" className="text-xs text-slate-500">Sin comentarios todavía.</p>}
       {tarjeta.comments.map(c => <div key={c.id} className="rounded-lg bg-slate-50 p-2.5 text-xs [overflow-wrap:anywhere]"><strong>{c.userName}</strong> · {c.date}<p className="mt-1 text-slate-700">{c.text}</p></div>)}

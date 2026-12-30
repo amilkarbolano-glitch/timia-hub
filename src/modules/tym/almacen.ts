@@ -33,6 +33,10 @@ function esEstructuraTym(value: unknown): value is EstructuraTym {
       if (tipo !== undefined && tipo !== 'alerta' && tipo !== 'bloqueante') return false;
       if (inicio !== undefined && (typeof inicio !== 'string' || !fechaValida(inicio))) return false;
       if (fin !== undefined && (typeof fin !== 'string' || !fechaValida(fin) || typeof inicio !== 'string' || fin < inicio)) return false;
+      const seguimientos: unknown = Reflect.get(et, 'seguimientos');
+      if (seguimientos !== undefined && (!Array.isArray(seguimientos) || !seguimientos.every(s =>
+        esObjeto(s) && typeof s.fecha === 'string' && Number.isFinite(Date.parse(s.fecha)) && typeof s.texto === 'string'
+        && (s.porId === undefined || typeof s.porId === 'string') && (s.porNombre === undefined || typeof s.porNombre === 'string')))) return false;
       const creada: unknown = Reflect.get(et, 'creada');
       if (creada === undefined) return true;
       if (typeof creada !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T.*Z)?$/.test(creada)) return false;
