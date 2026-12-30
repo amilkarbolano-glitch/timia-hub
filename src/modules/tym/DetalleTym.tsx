@@ -6,7 +6,7 @@ import { adminStore, type AdminUser, type KanbanTask } from '../../lib/adminStor
 import { estructuraConResponsables, filtrarEntregables, type UsuarioTym } from './responsables';
 import PanelAvance from './PanelAvance';
 import { avisarCambioTym, CAMBIO_TYM, sincronizarTableroTym } from './tablero';
-import { colorIncidencias, DialogoTym, FechasEtapa, NombreEtapa, ResumenIncidencias, TextoTym, useAhoraTym } from './PresentacionTym';
+import { AntiguedadEstado, colorIncidencias, DialogoTym, FechasEtapa, NombreEtapa, ResumenIncidencias, TextoTym, useAhoraTym } from './PresentacionTym';
 import CamposEtapaTym, { CamposIncidencia, type BorradorEtapa } from './CamposEtapaTym';
 import { ErrorOperacionTym, errorEtapa, fechaLocal, htmlDeTexto, incidenciaCompleta, inicioEtapa, sanearNombre, semanaLaboral, textoDeHtml } from './etapas';
 import KanbanTym from './KanbanTym';
@@ -542,7 +542,7 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
       </div>}
       {!errorGuardado && guardado && <p role="status" style={{ fontSize: 12, color: '#15803d' }}>Cambios guardados en este navegador.</p>}
       {errorOperacion && <p role="alert" className="text-sm text-red-700">{errorOperacion}</p>}
-      {!inicial.error && !soloLectura && <SeguimientoTym entregables={visibles} equipo={equipo} umbralDias={umbralDias} onJustificar={soloLectura ? undefined : etapaId => { const t = buscarTarjeta('etapa', etapaId); if (t) setJustificar(t); }}/>}
+      {!inicial.error && !soloLectura && <SeguimientoTym entregables={visibles} equipo={equipo} umbralDias={umbralDias}/>}
       {soloLectura ? !inicial.error && <HistoricoTym entregables={entregables} equipo={equipo} personaId={personaId}
         desde={desde} hasta={hasta} usuario={usuario} projectId={plan.projectId} umbralDias={umbralDias} plan={planActual}
         onVerDetalle={abrirDetalle}/>
@@ -685,6 +685,8 @@ export default function DetalleTym({ plan, onGuardarPlan, equipo, personaId, per
                               <div className="min-w-0 flex-[1_1_200px]">
                                 <NombreEtapa etapa={et}/>
                                 <div className="mt-2"><FechasEtapa etapa={et}/></div>
+                                <div className="mt-2"><AntiguedadEstado etapa={et} ahora={ahoraTym} umbralDias={umbralDias}
+                                  onJustificar={soloLectura ? undefined : (() => { const t = buscarTarjeta('etapa', et.id); if (t) setJustificar(t); })}/></div>
                                 <EvidenciaCierre etapa={et}/>
                                 {et.estado === 'review' && !incidenciaCompleta(et) && <p role="note" className="mt-2 text-xs text-slate-600">Revisión pendiente de completar</p>}
                                 {et.estado === 'review' && incidenciaCompleta(et) && <div role="note" className={`mt-3 flex items-start gap-2 rounded-lg border p-3 text-xs leading-relaxed ${et.tipoIncidencia === 'bloqueante' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>

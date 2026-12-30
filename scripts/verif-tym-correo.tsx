@@ -196,20 +196,27 @@ async function cambiar(input: HTMLInputElement, valor: string) {
 }
 try {
   await act(async () => { root.render(<Seguimiento entregables={[]} equipo={[ana]} umbralDias={3}/>); });
-  assert.equal(container.textContent?.match(/Sin alertamientos\./g)?.length, 1);
-  assert.equal(container.querySelectorAll('[aria-label^="Seguimiento:"]').length, 0);
-  assert.ok(container.textContent?.includes('>3 días'));
+  // El bloque "Foco de seguimiento" se quitó: quedan las cuatro tarjetas-contador
+  // (clickeables) y el desglose vive en el modal que abren. Vacías = 0.
+  assert.equal(container.querySelectorAll('[aria-label^="Seguimiento:"]').length, 0, 'Ya no hay bloque de Foco de seguimiento');
+  const tarjeta = (umbral: number) => container.querySelector<HTMLButtonElement>(`[aria-label="Ver desglose: Etapas sin cambio >${umbral} días"]`)!;
+  assert.ok(tarjeta(3), 'La tarjeta de sin-cambio lleva su umbral');
+  assert.equal(tarjeta(3).querySelector('strong')?.textContent, '0');
+
   const estancada = et('estancada', { estadoDesde: new Date(Date.now() - 4 * 86400000).toISOString() });
   const ramas: EntregableTym[] = [{ id: 's', label: 'S', activities: [{ id: 'a', label: 'A', etapas: [estancada] }] }];
   await act(async () => { root.render(<Seguimiento entregables={ramas} equipo={[ana]} umbralDias={3}/>); });
-  assert.ok(container.querySelector('[aria-label="Seguimiento: Sin cambio >3 días"]'));
-  assert.ok(container.textContent?.includes('Más de 3 días sin cambio'));
-  assert.equal(!!container.querySelector('[aria-label="Seguimiento: Alertas"]'), false, 'Grupos vacíos ocultos aun con otro grupo poblado');
+  assert.equal(tarjeta(3).querySelector('strong')?.textContent, '1', 'Cuenta la etapa estancada');
+  await act(async () => { tarjeta(3).dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
+  const modal = container.querySelector<HTMLElement>('[role="dialog"]')!;
+  assert.ok(modal.textContent?.includes('días sin actualizar'), 'El desglose muestra los días sin actualizar');
+  await act(async () => { modal.querySelector<HTMLButtonElement>('[aria-label="Cerrar"]')!.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); });
+
   await act(async () => { root.render(<Seguimiento entregables={ramas} equipo={[ana]} umbralDias={7}/>); });
-  assert.ok(container.textContent?.includes('Sin alertamientos.'), 'El mismo dato respeta un umbral diferente');
+  assert.equal(tarjeta(7).querySelector('strong')?.textContent, '0', 'El mismo dato respeta un umbral diferente');
+
   const actual = et('actual', { estadoDesde: undefined });
   await act(async () => { root.render(<Seguimiento entregables={[{ id: 's', label: 'S', activities: [{ id: 'a', label: 'A', etapas: [actual] }] }]} equipo={[ana]}/>); });
-  assert.ok(container.textContent?.includes('Sin alertamientos.'));
   assert.ok(container.textContent?.includes('Sin historial de estado'));
 
   const ahora = fechaLocal();
