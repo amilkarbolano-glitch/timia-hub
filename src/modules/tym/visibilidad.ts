@@ -22,13 +22,22 @@ export function impedimentoEntregable(entregable: EntregableTym, plan: PlanTym):
   return pendientes ? `${pendientes} actividad(es) pendiente(s). Finaliza o elimina todas las actividades antes de cerrar o eliminar el entregable.` : '';
 }
 
-export function estadoDerivado(actual: EstadoTarea, hijos: EstadoTarea[]): EstadoTarea {
-  if (actual === 'done') return actual;
+export function estadoDerivado(actual: EstadoTarea, hijos: EstadoTarea[], reabrir = true): EstadoTarea {
   const operativos = hijos.filter(estado => estado !== 'done');
+  // Sin hijos activos (todos finalizados o sin hijos) se conserva el estado
+  // manual —incluido 'done'—: nunca se auto-cierra (Reglas 3 y 4).
   if (!operativos.length) return actual;
+  // Un padre finalizado manualmente:
+  //  - a nivel entregable (reabrir=true) REABRE si tiene trabajo En proceso
+  //    (Bug 1): no puede figurar Finalizado con una actividad En proceso.
+  //  - a nivel actividad (reabrir=false) conserva su cierre manual aunque le
+  //    llegue una etapa activa: la finalización de actividad es manual.
+  if (actual === 'done' && (!reabrir || !operativos.includes('in-progress'))) return actual;
   if (operativos.includes('in-progress')) return 'in-progress';
   if (operativos.every(estado => estado === 'review')) return 'review';
-  return 'backlog';
+  if (operativos.every(estado => estado === 'backlog')) return 'backlog';
+  // Mezcla de estados activos distintos (p. ej. Revisión + Backlog): En proceso.
+  return 'in-progress';
 }
 
 export function normalizarEstadosPadres(entregables: EntregableTym[], plan: PlanTym) {
@@ -37,7 +46,7 @@ export function normalizarEstadosPadres(entregables: EntregableTym[], plan: Plan
     const actividad = entregables.flatMap(e => e.activities).find(a => a.id === tarea.id);
     if (!actividad || !esVisible(actividad)) return tarea;
     const estado = estadoDerivado(tarea.estado, (actividad.etapas ?? [])
-      .filter(esVisible).map(et => et.estado ?? 'backlog'));
+      .filter(esVisible).map(et => et.estado ?? 'backlog'), false);
     estadosActividad.set(tarea.id, estado);
     return estado === tarea.estado ? tarea : { ...tarea, estado };
   });

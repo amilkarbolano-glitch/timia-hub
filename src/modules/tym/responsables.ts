@@ -64,6 +64,38 @@ export function estructuraConResponsables(entregables: EntregableTym[], plan: Pl
   }));
 }
 
+/** Reasigna una etapa/actividad hija a `nuevo` solo si pertenecía al responsable
+ *  `anterior` (el que tenía el padre antes de reasignarse). Así la reasignación
+ *  del padre arrastra lo que era suyo y respeta lo asignado a terceros. */
+function heredaResponsable(id: string | undefined, anterior: string | undefined, nuevo: string): string | undefined {
+  return anterior !== undefined && id === anterior ? nuevo : id;
+}
+
+/** Reasigna un entregable a `nuevo` y arrastra las actividades y etapas que eran
+ *  del responsable anterior del entregable. Sin esto, los hijos conservan al
+ *  responsable viejo y el entregable seguía apareciendo en sus Tareas Activas
+ *  (Bug 2: aparecía en el usuario anterior y en el nuevo a la vez). */
+export function reasignarEntregable(entregable: EntregableTym, nuevo: string): EntregableTym {
+  const anterior = entregable.responsableId;
+  return {
+    ...entregable, responsableId: nuevo,
+    activities: entregable.activities.map(a => ({
+      ...a, responsableId: heredaResponsable(a.responsableId, anterior, nuevo),
+      etapas: (a.etapas ?? []).map(et => ({ ...et, responsableId: heredaResponsable(et.responsableId, anterior, nuevo) })),
+    })),
+  };
+}
+
+/** Reasigna una actividad a `nuevo` y arrastra las etapas que eran del
+ *  responsable anterior de la actividad (mismo criterio que el entregable). */
+export function reasignarActividad(actividad: ActividadTym, nuevo: string): ActividadTym {
+  const anterior = actividad.responsableId;
+  return {
+    ...actividad, responsableId: nuevo,
+    etapas: (actividad.etapas ?? []).map(et => ({ ...et, responsableId: heredaResponsable(et.responsableId, anterior, nuevo) })),
+  };
+}
+
 export function filtrarEntregables(entregables: EntregableTym[], personaId: string | null): EntregableTym[] {
   entregables = estructuraVisible(entregables);
   if (!personaId) return entregables;

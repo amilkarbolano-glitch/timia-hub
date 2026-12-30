@@ -291,7 +291,7 @@ try {
   assert.equal(tarjeta(etapa.id).status, 'review');
   assert.equal(project().querySelector('[aria-label="Estado del entregable 2"]')?.textContent, 'Revisión');
   assert.equal(tarjeta(nuevo.id).status, 'review');
-  assert.equal(tarjeta(nueva.id!).status, 'done', 'Padre Finalizado permanece manual');
+  assert.equal(tarjeta(nueva.id!).status, 'done', 'Padre Finalizado permanece manual (una etapa en Revisión no lo reabre)');
   assert.equal(closedBoard().querySelector('[data-rfd-draggable-id^="tym:"]'), null, 'Tablero cerrado no muestra tarjetas T&M');
   await click('Kanban T&M', project());
   const cardElement = board().querySelector<HTMLElement>(`[data-rfd-draggable-id="${tarjeta(etapa.id).id}"]`)!;
