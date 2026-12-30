@@ -280,13 +280,18 @@ try {
   const seguimiento = () => container.querySelector<HTMLElement>('[aria-label="Seguimiento operativo T&M"]')!;
   assert.ok(seguimiento().textContent?.includes('Entregables activos'));
   assert.equal(container.textContent?.includes('Almacenamiento local.'), false);
-  assert.ok(seguimiento().querySelector('[aria-label="Seguimiento: Bloqueantes"]')?.textContent?.includes('Etapa Bob'));
-  assert.equal(select('Visualizar trabajo de').value, '');
-  // Al desaparecer tym.work.participate, el propio PM es integrante del
-  // proyecto: aparece como "Mi trabajo" y el resto del equipo detrás. Y la
-  // vista arranca en Panorama General, no en lo suyo.
+  // Al entrar, el PM —que es integrante del proyecto— arranca en "Mi trabajo",
+  // no en Panorama General.
+  assert.equal(select('Visualizar trabajo de').value, '__mio');
   assert.deepEqual(Array.from(select('Visualizar trabajo de').options).map(o => o.textContent),
     ['Panorama General', 'Mi trabajo', 'Ana', 'Bob', 'LT', 'Elevado']);
+  // El Foco de seguimiento se quitó: el desglose de bloqueantes vive ahora en el
+  // modal que abre su tarjeta. En Panorama se ve la etapa de Bob.
+  await change(select('Visualizar trabajo de'), '');
+  await click('Ver desglose: Etapas bloqueadas');
+  const modalBloq = container.querySelector<HTMLElement>('[role="dialog"][aria-label="Etapas bloqueadas"]');
+  assert.ok(modalBloq?.textContent?.includes('Etapa Bob'), 'El desglose de bloqueadas muestra la etapa de Bob');
+  await click('Cerrar', modalBloq!);
   const before = snapshot();
   assert.equal(container.querySelectorAll('#tym-panel-activas input').length, 0, 'Panorama sin edición de nombres/pesos');
   assert.equal(section('Entregable 1').style.borderLeftColor, 'rgb(220, 38, 38)', 'Bloqueante domina a alerta en panorama');
@@ -417,7 +422,9 @@ try {
   await click('Editar entregable 4');
   assert.ok(w.document.activeElement === input('Nombre del entregable 4'), 'Foco inicial en el editor');
   await change(textarea('Descripción del entregable'), 'No guardar');
-  const ultimoControl = container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
+  // El último control enfocable del diálogo es ahora el botón de cerrar; desde
+  // él, Tab vuelve al primero (el foco no se sale del diálogo).
+  const ultimoControl = container.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Cerrar"]')!;
   ultimoControl.focus();
   await act(async () => { ultimoControl.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Tab', bubbles: true })); });
   assert.ok(w.document.activeElement === input('Nombre del entregable 4'), 'El foco no sale del diálogo');
@@ -756,7 +763,10 @@ try {
   // ya no solo quien tenía tym.work.participate.
   assert.deepEqual(opcionesIniciales, ['', 'Ana', 'Bob', 'PM', 'LT', 'Elevado']);
   await render(lt);
-  assert.equal(select('Visualizar trabajo de').value, '');
+  // lt es integrante del proyecto: por defecto arranca en "Mi trabajo". El
+  // resto del flujo necesita ver y editar todo, así que pasa a Panorama.
+  assert.equal(select('Visualizar trabajo de').value, '__mio');
+  await change(select('Visualizar trabajo de'), '');
   const ultima = stored().entregables[0].activities[0];
   await change(select('Responsable del entregable 1'), 'ana');
   await change(select('Responsable de la actividad 1.1'), 'bob');
@@ -801,7 +811,7 @@ try {
   assert.equal(container.querySelector('select[aria-label="Visualizar trabajo de"]') === null, true, 'Revocacion inmediata elimina el filtro');
   assert.ok(section('Entregable 1').textContent?.includes(stored().entregables[0].label));
   await act(async () => { saveMatrix(conConsulta); });
-  assert.equal(select('Visualizar trabajo de').value, '', 'Rehabilitar no recupera seleccion ajena revocada');
+  assert.equal(select('Visualizar trabajo de').value, '__mio', 'Rehabilitar no recupera la seleccion ajena revocada: vuelve al default propio');
   await waitWrites();
   const matrixWrite = requests.filter(r => r.url.endsWith('timia_role_permissions') && r.method === 'PUT').at(-1)!;
   assert.ok(JSON.parse(String(matrixWrite.body)).value.developer.includes('tym.work.view_all'));

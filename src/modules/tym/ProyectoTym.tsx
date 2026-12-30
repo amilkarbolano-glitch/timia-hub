@@ -68,11 +68,18 @@ function ProyectoTymContenido({ projectId }: { projectId: string }) {
   const consultaAmpliada = consultaAmpliadaTym(user, projectId);
   const equipo = developersDelProyecto(projectId);
   const personal = equipo.some(integrante => integrante.id === user?.id);
-  const [seleccion, setSeleccion] = useState({ valor: '', habilitada: consultaAmpliada });
+  // Al entrar, por defecto queda seleccionada la vista propia ("Mi trabajo"),
+  // también para quien puede ver a todo el equipo: puede cambiar a Panorama
+  // General o a otro integrante desde el selector.
+  // Al entrar, por defecto queda seleccionada la vista propia ("Mi trabajo"),
+  // siempre que el usuario sea integrante del proyecto (si no, esa opción no
+  // existe y se arranca en Panorama General). Puede cambiarla en el selector.
+  const inicioSeleccion = consultaAmpliada && personal ? '__mio' : '';
+  const [seleccion, setSeleccion] = useState({ valor: inicioSeleccion, habilitada: consultaAmpliada });
   useEffect(() => {
-    setSeleccion(actual => actual.habilitada === consultaAmpliada ? actual : { valor: '', habilitada: consultaAmpliada });
-  }, [consultaAmpliada]);
-  const valorSeleccion = seleccion.habilitada === consultaAmpliada ? seleccion.valor : '';
+    setSeleccion(actual => actual.habilitada === consultaAmpliada ? actual : { valor: inicioSeleccion, habilitada: consultaAmpliada });
+  }, [consultaAmpliada, inicioSeleccion]);
+  const valorSeleccion = seleccion.habilitada === consultaAmpliada ? seleccion.valor : inicioSeleccion;
   // Quien puede ver a todo el equipo arranca en Panorama General, aunque él
   // mismo sea integrante del proyecto. Antes se distinguía por el permiso de
   // participación; al desaparecer ese permiso, un PM o un líder quedaban

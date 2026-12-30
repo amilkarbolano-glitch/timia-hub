@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Calendar, Clock } from 'lucide-react';
+import { Calendar, Clock, X } from 'lucide-react';
 import { urlSegura } from '../../lib/markdownMini';
 import { inicioEtapa, resumenIncidencias, sanearNombre, tiempoEnEstado } from './etapas';
 import type { EtapaTym } from './tipos';
@@ -25,12 +25,12 @@ export function colorIncidencias(etapas: EtapaTym[]): string {
   return bloqueantes ? '#dc2626' : alertas ? '#d97706' : '#e2e8f0';
 }
 
-export function FechasEtapa({ etapa }: { etapa: EtapaTym }) {
+export function FechasEtapa({ etapa, sinReloj = false }: { etapa: EtapaTym; sinReloj?: boolean }) {
   const inicio = inicioEtapa(etapa);
   return <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
     <span>Inicio: {inicio ? <time dateTime={inicio}>{inicio}</time> : 'Sin fecha de inicio'}</span>
     <span>Fin: {etapa.fin ? <time dateTime={etapa.fin}>{etapa.fin}</time> : 'Sin fecha fin'}</span>
-    <span aria-label="Antigüedad desde el registro"><FechaEtapa creada={etapa.creada}/></span>
+    {!sinReloj && <span aria-label="Antigüedad desde el registro"><FechaEtapa creada={etapa.creada}/></span>}
   </div>;
 }
 
@@ -151,9 +151,15 @@ export function DialogoTym({ titulo, onCerrar, children }: {
   }, []);
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/45 p-4">
     <div ref={panel} role="dialog" aria-modal="true" aria-label={titulo} tabIndex={-1}
-      className="grid max-h-[90vh] w-full max-w-2xl gap-4 overflow-y-auto rounded-xl bg-white p-6 text-slate-800 shadow-xl">
-      <h2 className="m-0 text-sm font-bold text-slate-900">{titulo}</h2>
+      className="relative grid max-h-[90vh] w-full max-w-2xl gap-4 overflow-y-auto rounded-xl bg-white p-6 text-slate-800 shadow-xl">
+      <h2 className="m-0 pr-8 text-sm font-bold text-slate-900">{titulo}</h2>
       {children}
+      {/* El botón de cerrar va al final del DOM (aunque se vea arriba a la
+          derecha) para no robarse el foco inicial del diálogo. */}
+      <button type="button" onClick={onCerrar} aria-label="Cerrar"
+        className="absolute right-4 top-4 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700">
+        <X size={16} aria-hidden="true"/>
+      </button>
     </div>
   </div>;
 }
